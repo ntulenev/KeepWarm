@@ -10,9 +10,10 @@ operator-facing record. No request or response body is saved there.
 ## Configuration and dispatch
 
 `Models` owns typed schedules, claims and half-open reporting windows. `Abstractions`
-defines application and adapter interfaces. `Logic` serializes mutations with ticks,
-checks preconditions, consumes challenges and publishes settings after a successful
-conditional PostgreSQL write. A tick does no database work. `Persistence` applies
+defines application and adapter interfaces. `Logic` serializes mutations, checks preconditions,
+consumes challenges and publishes settings after a successful conditional PostgreSQL write.
+The registry defers claims only for the schedule being changed. A rollback restores
+eligibility on the original cadence. Ticks continue during writes and paused imports. `Persistence` applies
 idempotent SQL resources at startup and stores job definitions, operational settings and redacted events.
 The single-process assumption is essential. Direct database changes are unsupported
 while the process is running. Stop the host before offline recovery or schema maintenance.

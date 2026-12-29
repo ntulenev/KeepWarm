@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 namespace KeepWarm.Logic;
 
 /// <summary>
-/// Serializes configuration commits with dispatch while workers run independently.
+/// Serializes configuration changes while unrelated schedules keep running.
 /// </summary>
 public sealed class Schedules : ISchedules, IScheduler, IDisposable
 {
@@ -65,12 +65,11 @@ public sealed class Schedules : ISchedules, IScheduler, IDisposable
     public Snapshot Read() => _registry.Read();
 
     /// <inheritdoc/>
-    public async Task TickAsync(CancellationToken token)
+    public Task TickAsync(CancellationToken token)
     {
-        await _gate.WaitAsync(token);
-        try
-        { _ = _registry.Dispatch(); }
-        finally { _ = _gate.Release(); }
+        token.ThrowIfCancellationRequested();
+        _ = _registry.Dispatch();
+        return Task.CompletedTask;
     }
 
     /// <inheritdoc/>
@@ -120,12 +119,7 @@ public sealed class Schedules : ISchedules, IScheduler, IDisposable
                 }
 
                 _approvals.Require(change, prior.Spec, now);
-                if (!await _storage.CommitAsync(prior, null, change.ActorLabel, change.Action, token))
-                {
-                    throw new RejectedException("conflict");
-                }
-
-                _registry.Publish(prior.Id, null);
+                await SaveAsync(change, prior, null, token);
                 return new(null, null);
             }
             var spec = change.Action switch
@@ -163,15 +157,13 @@ public sealed class Schedules : ISchedules, IScheduler, IDisposable
             }
             var next = new Definition(change.Id ?? new(Guid.NewGuid()),
                 new((prior?.Revision.Value ?? 0) + 1), spec);
-            if (!await _storage.CommitAsync(prior, next, change.ActorLabel, change.Action, token))
-            {
-                throw new RejectedException("conflict");
-            }
-
-            _registry.Publish(next.Id, next);
+            await SaveAsync(change, prior, next, token);
             return new(Read().Jobs.First(j => j.Job.Id == next.Id), null);
         }
-        finally { _ = _gate.Release(); }
+        finally
+        {
+            _ = _gate.Release();
+        }
     }
 
     /// <inheritdoc/>
@@ -227,6 +219,33 @@ public sealed class Schedules : ISchedules, IScheduler, IDisposable
 
     /// <inheritdoc/>
     public void Dispose() => _gate.Dispose();
+
+    private async Task SaveAsync(Change change, Definition? prior, Definition? next,
+        CancellationToken token)
+    {
+        if (prior != null)
+        {
+            _registry.SetPendingChange(prior.Id, true);
+        }
+
+        try
+        {
+            if (!await _storage.CommitAsync(prior, next, change.ActorLabel,
+                change.Action, token))
+            {
+                throw new RejectedException("conflict");
+            }
+
+            _registry.Publish(next?.Id ?? prior!.Id, next);
+        }
+        finally
+        {
+            if (prior != null)
+            {
+                _registry.SetPendingChange(prior.Id, false);
+            }
+        }
+    }
 
     private readonly Approvals _approvals = new();
     private readonly SemaphoreSlim _gate = new(1, 1);

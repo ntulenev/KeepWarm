@@ -27,6 +27,17 @@ public interface IRegistry
     void Publish(JobId id, Definition? value);
 
     /// <summary>
+    /// Suspends or resumes claims for one schedule during a persistent mutation.
+    /// </summary>
+    /// <param name="id">
+    /// Schedule affected by the mutation.
+    /// </param>
+    /// <param name="pending">
+    /// True until the mutation is published or rolled back.
+    /// </param>
+    void SetPendingChange(JobId id, bool pending);
+
+    /// <summary>
     /// Claims all due slots or a single manual request.
     /// </summary>
     /// <param name="manual">

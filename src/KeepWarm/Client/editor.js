@@ -62,6 +62,14 @@ export function edit(doc, dialog, job, command, saved, now, example = false) {
     const alert = form.querySelector("p");
     const delay = () => Number(input("count").value) * Number(input("unit").value);
     const supportsBody = () => ["POST","PUT"].includes(method);
+    // Textareas normalize CRLF to LF. Preserve the original wire value until edited.
+    const originalText = input("body").value;
+    let discarded = false;
+    function payload() {
+        if (!supportsBody()) return null;
+        const text = input("body").value;
+        return !discarded && job && text === originalText ? job.body ?? null : text || null;
+    }
     const anchor = Date.parse(now) - Date.now();
     function update() {
         alert.textContent = "";
@@ -75,16 +83,18 @@ export function edit(doc, dialog, job, command, saved, now, example = false) {
         if (duration >= 10 && duration <= 86400 && Number.isInteger(duration)) {
             const retain = job?.enabled && seconds === duration && job.method === method &&
                 job.url === input("url").value && Number(input("timeoutSeconds").value) === job.timeoutSeconds
-                && (job.body || "") === input("body").value && (!job.body || job.contentType === input("contentType").value);
+                && job.body === payload() && (job.body == null || job.contentType === input("contentType").value);
             const first = retain ? Date.parse(job.next) : Date.now() + anchor + duration*1000;
             output.append(el("small", "Every " + interval(duration) + " · Estimated next runs"),
                 el("div", [0,1,2].map(n => time(new Date(first + n*duration*1000).toISOString())).join("  ·  ")));
         } else output.append(el("span","Choose a valid interval."));
     }
     input("method").oninput = () => {
-        if (["GET","DELETE"].includes(input("method").value) && input("body").value) {
-            if (confirm("Discard the existing payload?")) input("body").value = "";
-            else input("method").value = method;
+        if (["GET","DELETE"].includes(input("method").value) && payload() !== null) {
+            if (confirm("Discard the existing payload?")) {
+                discarded = true;
+                input("body").value = "";
+            } else input("method").value = method;
         }
     };
     form.oninput = update;
@@ -92,7 +102,7 @@ export function edit(doc, dialog, job, command, saved, now, example = false) {
     form.onsubmit = async event => {
         event.preventDefault();
         const enabled = /** @type {HTMLButtonElement} */(event.submitter)?.value === "enabled";
-        const body = supportsBody() ? input("body").value || null : null;
+        const body = payload();
         const data = { name:input("name").value, portal:input("portal").value, description:input("description").value,
             method, url:input("url").value, intervalSeconds:delay(),
             timeoutSeconds:Number(input("timeoutSeconds").value),
