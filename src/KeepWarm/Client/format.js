@@ -36,7 +36,7 @@ export function preview(url) {
         return parsed.origin + parsed.pathname + (parsed.search ? "?…" : "");
     } catch { return ""; }
 }
-/** @param {import("./types").EventRow} event */
+/** @param {{error:string,method?:string}} event */
 export function diagnostic(event) {
     /** @type {Record<string,string>} */
     const reasons = {

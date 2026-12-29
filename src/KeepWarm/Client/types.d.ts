@@ -12,7 +12,16 @@ export interface Job {
     marks:EventRow[]; healthSince:number; body?:string; contentType?:string;
 }
 export interface Bucket { start:string; end:string; success:number; failed:number; skipped:number }
+export interface WarmingJob {
+    id:string; name:string; portal:string; state:string; reason:string|null; attention:boolean;
+    next:string|null; runId:string|null; due:string|null; lastAttempt:string|null; lastSuccess:string|null; missed:number;
+}
+export interface Warming {
+    now:string; from:string; to:string; partial:boolean; jobs:WarmingJob[]; portals:{name:string;attention:number}[];
+    slots:{eligible:number;attempted:number;succeeded:number;missed:number;successRate:number|null;executionRate:number|null}|null;
+}
 export interface State {
+    warming:Warming;
     instance:string; started:string; now:string; heartbeat:string; from:string; to:string;
     scheduler:{responsive:boolean;active:number;overdue:number;stalled:number;missed:number;peakDelayMs:number};
     partial:boolean; coverage:string; oldest:string; jobs:Job[]; chart:Bucket[];
