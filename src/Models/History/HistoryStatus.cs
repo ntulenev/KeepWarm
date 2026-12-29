@@ -54,6 +54,22 @@ public sealed record HistoryStatus(
     /// </summary>
     public bool WriterHealthy => !WriteFailed && Dropped == 0 && LagSeconds < MAX_LAG_SECONDS;
 
+    /// <summary>
+    /// Classifies retention, pending writes and lost data separately.
+    /// </summary>
+    /// <param name="now">
+    /// Current instant.
+    /// </param>
+    /// <param name="from">
+    /// Requested start.
+    /// </param>
+    public ReportCoverage Coverage(DateTimeOffset now, DateTimeOffset from)
+    {
+        var cutoff = Policy.Cutoff(now);
+        var start = Policy.Coverage > cutoff ? Policy.Coverage : cutoff;
+        return new(start, start > from, Pending, Dropped > 0 || WriteFailed, LagSeconds >= MAX_LAG_SECONDS);
+    }
+
     private const int MAX_LAG_SECONDS = 60;
     private static readonly TimeSpan _cleanupLimit = TimeSpan.FromMinutes(75);
 }

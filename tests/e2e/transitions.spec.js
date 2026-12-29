@@ -29,6 +29,7 @@ test("A skipped slot preserves failures and a changed schedule gets a new deadli
         seed(paused,3600,"success");
         app.sql("UPDATE keepwarm_settings SET metrics_retention_days=30,coverage_start=now()-interval '31 days'");
         seed(older,8*86400,"failure");
+        app.sql("UPDATE keepwarm_settings SET alerts_enabled=true,failure_threshold=1");
         seed(changed,300,"failure");
         const match = {...headers,"If-Match":'"1"'};
         expect((await page.request.put(api+"jobs/"+slow,{headers:match,data:draft("Slow")})).ok()).toBeTruthy();
@@ -58,6 +59,12 @@ test("A skipped slot preserves failures and a changed schedule gets a new deadli
             headers:{"X-CSRF":csrf},data:{ids:[],draft:replacement}
         });
         expect(duplicate.status()).toBe(400);
+        await button("Incidents").click();
+        await expect(page.locator("dialog")).toContainText("Superseded · Target or check criteria changed");
+        await button("Opening run").click();
+        await expect(page.locator("dialog[data-guide=run]")).toBeVisible();
+        await button("Close").click();
+        await expect(page.locator("dialog")).toBeHidden();
         await button("Abandoned").click();
         let prompt;
         page.once("dialog", async dialog => {

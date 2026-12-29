@@ -310,13 +310,14 @@ public static class View
             };
         }).ToArray();
 
+        var completeness = status.Coverage(snapshot.Now, filter.Period.From);
         return new
         {
             snapshot.Now,
             filter.Period.From,
             filter.Period.To,
-            partial = status.Policy.Cutoff(snapshot.Now) > filter.Period.From ||
-                status.Policy.Coverage > filter.Period.From || !status.WriterHealthy || status.Pending > 0,
+            completeness,
+            completeness.Partial,
             slots = schedule == null ? null : new
             {
                 schedule.Eligible,
@@ -347,7 +348,7 @@ public static class View
         var scheduler = SchedulerHealth.Inspect(snapshot);
 
         var cutoff = status.Policy.Cutoff(snapshot.Now);
-        var coverage = status.Policy.Coverage > cutoff ? status.Policy.Coverage : cutoff;
+        var completeness = status.Coverage(snapshot.Now, period.From);
         return new
         {
             snapshot.Instance,
@@ -366,8 +367,9 @@ public static class View
             },
             period.From,
             period.To,
-            coverage,
-            partial = coverage > period.From || status.Dropped > 0 || status.WriteFailed,
+            coverage = completeness.Start,
+            completeness,
+            completeness.Partial,
             history = new
             {
                 status.Policy.Days,

@@ -198,6 +198,13 @@ public sealed class History : IHistory, IMetricPipeline, IDisposable
     }
 
     /// <inheritdoc/>
+    public Task<Timeline> TimelineAsync(HistoryFilter filter, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        return _archive.TimelineAsync(Restrict(filter, _policy.Cutoff(_clock.GetUtcNow())), token);
+    }
+
+    /// <inheritdoc/>
     public Task<IncidentSummary> IncidentsAsync(HistoryFilter filter, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(filter);

@@ -223,4 +223,15 @@ public interface IArchive
     /// Failure and delivery totals.
     /// </returns>
     Task<IncidentSummary> IncidentsAsync(HistoryFilter filter, CancellationToken token);
+
+    /// <summary>
+    /// Reads a bounded incident and delivery timeline.
+    /// </summary>
+    /// <param name="filter">
+    /// Requested job, portal and time range.
+    /// </param>
+    /// <param name="token">
+    /// Request cancellation.
+    /// </param>
+    Task<Timeline> TimelineAsync(HistoryFilter filter, CancellationToken token);
 }

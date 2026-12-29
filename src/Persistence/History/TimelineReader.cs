@@ -1,0 +1,109 @@
+using KeepWarm.Models;
+
+using Npgsql;
+
+namespace KeepWarm.Persistence;
+
+/// <summary>
+/// Loads bounded notification history and resolves only retained evidence.
+/// </summary>
+internal static class TimelineReader
+{
+    /// <summary>
+    /// Counts the matching stream before expanding channels on the newest page.
+    /// </summary>
+    /// <param name="pool">
+    /// Shared database connection pool.
+    /// </param>
+    /// <param name="filter">
+    /// Selection clamped to global retention.
+    /// </param>
+    /// <param name="token">
+    /// Request cancellation.
+    /// </param>
+    internal static async Task<Timeline> ReadAsync(NpgsqlDataSource pool, HistoryFilter filter,
+        CancellationToken token)
+    {
+        await using var query = pool.CreateCommand(QUERY);
+        _ = query.Parameters.AddWithValue("from", filter.Period.From);
+        _ = query.Parameters.AddWithValue("to", filter.Period.To);
+        _ = query.Parameters.AddWithValue("job", NpgsqlTypes.NpgsqlDbType.Uuid,
+            (object?)filter.Job?.Value ?? DBNull.Value);
+        _ = query.Parameters.AddWithValue("portal", NpgsqlTypes.NpgsqlDbType.Text,
+            (object?)filter.Portal?.Value ?? DBNull.Value);
+        _ = query.Parameters.AddWithValue("limit", HistoryFilter.LIMIT);
+        await using var row = await query.ExecuteReaderAsync(token);
+        var items = new List<TimelineEntry>();
+        var channels = new List<ChannelResult>();
+        long total = 0, opened = 0, recovered = 0;
+        while (await row.ReadAsync(token))
+        {
+            var key = (string)row["delivery_key"];
+            if (items.Count == 0 || items[^1].Key != key)
+            {
+                total = (long)row["total"];
+                opened = (long)row["openings"];
+                recovered = (long)row["recoveries"];
+                channels = [];
+                items.Add(new(key, (DateTime)row["event_time"], (string)row["kind"],
+                    row["job_id"] as Guid?, row["name"] as string, row["portal"] as string,
+                    (string)row["state"], row["opening"] as Guid?, row["failure"] as Guid?,
+                    row["recovery"] as Guid?, channels));
+            }
+
+            channels.Add(new((string)row["channel"], (string)row["outcome"],
+                row["reserved"] as DateTime?, row["completed"] as DateTime?));
+        }
+
+        return new(total, opened, recovered, items);
+    }
+
+    private const string QUERY = """
+        WITH policy AS (
+            SELECT greatest(history_floor, now()-metrics_retention_days*interval '24 hours') AS floor_at
+            FROM keepwarm_settings
+        ), events AS (
+            SELECT n.event_id::text AS delivery_key,n.kind,m.event_time,m.job_id,m.name,m.portal,
+                   n.opening_id,n.last_failure_id,n.recovery_id,n.attempted,n.delivered,
+                   CASE WHEN n.recovery_id IS NOT NULL OR n.kind='recovered' THEN 'recovered'
+                        WHEN j.id IS NULL THEN 'removed'
+                        WHEN m.revision<j.health_revision THEN 'superseded'
+                        WHEN i.opened AND i.opening_id=n.event_id AND i.failures[1]>=p.floor_at THEN 'open'
+                        WHEN n.opening_id IS NULL THEN 'historical'
+                        ELSE 'inactive' END AS state
+            FROM keepwarm_notifications n JOIN keepwarm_metrics m USING(event_id)
+            CROSS JOIN policy p
+            LEFT JOIN keepwarm_jobs j ON j.id=m.job_id
+            LEFT JOIN keepwarm_incidents i ON i.job_id=m.job_id
+            WHERE m.event_time>=@from AND m.event_time<@to
+              AND (@job IS NULL OR m.job_id=@job) AND (@portal IS NULL OR m.portal=@portal)
+            UNION ALL
+            SELECT DISTINCT delivery_key,kind,event_time,NULL::uuid,NULL::text,NULL::text,
+                   NULL::uuid,NULL::uuid,NULL::uuid,NULL::timestamptz,NULL::boolean,'delivery'
+            FROM keepwarm_receipts WHERE kind IN ('daily','weekly','test')
+              AND event_time>=@from AND event_time<@to AND @job IS NULL AND @portal IS NULL
+            UNION ALL
+            SELECT cadence||'-'||to_char(last_end AT TIME ZONE 'UTC','YYYYMMDD'),cadence,last_end,
+                   NULL,NULL,NULL,NULL,NULL,NULL,last_end,delivered,'delivery'
+            FROM keepwarm_digests d
+            WHERE last_end>=@from AND last_end<@to AND @job IS NULL AND @portal IS NULL
+              AND NOT EXISTS (SELECT FROM keepwarm_receipts r WHERE r.kind=d.cadence AND r.event_time=d.last_end)
+        ), page AS (
+            SELECT *,count(*) OVER () AS total,count(*) FILTER (WHERE kind='opened') OVER () AS openings,
+                   count(*) FILTER (WHERE kind='recovered') OVER () AS recoveries
+            FROM events ORDER BY event_time DESC,delivery_key DESC LIMIT @limit
+        )
+        SELECT e.*,o.event_id AS opening,f.event_id AS failure,s.event_id AS recovery,
+               coalesce(r.channel,CASE WHEN e.attempted IS NULL THEN 'outbox' ELSE 'combined' END) AS channel,
+               coalesce(r.outcome,CASE WHEN e.delivered THEN 'accepted'
+                    WHEN e.attempted IS NOT NULL THEN 'unknown'
+                    WHEN e.state IN ('superseded','removed') THEN 'suppressed' ELSE 'pending' END) AS outcome,
+               coalesce(r.attempted,e.attempted) AS reserved,r.completed
+        FROM page e CROSS JOIN policy p
+        LEFT JOIN keepwarm_metrics o ON o.event_id=e.opening_id AND o.event_time>=p.floor_at
+        LEFT JOIN keepwarm_metrics f ON f.event_id=e.last_failure_id AND f.event_time>=p.floor_at
+        LEFT JOIN keepwarm_metrics s ON s.event_id=e.recovery_id AND s.event_time>=p.floor_at
+        LEFT JOIN keepwarm_receipts r ON r.delivery_key=e.delivery_key AND r.event_time>=p.floor_at
+        ORDER BY e.event_time DESC,e.delivery_key DESC,r.channel
+        """;
+}

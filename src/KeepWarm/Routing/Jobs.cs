@@ -34,6 +34,10 @@ internal static class Jobs
             [AsParameters] RunQuery query, string? window, bool? comparable, CancellationToken token) =>
             Results.Ok(await SummaryAsync(service.Read(), history, query, window, token,
                 comparable: comparable == true)));
+        _ = app.MapGet("/api/incidents", async (ISchedules service, IHistory history,
+            Guid? jobId, string? portal, DateTimeOffset? from, DateTimeOffset? to, CancellationToken token) =>
+            Results.Ok(await TimelineAsync(service.Read(), history,
+                new(jobId, from, to, null, null, null, null, portal), token)));
         _ = app.MapGet("/api/warming", async (ISchedules service, IHistory history,
             Guid? jobId, string? portal, DateTimeOffset? from, DateTimeOffset? to,
             string? window, CancellationToken token) =>
@@ -250,6 +254,41 @@ internal static class Jobs
         return warmingOnly
             ? View.Warming(snapshot, filter, report.Activity, history.Status, report.Summary.Schedule)
             : View.Dashboard(snapshot, filter, report, history.Status);
+    }
+
+    /// <summary>
+    /// Shares the same bounded, redacted timeline between REST and MCP.
+    /// </summary>
+    /// <param name="snapshot">
+    /// Current schedules.
+    /// </param>
+    /// <param name="history">
+    /// Retained event queries.
+    /// </param>
+    /// <param name="query">
+    /// Optional range, job and portal.
+    /// </param>
+    /// <param name="token">
+    /// Request cancellation.
+    /// </param>
+    internal static async Task<object> TimelineAsync(Snapshot snapshot, IHistory history,
+        RunQuery query, CancellationToken token)
+    {
+        var filter = query.Filter(snapshot.Now, "7d");
+        var report = await history.TimelineAsync(filter, token);
+        var completeness = history.Status.Coverage(snapshot.Now, filter.Period.From);
+        return new
+        {
+            filter.Period.From,
+            filter.Period.To,
+            completeness,
+            completeness.Partial,
+            report.Opened,
+            report.Recovered,
+            report.Total,
+            truncated = report.Total > report.Items.Count,
+            report.Items
+        };
     }
 
     private static async Task<IResult> ApplyAsync(HttpContext http, ISchedules service,

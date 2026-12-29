@@ -212,6 +212,19 @@ public sealed class StorageTests
         Assert.Equal(failure.Time, pending.LastFailure);
         await after.AcknowledgeAsync(recovery.EventId, true, token);
         Assert.Equal(1, (await archive.IncidentsAsync(filter, token)).Unconfirmed);
+        var timeline = await archive.TimelineAsync(filter, token);
+        Assert.Equal(2, timeline.Total);
+        Assert.Equal(1, timeline.Opened);
+        Assert.Equal(1, timeline.Recovered);
+        Assert.All(timeline.Items, entry =>
+        {
+            Assert.Equal(failure.Id.Value, entry.Opening);
+            Assert.Equal(failure.Id.Value, entry.Failure);
+            Assert.Equal(recovery.EventId.Value, entry.Recovery);
+            Assert.Equal("recovered", entry.State);
+            Assert.Equal("combined", Assert.Single(entry.Channels).Channel);
+        });
+        Assert.Empty((await archive.TimelineAsync(filter with { Portal = new("Other") }, token)).Items);
         var empty = await archive.IncidentsAsync(filter with { Portal = new PortalName("Other") }, token);
         Assert.Equal(0, empty.Failures);
         Assert.Null(empty.LastFailure);
