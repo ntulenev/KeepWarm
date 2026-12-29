@@ -1,0 +1,177 @@
+import { diagnostic, interval, ms, time } from "./format.js";
+import { elements } from "./ui.js";
+/** @typedef {import("./types").State} State */
+/** @typedef {import("./types").EventRow} Run */
+/** @typedef {import("./types").Job} Job */
+
+/** @param {Document} doc @param {(type:string,id:string)=>void} open
+ * @param {(query:Record<string,string>)=>void} history */
+export function createViews(doc, open, history) {
+    const {el,button,badge,field} = elements(doc);
+    /** @param {State} state */
+    function metrics(state) {
+        const {totals:t} = state;
+        const strip = el("section","","metrics");
+        const values = [
+            ["Jobs", state.jobs.length, state.jobs.filter(j => j.enabled).length + " enabled"],
+            ["Completed runs",t.success+t.failed,t.running + " running"],
+            ["Success rate",t.rate == null ? "—" : t.rate.toFixed(1) + "%",t.failed + " failed"],
+            ["Avg duration",ms(t.average),"p95  " + ms(t.p95)],
+            ["Skipped", t.skipped, t.cancelled + " cancelled"]
+        ];
+        for (const [label,value,detail] of values) {
+            const cell = el("div");
+            cell.append(el("small",String(label)),el("strong",String(value)),el("small",String(detail)));
+            strip.append(cell);
+        }
+        return strip;
+    }
+    /** @param {State} state */
+    function timeline(state) {
+        const area = el("section","","timeline");
+        const header = el("div","","line");
+        header.append(el("h2","Request activity"),el("span","✓ Success","success"),
+            el("span","× Failed","failure"),el("span","– Skipped","muted"));
+        const plot = el("div","","plot");
+        const peak = Math.max(1,...state.chart.map(b => b.success + b.failed + b.skipped));
+        for (const b of state.chart) {
+            const cell = button("",() => history({ from:b.start, to:b.end }));
+            cell.title = time(b.start) + " – " + time(b.end) + " · " +
+                b.success + " successful · " + b.failed + " failed · " + b.skipped + " skipped";
+            cell.setAttribute("aria-label",cell.title);
+            let y = 100;
+            const svg = doc.createElementNS("http://www.w3.org/2000/svg","svg");
+            svg.setAttribute("viewBox","0 0 10 100");
+            svg.setAttribute("preserveAspectRatio","none");
+            for (const [count,color] of [[b.success,"ok"],[b.failed,"bad"],[b.skipped,"muted"]]) {
+                const rect = doc.createElementNS("http://www.w3.org/2000/svg","rect");
+                const height = 96*Number(count)/peak;
+                y -= height;
+                rect.setAttribute("y",String(y));
+                rect.setAttribute("width","10");
+                rect.setAttribute("height",String(height));
+                rect.setAttribute("fill","var(--" + color + ")");
+                svg.append(rect);
+            }
+            cell.append(svg);
+            plot.append(cell);
+        }
+        if (!state.totals.success && !state.totals.failed && !state.totals.skipped)
+            plot.append(el("small","No activity in this window","quiet"));
+        const axis = el("div","","axis");
+        axis.append(el("small",time(state.from)),el("small",time(state.to)));
+        area.append(header,plot,axis);
+        return area;
+    }
+    /** @param {Job[]} jobs @param {Set<string>} arrivals */
+    function catalogue(jobs, arrivals) {
+        const list = el("section","","rows");
+        const header = el("div","","jobrow rowhead");
+        for (const text of ["Job / Request","Interval","Last result","Last 20","Next due",""])
+            header.append(el("span",text));
+        list.append(header);
+        for (const j of jobs) {
+            const row = el("article","","jobrow");
+            const summary = el("div");
+            const name = button(j.name,() => open("job",j.id),"link");
+            name.dataset.focus = j.id;
+            summary.append(name);
+            const target = el("div","","target");
+            target.append(el("b",j.method),el("code",j.url));
+            target.title = j.url;
+            summary.append(target);
+            const latest = el("div");
+            latest.append(badge(j.latest));
+            if (j.latest) latest.append(el("small",time(j.latest.finish) + " · " + ms(j.latest.durationMs)));
+            const recent = el("div","","marks");
+            if (!j.marks.length) recent.append(el("small","No recent data"));
+            for (const run of [...j.marks].reverse()) {
+                const point = button(run.outcome === "success" ? "✓" : run.outcome === "failure" ? "×" : "–",
+                    () => open("run",run.id),run.outcome + (arrivals.has(run.id) ? " fresh" : ""));
+                point.title = time(run.time) + " · " + run.outcome + " " + (run.code || "");
+                point.setAttribute("aria-label",point.title);
+                point.dataset.focus = run.id;
+                recent.append(point);
+            }
+            const next = el("div",j.enabled ? time(j.next) : "Paused");
+            if (j.active) next.append(button("Running",() => open("run",j.active.id),"running link"));
+            const more = button("•••",() => open("job",j.id),"more");
+            more.setAttribute("aria-label","Actions for " + j.name);
+            more.dataset.focus = "more" + j.id;
+            row.append(summary,el("span",interval(j.intervalSeconds),"interval"),latest,recent,next,more);
+            list.append(row);
+        }
+        return list;
+    }
+    /** @param {Run[]} runs */
+    function historyList(runs) {
+        const list = el("section","","rows");
+        const head = el("div","","runrow rowhead");
+        for (const text of ["Job / Trigger","Started / Slot","Method","Result","Duration","Diagnostic"])
+            head.append(el("span",text));
+        list.append(head);
+        for (const run of runs) {
+            const row = button("",() => open("run",run.id),"runrow");
+            row.dataset.focus = run.id;
+            const name = el("span",run.name);
+            name.append(el("small",run.trigger + (run.removed ? " · Removed" : "")));
+            row.append(name,el("span",time(run.start || run.due)),el("code",run.method),
+                badge(run),el("span",ms(run.durationMs)),el("small",diagnostic(run)));
+            list.append(row);
+        }
+        return list;
+    }
+    /** @param {Run} run */
+    function runDetail(run) {
+        const box = el("div","","detail");
+        const table = el("dl");
+        box.append(el("small","RUN DETAILS" + (run.removed ? " · Removed" : "")),
+            el("h2",run.name),badge(run),el("p",run.description),el("code",run.method + " " + run.url));
+        field(table,"Trigger",run.trigger);
+        field(table,"Scheduled UTC",time(run.due,true));
+        field(table,"Started UTC",time(run.start,true));
+        field(table,"Finished UTC",time(run.finish,true));
+        field(table,"Duration",ms(run.durationMs));
+        field(table,"HTTP status",run.code);
+        field(table,"Timeout",run.timeoutSeconds + " s");
+        if (run.error) field(table,"Diagnostic",run.error + " · " + diagnostic(run));
+        field(table,"Revision",run.revision);
+        field(table,"Job ID",run.jobId);
+        field(table,"Run ID",run.id);
+        box.append(table);
+        return box;
+    }
+    /** @param {State} state */
+    function jobDetail(state) {
+        const j = state.jobs[0];
+        const box = el("div","","detail");
+        const table = el("dl");
+        box.append(el("small","JOB DETAILS · REVISION " + j.revision),el("h2",j.name),
+            badge(j.latest),el("p",j.description),el("code",j.method + " " + j.url));
+        if (j.active) box.append(button("Running",() => open("run",j.active.id),"link running"));
+        field(table,"Interval",interval(j.intervalSeconds));
+        field(table,"Timeout",j.timeoutSeconds + " s");
+        field(table,"Next due UTC",j.enabled ? time(j.next,true) : "Paused");
+        field(table,"Last success UTC",time(j.success,true));
+        field(table,"Last failure UTC",time(j.failure,true));
+        field(table,"Failure streak",j.streak);
+        const trend = el("div","","trend");
+        const samples = [...j.marks].reverse().filter(r => r.durationMs != null);
+        const peak = Math.max(1,...samples.map(r => r.durationMs));
+        for (const r of samples) {
+            const bar = button("",() => open("run",r.id),r.outcome);
+            const gauge = doc.createElement("meter");
+            gauge.max = peak;
+            gauge.value = r.durationMs;
+            bar.title = time(r.finish) + " · " + ms(r.durationMs);
+            bar.setAttribute("aria-label",bar.title);
+            bar.append(gauge);
+            trend.append(bar);
+        }
+        box.append(table,metrics(state),el("h3","Recent latency"),
+            samples.length ? trend : el("small","No recent data"),
+            button("View run history",() => history({jobId:j.id}),"link"));
+        return box;
+    }
+    return {metrics,timeline,catalogue,historyList,jobDetail,runDetail};
+}

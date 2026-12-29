@@ -1,0 +1,176 @@
+a { color:inherit; text-decoration:none }
+h1 { font-size:26px; letter-spacing:-.7px }
+h2 { font-size:17px; font-weight:600 }
+h3 { font-size:14px }
+code { font:12px/1.5 Consolas,monospace; overflow-wrap:anywhere; color:#c6d6ef }
+:is(button,a) { transition:background .15s, color .15s, border-color .15s }
+.muted { color:var(--muted) }
+.success { color:var(--ok) }
+.failure,.danger { color:var(--bad) }
+.link { padding:0; color:var(--accent); background:none; border:none; text-align:left }
+.link:hover { text-decoration:underline }
+aside { position:fixed; inset:0 auto 0 0; width:214px; background:var(--rail);
+    border-right:1px solid var(--edge); padding:22px 14px; display:flex; flex-direction:column; gap:30px }
+aside .brand { margin-left:6px; font-size:21px }
+nav,footer { display:grid; gap:5px }
+nav a { display:flex; gap:12px; align-items:center; padding:11px 14px;
+    color:var(--muted); font-weight:550; border-radius:6px }
+nav a:hover, .jobrow:hover,.runrow:hover { background:#152338 }
+nav a.current { background:#222431; color:var(--accent); box-shadow:inset 3px 0 var(--accent) }
+nav svg { width:18px; height:18px; stroke:currentColor; stroke-width:1.55; stroke-linejoin:round;
+    fill:none; stroke-linecap:round }
+footer { margin-top:auto; padding:18px 8px 0; border-top:1px solid var(--edge); font-size:13px }
+footer small+small { margin-block:8px 14px }
+#workspace { margin-left:214px; padding:26px clamp(18px,3vw,54px) 48px; max-width:1920px }
+header,.line,.actions,#filters,.axis,#status,#windows { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+header,.tools,.axis { justify-content:space-between }
+#status { font-size:12px; margin-top:5px }
+#status span { display:inline-flex; align-items:center; gap:6px }
+#status span:before,.running:before { content:""; width:7px; height:7px; border-radius:50%;
+    display:inline-block; background:currentColor }
+#refresh { font-size:21px; line-height:21px; width:42px }
+.tools { margin:24px 0 12px }
+#windows { gap:2px; padding:3px; border:1px solid var(--edge); border-radius:8px; background:var(--rail) }
+#windows button { padding:4px 14px; font-size:12px; color:var(--muted); border:0; background:none }
+#windows .chosen { background:#303141; color:var(--accent) }
+.metrics,.timeline,.rows,.empty { border:1px solid var(--edge); background:var(--rail) }
+.metrics { display:grid; grid-template-columns:repeat(5,1fr); border-radius:10px 10px 0 0 }
+.metrics>div { padding:15px 20px; display:grid; gap:2px }
+.metrics>div+div { border-left:1px solid var(--edge) }
+.metrics strong { font-size:25px; letter-spacing:-.6px; font-weight:600 }
+.timeline { padding:14px 20px 10px; border-top:0; border-radius:0 0 10px 10px }
+.timeline .line { gap:18px; font-size:12px }
+.timeline h2 { margin-right:auto; font-size:14px }
+.plot { display:flex; gap:2px; position:relative; height:92px; border-bottom:1px solid var(--edge); margin:12px 0 4px }
+.plot:before,.plot:after { position:absolute; inset:33% 0 auto; content:""; border-top:1px dashed #28364c88; pointer-events:none }
+.plot:after { top:66% }
+.plot button { flex:1; padding:0; border:0; background:none; border-radius:0; z-index:1 }
+.plot svg { display:block; height:100%; width:100% }
+.plot button:hover { background:#28364c99 }
+.quiet { position:absolute; inset:50% auto auto 50%; transform:translate(-50%,-50%); white-space:nowrap }
+.coverage { display:block; padding:8px 0 }
+#filters { margin:18px 0 12px; gap:8px }
+#filters input,#filters select { background:var(--rail); padding:7px 10px; font-size:13px; max-width:240px }
+#filters input[type=search] { flex:1; min-width:155px; max-width:350px }
+#filters .link { margin-left:auto; font-size:12px }
+.rows,.empty { border-radius:10px; overflow:hidden }
+.empty { padding:40px 10px; text-align:center }
+.empty h2 { margin-bottom:10px }
+.jobrow,.runrow { width:100%; display:grid; align-items:center; gap:14px;
+    padding:13px 16px; font-size:13px; background:none; text-align:left; font-weight:400;
+    border:none; border-radius:0; border-bottom:1px solid var(--edge) }
+.jobrow { grid-template-columns:minmax(150px,1.5fr) .4fr minmax(140px,.8fr) minmax(145px,1fr) minmax(95px,.55fr) 32px }
+.runrow { grid-template-columns:1.1fr 1fr .55fr .9fr .55fr 1.2fr }
+.rows>:last-child { border-bottom:0 }
+.rows small,.running { display:block; margin-top:3px }
+.jobrow>*,.runrow>* { min-width:0; overflow-wrap:anywhere }
+.rowhead { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.6px;
+    padding-block:10px; background:var(--panel); color:var(--muted) }
+.jobrow .link:not(.running) { display:block; color:var(--text); font-size:14px; max-width:100%;
+    overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.target { display:flex; align-items:center; gap:8px; margin-top:4px }
+.target b { flex:none; white-space:nowrap; font-size:11px; letter-spacing:.4px; color:#b4c8ee }
+.target code { min-width:0; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.more { border:none; background:none; color:var(--muted); padding:8px 3px }
+.more:hover { color:var(--text) }
+.badge { font-weight:600; white-space:nowrap }
+.marks,.trend { display:flex; gap:2px }
+.marks button { width:9px; height:22px; min-width:0; border:none; padding:0; font-size:9px;
+    background:color-mix(in srgb,currentColor 14%,transparent); border-radius:2px }
+.marks button:hover { outline:1px solid }
+.running { color:var(--accent) }
+.running:before { margin-right:6px; box-shadow:0 0 7px #ff7035; animation:heat .25s ease-out }
+.fresh { animation:heat 1s ease-out }
+@keyframes heat { from { box-shadow:0 0 8px var(--accent); background:var(--accent) } }
+dialog { width:min(580px,100%); max-width:100%; min-height:100dvh; max-height:100dvh;
+    margin:0 0 0 auto; background:var(--rail); color:inherit; padding:34px 28px;
+    border:none; border-left:1px solid var(--edge); overflow-wrap:anywhere;
+    box-shadow:-10px 0 70px #0004 }
+dialog[open] { animation:enter .18s ease-out }
+dialog::backdrop { background:#030813a8 }
+@keyframes enter { from { transform:translateX(15px); opacity:.5 } }
+body:has(dialog[open]) { overflow:hidden }
+.close { position:absolute; right:18px; top:17px; font-size:22px; padding:1px 10px }
+dialog h2 { font-size:22px; margin-right:34px; letter-spacing:-.4px }
+.detail,.editor,.editor label,output,.payload { display:grid; gap:12px; min-width:0 }
+.detail>* { min-width:0 }
+.detail>small { letter-spacing:1px }
+.detail>p { white-space:pre-wrap }
+.detail>code,output { background:var(--canvas); border:1px solid var(--edge); border-radius:6px; padding:12px; gap:5px }
+.detail dl { display:grid; grid-template-columns:135px minmax(0,1fr); font-size:13px;
+    gap:10px; margin:4px 0; padding-block:14px; border-block:1px solid var(--edge) }
+dt { color:var(--muted) }
+dd { margin:0 }
+.detail .metrics { grid-template-columns:repeat(2,1fr); border:none }
+.detail .metrics>div { padding:4px 10px }
+.detail .metrics>div:first-child { display:none }
+.detail .metrics strong { font-size:18px }
+dialog .actions { margin:20px 0 10px }
+.trend button { background:none; border:none; padding:0 }
+.trend meter { writing-mode:vertical-lr; direction:rtl; width:14px; height:58px }
+.trend meter::-webkit-meter-bar { background:var(--edge); border:0 }
+.trend meter::-webkit-meter-optimum-value { background:currentColor }
+.trend meter { color:inherit }
+.editor label { font-size:13px; gap:5px }
+.editor input,.editor select,.editor textarea { width:100%; font-size:14px }
+.request,.schedule { display:grid; gap:10px; grid-template-columns:105px 1fr }
+.schedule { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.editor textarea { resize:vertical }
+.editor button { flex:1 }
+@media(max-width:1120px) {
+    aside { width:175px; padding-inline:9px }
+    #workspace { margin-left:175px; padding-inline:18px }
+    .jobrow { grid-template-columns:1fr 70px 140px 110px 35px }
+    .jobrow .marks { grid-row:2; grid-column:1/-1 }
+    .jobrow.rowhead span:nth-child(4) { display:none }
+    .metrics>div { padding:12px }
+    .metrics strong { font-size:21px }
+}
+@media(max-width:900px) {
+    aside { position:static; width:100%; gap:10px; padding:10px 16px; border:0; border-bottom:1px solid var(--edge) }
+    aside .brand { margin:0; font-size:19px }
+    footer { display:flex; align-items:center; padding:0; position:absolute; top:14px; right:14px; border:none }
+    footer b,footer small+small { display:none }
+    footer button { padding:6px 10px; font-size:12px }
+    nav { display:flex; justify-content:space-around }
+    nav a { font-size:13px; padding:7px; gap:7px }
+    #workspace { margin:0; padding:18px 14px 30px }
+    .runrow { gap:8px }
+}
+@media(max-width:700px) {
+    h1 { font-size:22px }
+    header { align-items:start; display:grid; grid-template-columns:1fr auto }
+    header .actions { gap:6px }
+    header button { font-size:13px; padding:8px }
+    #status { gap:4px; margin-top:10px }
+    #status small { font-size:11px }
+    .metrics { grid-template-columns:repeat(6,1fr) }
+    .metrics>div { grid-column:span 2; padding:10px 8px }
+    .metrics>div:nth-child(n+4) { grid-column:span 3; border-top:1px solid var(--edge) }
+    .metrics strong { font-size:19px }
+    .metrics small { font-size:11px }
+    .detail .metrics>div:nth-child(n) { grid-column:span 1 }
+    .timeline { padding:10px }
+    .timeline h2 { width:100% }
+    .timeline .line { gap:9px }
+    .plot { gap:1px; height:70px }
+    #filters input[type=search] { flex-basis:100%; max-width:none }
+    #filters select { flex:1; max-width:100%; font-size:12px; padding-inline:5px }
+    #filters .link { padding:6px }
+    .jobrow,.runrow { grid-template-columns:1fr 1fr; position:relative; gap:10px; padding:14px }
+    .jobrow>div:first-child { grid-column:1/-1; margin-right:34px }
+    .jobrow .marks { grid-row:auto; grid-column:1/-1; order:4 }
+    .more { position:absolute; right:14px; top:8px }
+    .interval:before { content:"Every " }
+    .jobrow>div:nth-child(5):before { content:"Schedule · "; color:var(--muted) }
+    .rowhead { display:none }
+    .marks button { width:13px; height:26px }
+    dialog { padding:30px 16px }
+    .detail dl { grid-template-columns:108px minmax(0,1fr) }
+    .editor .actions { gap:4px }
+    .editor button { padding-inline:6px }
+    nav svg { width:15px }
+}
+@media(prefers-reduced-motion:reduce) {
+    *,*:before,*:after { animation:none !important; transition:none !important }
+}

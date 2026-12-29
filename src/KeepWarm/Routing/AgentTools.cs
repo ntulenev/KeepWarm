@@ -70,7 +70,8 @@ internal sealed class AgentTools
             .Concat(state.Runs.Reverse())
             .Where(r => jobId == null || r.JobId.Value == jobId)
             .Where(r => runId == null || r.Id.Value == runId)
-            .Take(pageSize).Select(View.Event).ToArray();
+            .Take(pageSize).Select(r => View.Event(r,
+                !state.Jobs.Any(j => j.Job.Id == r.JobId))).ToArray();
     }
 
     /// <summary>

@@ -1,0 +1,22 @@
+export interface EventRow {
+    id:string; jobId:string; name:string; description:string; method:string; url:string;
+    revision:number; trigger:string; timeoutSeconds:number; outcome:string;
+    code:number|null; durationMs:number|null; start:string; finish:string; due:string;
+    time:string; error:string; recovery:boolean; removed:boolean;
+}
+export interface Job {
+    id:string; name:string; description:string; method:string; url:string; revision:number;
+    intervalSeconds:number; timeoutSeconds:number; enabled:boolean; latest:EventRow;
+    active:EventRow; success:string; failure:string; streak:number; next:string;
+    marks:EventRow[]; body?:string; contentType?:string;
+}
+export interface Bucket { start:string; end:string; success:number; failed:number; skipped:number }
+export interface State {
+    instance:string; started:string; now:string; heartbeat:string; from:string; to:string;
+    partial:boolean; coverage:string; oldest:string; jobs:Job[]; chart:Bucket[];
+    filters:{id:string,name:string}[];
+    totals:{success:number;failed:number;running:number;cancelled:number;skipped:number;
+        rate:number;average:number;p95:number};
+}
+export type Request = (path:string,method?:string,data?:unknown,headers?:Record<string,string>)=>Promise<any>;
+export type Command = (path:string,method:string,revision?:number,data?:unknown)=>Promise<any>;

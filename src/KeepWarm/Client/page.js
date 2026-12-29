@@ -13,22 +13,30 @@ export function createPage(doc, send) {
         const response = await send("/api/" + path, { method,
             headers: { "Content-Type":"application/json", "X-CSRF":csrf, ...extra },
             body: JSON.stringify(data) });
-        if (response.status === 401 && path !== "session") await bootstrap();
+        if (response.status === 401 && path !== "session") {
+            stop();
+            shell.replaceChildren();
+            history.replaceState(null,"",location.pathname);
+            await bootstrap();
+        }
         const body = response.status === 204 ? null : await response.json();
         if (!response.ok) throw Object.assign(new Error(body.title), body);
         return body;
     }
     async function bootstrap() {
+        form.querySelector("button[type=submit]").setAttribute("disabled","");
         stop();
         shell.replaceChildren();
         const state = await request("session");
         csrf = state.csrf;
+        form.querySelector("button[type=submit]").removeAttribute("disabled");
         doc.querySelector("#version").textContent = "v" + state.version;
         doc.getElementById("access").hidden = state.signedIn;
         doc.getElementById("console").hidden = !state.signedIn;
         if (state.signedIn) {
             stop = mount(doc, shell, request, state.version, async () => {
-                await request("session", "DELETE");
+                try { await request("session", "DELETE"); }
+                catch { error.textContent = "Session unavailable. Sign in again."; }
                 await bootstrap();
             });
         }
@@ -45,6 +53,8 @@ export function createPage(doc, send) {
                 loginName:new FormData(form).get("login"), password:password.value
             });
             form.reset();
+            password.type = "password";
+            reveal.textContent = "Show";
             await bootstrap();
         } catch (reason) { error.textContent = reason.message; }
     };

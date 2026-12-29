@@ -1,61 +1,357 @@
-/**
- * @param {Document} doc
- * @param {Element} root
- * @param {(path:string,method?:string,data?:unknown,headers?:Record<string,string>)=>Promise<any>} request
- * @param {string} version
- * @param {()=>Promise<void>} logout
- */
+import { elements } from "./ui.js";
+import { edit } from "./editor.js";
+import { createViews } from "./views.js";
+import { filterJobs, interval, time } from "./format.js";
+
+/** @typedef {import("./types").State} State */
+/** @typedef {import("./types").Job} Job */
+/** @typedef {import("./types").EventRow} Run */
+
+/** @param {Document} doc @param {Element} root @param {import("./types").Request} request
+ * @param {string} version @param {()=>Promise<void>} logout */
 export function mount(doc, root, request, version, logout) {
-    root.innerHTML = `<h1>Dashboard</h1><small></small> <button>Sign out</button>
-        <form><label>Name<input name="name" required></label>
-        <label>Description<input name="description" required></label>
-        <label>GET<input name="url" type="url" required></label>
-        <label>Seconds<input name="intervalSeconds" type="number" min="10" value="300"></label>
-        <button>Save paused</button></form>
-        <p role="alert"></p><section></section><pre></pre>`;
-    root.querySelector("small").textContent = "v" + version;
-    root.querySelector("button").onclick = logout;
-    const form = root.querySelector("form");
-    form.onsubmit = async event => {
-        event.preventDefault();
-        const fields = Object.fromEntries(new FormData(form));
-        try {
-            await request("jobs", "POST", { ...fields, method:"GET",
-                intervalSeconds:Number(fields.intervalSeconds), timeoutSeconds:10, enabled:false });
-            form.reset();
-            await refresh();
-        } catch (reason) { root.querySelector("p").textContent = reason.message; }
-    };
-    async function refresh() {
-        const {jobs} = await request("dashboard");
-        const list = root.querySelector("section");
-        list.textContent = jobs.length ? "" : "Add your first job";
-        for (const job of jobs) {
-            const row = doc.createElement("p");
-            row.textContent = job.name + " " + job.url + " ";
-            if (!job.enabled) {
-                const enable = doc.createElement("button");
-                enable.textContent = "Resume";
-                enable.onclick = async () => {
-                    await request("jobs/" + job.id + "/resume", "POST", undefined,
-                        { "If-Match":'"' + job.revision + '"' });
-                    await refresh();
-                };
-                row.append(enable);
-            }
-            if (job.latest) {
-                const result = doc.createElement("button");
-                result.textContent = job.latest.outcome;
-                result.onclick = async () => {
-                    root.querySelector("pre").textContent = JSON.stringify(
-                        await request("runs/" + job.latest.id), null, 2);
-                };
-                row.append(result);
-            }
-            list.append(row);
+    const {button,el} = elements(doc);
+    root.innerHTML = `<aside>
+      <div class="brand"><img src="/coil.svg" width="44" height="44" alt="">KeepWarm</div>
+      <nav>
+        <a href="#dashboard"><svg viewBox="0 0 20 20"><path d="M2 2h6v7H2zM12 2h6v4h-6zM2 13h6v5H2zM12 10h6v8h-6z"/></svg>Dashboard</a>
+        <a href="#jobs"><svg viewBox="0 0 20 20"><path d="M2 4h2m4 0h10M2 10h2m4 0h10M2 16h2m4 0h10"/></svg>Jobs</a>
+        <a href="#history"><svg viewBox="0 0 20 20"><path d="M2 3v5h5M2 8a8 8 0 1 1 1 7M10 5v6l4 2"/></svg>Run history</a>
+      </nav>
+      <footer><b id="instance"></b><small id="release"></small>
+        <small>Jobs persist. Sessions and history reset on restart.</small>
+        <button id="logout">Sign out</button></footer>
+    </aside>
+    <main id="workspace">
+      <header><div><h1></h1><div id="status"></div></div>
+        <div class="actions"><button id="refresh" aria-label="Refresh" title="Refresh">↻</button>
+          <button class="primary" id="add">+ Add job</button></div></header>
+      <div class="line tools"><small id="updated" role="status"></small><div id="windows"></div></div>
+      <p role="alert" id="message"></p><div id="report"></div>
+      <div id="filters"></div><div id="list"></div>
+    </main>
+    <dialog aria-label="Details"></dialog>`;
+    /** @param {string} id */
+    const get = id => doc.getElementById(id);
+    const dialog = root.querySelector("dialog");
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const windows = get("windows");
+    get("release").textContent = "KeepWarm v" + version;
+    get("logout").onclick = logout;
+    /** @type {State} */
+    let state;
+    let reading = false;
+    let serial = 0, closed = false, editing = false, pending = false;
+    let section = "", range = "1h", selected = "", kind = "";
+    let params = new URLSearchParams();
+    /** @type {string|undefined} */
+    let cursor;
+    /** @type {Run[]} */
+    let events = [];
+    /** @type {string} */
+    let loadedPage;
+    const views = createViews(doc, open, data => go("history",data));
+    /** @param {string} view @param {Record<string,string>} [data] */
+    function go(view, data = {}) {
+        location.hash = view + "?" + new URLSearchParams({window:range,...data});
+    }
+    /** @param {string} type @param {string} id */
+    function open(type,id) {
+        const query = new URLSearchParams(params);
+        query.set("detail",type);
+        query.set("id",id);
+        history.pushState({detail:true},"","#" + section + "?" + query);
+        navigate();
+    }
+    function close() {
+        if (history.state?.detail) history.back();
+        else {
+            params.delete("detail");
+            params.delete("id");
+            history.replaceState(null,"","#" + section + "?" + params);
+            navigate();
         }
     }
-    refresh();
-    const timer = setInterval(refresh, 5000);
-    return () => clearInterval(timer);
+    function navigate() {
+        if (closed) return;
+        const [view,query] = location.hash.slice(1).split("?");
+        const next = ["jobs","history"].includes(view) ? view : "dashboard";
+        const changed = section !== next;
+        section = next;
+        params = new URLSearchParams(query);
+        kind = params.get("detail");
+        selected = params.get("id");
+        range = params.get("window") || "1h";
+        if (!kind || changed) dialog.close();
+        if (!kind && dialog.childElementCount) dialog.replaceChildren();
+        if (changed) {
+            events = [];
+            cursor = loadedPage = undefined;
+            get("list").replaceChildren();
+            get("report").replaceChildren();
+        }
+        editing = false;
+        root.querySelector("h1").textContent = section === "history" ? "Run history" :
+            section === "jobs" ? "Jobs" : "Dashboard";
+        root.querySelectorAll("nav a").forEach(a =>
+            a.classList.toggle("current",a.getAttribute("href") === "#" + section));
+        controls();
+        refresh();
+    }
+    /** @param {string} key @param {string} value */
+    function update(key,value) {
+        if (value) params.set(key,value); else params.delete(key);
+        cursor = loadedPage = undefined;
+        history.replaceState(null,"","#" + section + "?" + params);
+        if (section !== "history" && state) render(new Set());
+        else refresh();
+    }
+    function controls() {
+        windows.replaceChildren(...["1h","6h","24h"].map(w => button(w,() => {
+            params.delete("from"); params.delete("to");
+            range = w; update("window",w); controls(); refresh();
+        },w === range ? "chosen" : "")));
+        const bar = get("filters");
+        bar.replaceChildren();
+        /** @param {string} key @param {string} label @param {string[]} values */
+        function select(key,label,values) {
+            const node = doc.createElement("select");
+            node.name = key;
+            node.ariaLabel = label;
+            node.add(new Option(label,""));
+            for (const value of values) node.add(new Option(value,value));
+            node.value = params.get(key) || "";
+            node.onchange = () => update(key,node.value);
+            bar.append(node);
+        }
+        if (section === "history") {
+            select("jobId","All jobs",[]);
+            select("trigger","Any trigger",["manual","scheduled"]);
+            select("outcome","Any outcome",["success","failure","skipped","cancelled"]);
+            const code = doc.createElement("input");
+            code.type = "number"; code.min = "100"; code.max = "599";
+            code.placeholder = code.ariaLabel = "HTTP code";
+            code.value = params.get("code");
+            code.onchange = () => update("code",code.value);
+            bar.append(code);
+            if (params.get("from")) bar.append(button(time(params.get("from")) + " – " +
+                time(params.get("to")) + " ×",() => {
+                    params.delete("from"); update("to",""); controls();
+                }));
+        } else {
+            const search = doc.createElement("input");
+            search.type = "search";
+            search.placeholder = search.ariaLabel = "Search jobs";
+            search.value = params.get("q") || "";
+            search.oninput = () => update("q",search.value);
+            bar.append(search);
+            select("method","All methods",["GET","POST","PUT","DELETE"]);
+            select("enabled","Any state",["Enabled","Paused"]);
+            select("outcome","Any outcome",["success","failure","never"]);
+        }
+        bar.append(button("Clear filters",() => go(section),"link"));
+    }
+    /** @type {import("./types").Command} */
+    async function command(path,method,revision,data) {
+        /** @type {Record<string,string>} */
+        const headers = {};
+        if (revision) headers["If-Match"] = '"' + revision + '"';
+        if (path.endsWith("/run")) headers["Idempotency-Key"] = crypto.randomUUID();
+        try { return await request(path,method,data,headers); }
+        catch (error) {
+            const c = error.confirmation;
+            if (!c) throw error;
+            const promptText = c.action === "remove" ?
+                "Remove the local schedule “" + c.name + "”? No request will be sent." :
+                c.method + " " + c.url + "\n" + c.description + "\n" +
+                (c.action === "run" ? "Once" : "Every " + interval(c.intervalSeconds)) +
+                " · This can change remote data.";
+            if (c.typed) {
+                if (prompt(promptText + "\nType the job name to confirm: " + c.name) !== c.name) return;
+                headers["X-Job-Name"] = encodeURIComponent(c.name);
+            } else if (!confirm(promptText)) return;
+            headers["X-Confirmation"] = c.token;
+            return request(path,method,data,headers);
+        }
+    }
+    /** @param {Job} [job] */
+    async function editor(job) {
+        if (pending) return;
+        editing = true;
+        try {
+            const draft = job ? await request("jobs/" + job.id) : null;
+            if (!editing || closed) return;
+            showDialog();
+            edit(doc,dialog,draft,command,() => {
+                editing = false;
+                dialog.close();
+                refresh();
+            },state?.now || new Date().toISOString());
+        } catch { editing = false; expired(); }
+    }
+    /** @param {Job} job @param {string} verb */
+    async function act(job,verb) {
+        if (pending) return;
+        pending = true;
+        dialog.querySelectorAll("button").forEach(b => b.disabled = true);
+        try {
+            const remove = verb === "remove";
+            const result = await command("jobs/" + job.id + (remove ? "" : "/" + verb),
+                remove ? "DELETE" : "POST",job.revision);
+            if (remove && result === null) close();
+            if (verb === "run" && result) open("run",result.id);
+        } catch (error) {
+            const alert = el("p",error.message);
+            alert.role = "alert";
+            dialog.prepend(alert);
+            await new Promise(resolve => setTimeout(resolve,2500));
+        } finally { pending = false; refresh(); }
+    }
+    function dismiss() {
+        if (pending) return;
+        if (editing) { editing = false; dialog.close(); refresh(); }
+        else close();
+    }
+    function showDialog() {
+        const x = button("×",dismiss,"close");
+        x.ariaLabel = "Close";
+        dialog.replaceChildren(x);
+        if (!dialog.open) dialog.showModal();
+    }
+    dialog.oncancel = event => { event.preventDefault(); dismiss(); };
+    function expired() {
+        showDialog();
+        dialog.append(el("h2","Details unavailable"),el("p",
+            "The job was removed or this run expired after a restart or retention limit."),
+            button("Back to dashboard",() => go("dashboard")));
+    }
+    /** @param {State} snapshot */
+    function details(snapshot) {
+        const j = snapshot.jobs[0];
+        if (!j) return expired();
+        showDialog();
+        const actions = el("div","","actions");
+        const remove = button("Remove job",() => act(j,"remove"),"danger");
+        remove.disabled = j.enabled || !!j.active;
+        const run = button("Run now",() => act(j,"run"),"primary");
+        run.disabled = !!j.active;
+        actions.append(button("Edit",() => editor(j)),
+            button(j.enabled ? "Pause" : "Resume",() => act(j,j.enabled ? "pause" : "resume")),
+            run, remove);
+        dialog.append(views.jobDetail(snapshot),actions);
+        if (remove.disabled) dialog.append(el("small","Pause and wait for active work before removal."));
+    }
+    /** @param {Set<string>} arrivals */
+    function render(arrivals) {
+        const list = get("list");
+        const report = get("report");
+        const active = Date.parse(state.now)-Date.parse(state.heartbeat) < 5000;
+        get("status").replaceChildren(el("span",active ? "Scheduler active" : "Heartbeat delayed",
+            active ? "success" : "failure"),el("small","Started " + time(state.started) + " · " + zone));
+        get("instance").textContent = "Instance " + state.instance.slice(0,8);
+        get("updated").textContent = "Updated " + time(state.now);
+        get("updated").className = "";
+        report.replaceChildren();
+        if (section === "dashboard") report.append(views.metrics(state),views.timeline(state));
+        if (section !== "jobs") report.append(el("small",
+            (state.partial ? "Partial history · Coverage from " + time(state.coverage) + " · " : "") +
+            (state.oldest ? "Oldest record " + time(state.oldest) : "No retained records"),"coverage"));
+        list.replaceChildren();
+        if (section === "history") {
+            const select = root.querySelector("select");
+            const choices = new Map([...state.filters,...state.jobs].map(j => [j.id,j.name]));
+            select.length = 1;
+            choices.forEach((name,id) => select.add(new Option(name,id)));
+            select.value = params.get("jobId") || "";
+            if (events.length) list.append(views.historyList(events));
+            if (cursor) list.append(button("Load older runs",() => refresh(true)));
+        } else {
+            const jobs = filterJobs(state.jobs,params);
+            if (jobs.length) list.append(views.catalogue(jobs,arrivals));
+        }
+        if (!list.childElementCount) {
+            const first = !state.jobs.length && section !== "history";
+            const empty = el("div","","empty");
+            empty.append(el("h2",first ? "No scheduled jobs" : section === "history" ?
+                "No runs in this range" : "No matching jobs"),
+                button(first ? "Add your first job" : "Clear filters",
+                    () => first ? editor() : go(section),"link"));
+            list.append(empty);
+        }
+    }
+    /** @param {boolean} [more] */
+    async function refresh(more = false) {
+        reading = true;
+        const token = ++serial;
+        try {
+            /** @type {State} */
+            const data = await request("dashboard?window=" + range);
+            if (closed || token !== serial) return;
+            if (state && data.instance !== state.instance) {
+                dialog.close(); editing = false; events = []; loadedPage = undefined;
+                get("list").replaceChildren(); get("report").replaceChildren();
+            }
+            const arrivals = new Set(data.jobs.filter(j => state && j.marks.length &&
+                state.jobs.find(old => old.id === j.id)?.marks[0]?.id !== j.marks[0].id)
+                .map(j => j.marks[0].id));
+            if (section === "history") {
+                const query = new URLSearchParams();
+                for (const k of ["jobId","outcome","trigger","code","from","to"])
+                    if (params.get(k)) query.set(k,params.get(k));
+                query.set("window",range);
+                const page = query.toString();
+                if (!query.has("from")) query.set("from",data.from);
+                if (!query.has("to")) query.set("to",data.to);
+                if (more && cursor) query.set("cursor",cursor);
+                const history = await request("runs?" + query);
+                if (closed || token !== serial) return;
+                if (more) events.push(...history.items);
+                else if (loadedPage === page && events.length > 100) {
+                    const ids = new Set(history.items.map((/** @type {Run} */ r) => r.id));
+                    events = [...history.items,...events.filter(r =>
+                        !ids.has(r.id) && Date.parse(r.time) >= Date.parse(query.get("from")))];
+                } else events = history.items;
+                if (more || loadedPage !== page || events.length <= 100) cursor = history.cursor;
+                loadedPage = page;
+            }
+            state = data;
+            const focus = /** @type {HTMLElement} */(doc.activeElement)?.dataset?.focus;
+            render(arrivals);
+            if (focus) /** @type {HTMLElement} */(root.querySelector('[data-focus="' + focus + '"]'))
+                ?.focus({preventScroll:true});
+            if (!editing && !pending && kind && selected) {
+                if (!/^[\da-f-]{36}$/i.test(selected)) return expired();
+                const id = encodeURIComponent(selected);
+                const detail = await request(kind === "run" ? "runs/" + id :
+                    "dashboard?window=" + range + "&jobId=" + id);
+                if (closed || token !== serial || editing || pending) return;
+                const scroll = dialog.scrollTop;
+                const name = dialog.contains(doc.activeElement) ? doc.activeElement.textContent : null;
+                if (kind === "run") { showDialog(); dialog.append(views.runDetail(detail)); }
+                else details(detail);
+                dialog.scrollTop = scroll;
+                if (name) Array.from(dialog.querySelectorAll("button")).find(b =>
+                    b.textContent === name)?.focus({preventScroll:true});
+            }
+        } catch (reason) {
+            if (closed || token !== serial) return;
+            if (reason.code === "missing") return expired();
+            get("updated").textContent = "Stale · " + (state ? time(state.now) : "Retrying");
+            get("updated").className = "failure";
+        } finally { if (token === serial) reading = false; }
+    }
+    get("refresh").onclick = () => refresh();
+    get("add").onclick = () => editor();
+    function visible() { if (!doc.hidden && !reading) refresh(); }
+    const timer = setInterval(visible,5000);
+    doc.addEventListener("visibilitychange", visible);
+    window.addEventListener("popstate",navigate);
+    navigate();
+    return () => {
+        closed = true;
+        dialog.close();
+        clearInterval(timer);
+        doc.removeEventListener("visibilitychange",visible);
+        window.removeEventListener("popstate",navigate);
+    };
 }
