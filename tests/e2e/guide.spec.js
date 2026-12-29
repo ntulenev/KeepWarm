@@ -28,6 +28,7 @@ test("Pip guides an opt-in paused check, follows the active page and respects pe
         await expect(page.locator("#pip")).toHaveCount(0);
         await login("operator");
         await expect(panel).toBeVisible();
+        await expect(panel).toContainText("A little heat for your sleeping apps.");
         await expect.poll(() => panel.locator("img").evaluate(i=>i.naturalWidth)).toBeGreaterThan(0);
         await expect(page.locator("#add")).toHaveClass(/pip-target/);
         await next.click();
