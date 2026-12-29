@@ -1,0 +1,16 @@
+## Release 0.1.0
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+KW001 | KeepWarm | Error | XML documentation
+KW002 | KeepWarm | Error | Field order
+KW003 | KeepWarm | Error | Logger validation
+KW004 | KeepWarm | Error | Configuration boundary
+KW005 | KeepWarm | Error | Numeric literals
+KW006 | KeepWarm | Error | One type per file
+KW007 | KeepWarm | Error | Route dependency
+KW008 | KeepWarm | Error | Transport contract
+KW009 | KeepWarm | Error | HTTP response
+KW010 | KeepWarm | Error | Service dependency

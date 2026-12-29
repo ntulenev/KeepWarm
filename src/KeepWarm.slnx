@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="Analyzers/Analyzers.csproj" />
+  <Project Path="KeepWarm/KeepWarm.csproj" />
+  <Project Path="Transport/Transport.csproj" />
+  <Project Path="Abstractions/Abstractions.csproj" />
+  <Project Path="Models/Models.csproj" />
+  <Project Path="KeepWarm.Tests/KeepWarm.Tests.csproj" />
+</Solution>

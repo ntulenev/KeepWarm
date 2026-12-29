@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KeepWarm</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/site.css">
+  <script type="module" src="/assets/main.js"></script>
+</head>
+<body>
+  <main id="access">
+    <form id="login">
+      <div class="brand"><img src="/coil.svg" alt="" width="48" height="48">KeepWarm</div>
+      <h1>Operator sign in</h1>
+      <label>Login<input name="login" autocomplete="username" required autofocus></label>
+      <label for="password">Password</label>
+      <div class="password">
+        <input id="password" type="password" autocomplete="current-password" required>
+        <button type="button" id="reveal">Show</button>
+      </div>
+      <p role="alert" id="error"></p>
+      <button class="primary" type="submit">Open dashboard</button>
+      <p class="notice">Jobs persist in PostgreSQL. History and sessions reset on restart.</p>
+      <small id="version"></small>
+    </form>
+  </main>
+  <div id="console" hidden></div>
+</body>
+</html>

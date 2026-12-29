@@ -1,0 +1,156 @@
+using System.Reflection;
+using System.Security.Claims;
+
+using KeepWarm.Abstractions.Application;
+using KeepWarm.Security;
+using KeepWarm.Transport;
+
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.Extensions.Caching.Memory;
+
+namespace KeepWarm.Routing;
+
+/// <summary>
+/// Same-origin session bootstrap and access checks for both HTTP surfaces.
+/// </summary>
+internal static class Sessions
+{
+    /// <summary>
+    /// Registers the sign-in flow and minimal status endpoints.
+    /// </summary>
+    /// <param name="app">
+    /// Configured host.
+    /// </param>
+    internal static void Map(WebApplication app)
+    {
+        app.MapGet("/health", () => Results.Ok(new { version = _version }));
+        app.MapGet("/api/session", (HttpContext http, IAntiforgery csrf) =>
+            Results.Ok(new
+            {
+                signedIn = http.User.Identity?.IsAuthenticated == true,
+                csrf = csrf.GetAndStoreTokens(http).RequestToken,
+                version = _version
+            }));
+        app.MapPost("/api/session", SignIn).RequireRateLimiting("login");
+        app.MapDelete("/api/session", (HttpContext http, IMemoryCache cache) =>
+        {
+            Revoke(http, cache);
+            http.Response.Cookies.Delete(COOKIE, Cookie());
+            return Results.NoContent();
+        });
+    }
+
+    /// <summary>
+    /// Authenticates before binding request data and validates browser mutations.
+    /// </summary>
+    /// <param name="http">
+    /// Incoming request.
+    /// </param>
+    /// <param name="next">
+    /// Protected pipeline.
+    /// </param>
+    /// <param name="access">
+    /// Credential checker.
+    /// </param>
+    /// <param name="cache">
+    /// Process-local sessions.
+    /// </param>
+    /// <param name="csrf">
+    /// Framework antiforgery service.
+    /// </param>
+    /// <returns>
+    /// Completion of request processing.
+    /// </returns>
+    internal static async Task GuardAsync(HttpContext http, RequestDelegate next,
+        IAccess access, IMemoryCache cache, IAntiforgery csrf)
+    {
+        var request = http.Request;
+        var mcp = request.Path.StartsWithSegments("/mcp");
+        var session = request.Path.Equals("/api/session");
+        if (!mcp && !request.Path.StartsWithSegments("/api"))
+        {
+            await next(http);
+            return;
+        }
+
+        if (request.Headers.Origin.Count > 0 &&
+            !string.Equals(request.Headers.Origin, $"https://{request.Host}",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            await DeniedAsync(http);
+            return;
+        }
+
+        string? identity = null;
+        var bearer = !session && request.Headers.ContainsKey("Authorization");
+        if (bearer)
+        {
+            var header = request.Headers.Authorization.ToString();
+            const string prefix = "Bearer ";
+            if (header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && access.Agent(header[prefix.Length..]) is { } agent)
+                identity = "agent:" + agent;
+        }
+        else if (!mcp && request.Cookies[COOKIE] is { } id &&
+            cache.TryGetValue(id, out string? user) && user != null)
+            identity = "session:" + id;
+
+        if (identity != null)
+            http.User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim(ClaimTypes.NameIdentifier, identity),
+                 new Claim(ClaimTypes.Name, identity)], "KeepWarm"));
+        else if (!session || HttpMethods.IsDelete(request.Method))
+        {
+            await Errors.Problem(http, StatusCodes.Status401Unauthorized,
+                "unauthorized", "Authentication required.").ExecuteAsync(http);
+            return;
+        }
+
+        if (!bearer && !HttpMethods.IsGet(request.Method)
+            && !await csrf.IsRequestValidAsync(http))
+        {
+            await DeniedAsync(http);
+            return;
+        }
+        await next(http);
+    }
+
+    private static Task DeniedAsync(HttpContext http) =>
+        Errors.Problem(http, StatusCodes.Status403Forbidden, "forbidden",
+            "Request denied. Refresh and try again.").ExecuteAsync(http);
+
+    private static IResult SignIn(HttpContext http, Login input, IAccess access,
+        IMemoryCache cache)
+    {
+        if (!access.Verify(input.LoginName, input.Password))
+            return Errors.Problem(http, StatusCodes.Status401Unauthorized,
+                "invalid_login", "Incorrect login or password.");
+
+        Revoke(http, cache);
+        var id = Credentials.Generate();
+        cache.Set(id, input.LoginName!, _lifetime);
+        var cookie = Cookie();
+        cookie.MaxAge = _lifetime;
+        http.Response.Cookies.Append(COOKIE, id, cookie);
+        return Results.NoContent();
+    }
+
+    private static void Revoke(HttpContext http, IMemoryCache cache)
+    {
+        if (http.Request.Cookies[COOKIE] is { } old) cache.Remove(old);
+    }
+
+    private static CookieOptions Cookie() => new()
+    {
+        HttpOnly = true,
+        Secure = true,
+        SameSite = SameSiteMode.Strict,
+        Path = "/"
+    };
+
+    private const string COOKIE = "__Host-KeepWarm";
+    private static readonly TimeSpan _lifetime = TimeSpan.FromHours(8);
+    private static readonly string _version = typeof(Program).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
+        .InformationalVersion.Split('+')[0];
+}
