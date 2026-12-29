@@ -157,8 +157,14 @@ public sealed class Registry : IRegistry
         ArgumentNullException.ThrowIfNull(attempt);
         lock (_gate)
         {
-            if (!_jobs.TryGetValue(attempt.Job.Id, out var job) ||
-                job.Finish(attempt.Id, result, _clock.GetUtcNow()) is not { } run)
+            if (!_jobs.TryGetValue(attempt.Job.Id, out var job))
+            {
+                return;
+            }
+
+            var now = _clock.GetUtcNow();
+            job.Expire(_policy.Cutoff(now));
+            if (job.Finish(attempt.Id, result, now) is not { } run)
             {
                 return;
             }

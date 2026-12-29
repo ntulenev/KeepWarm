@@ -57,7 +57,7 @@ public sealed class StorageTests
         Assert.Equal(0, await archive.PurgeAsync(cutoff, token));
         var health = Assert.Single(await archive.RestoreAsync(cutoff, token));
         Assert.Equal(failure, health.Latest);
-        Assert.Equal(1, health.Streak);
+        Assert.Equal(cutoff.UtcTicks, Assert.Single(health.FailureTicks));
         var query = new RunQuery(job.Id.Value, cutoff, end, "failure", "manual", 503, null, "Shop");
         Assert.Equal(failure, Assert.Single(await archive.PageAsync(query.Filter(end), token)));
         var older = query with { Cursor = $"{failure.Time.UtcTicks}.{failure.Id.Value}" };
@@ -100,7 +100,7 @@ public sealed class StorageTests
         Assert.Equal(totals.Statistics.Success, report.Buckets.Sum(b => b.Success));
         Assert.Equal(totals.Statistics.Failed, report.Buckets.Sum(b => b.Failed));
         Assert.Equal(1, report.Buckets.Sum(b => b.Skipped));
-        var catalogue = await archive.ActivityAsync(filter, cutoff, [job.Id], token);
+        var catalogue = await archive.ActivityAsync(filter, [job.Id], token);
         Assert.Equal(JobActivity.LIMIT, catalogue.Marks.Length);
         Assert.Equal(report.Activity.Marks.ToArray(), catalogue.Marks.ToArray());
         var first = await archive.BrowseAsync(filter, cutoff, token);
@@ -139,9 +139,8 @@ public sealed class StorageTests
         Assert.Empty(page.Rows);
         Assert.Equal(failure.Time, page.Oldest);
         Assert.Equal(1, page.Manual);
-        var catalogue = await archive.ActivityAsync(filter, cutoff, [job.Id], token);
+        var catalogue = await archive.ActivityAsync(filter, [job.Id], token);
         Assert.Empty(catalogue.Marks);
-        Assert.Equal(1, catalogue.Streaks[job.Id]);
         var summary = await archive.TotalsAsync(filter, token);
         Assert.Equal(Statistics.Measure([]), summary.Statistics);
         Assert.Equal(0, summary.Manual);

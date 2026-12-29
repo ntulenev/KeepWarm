@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace KeepWarm.Models;
 
 /// <summary>
@@ -15,12 +17,12 @@ namespace KeepWarm.Models;
 /// <param name="Failure">
 /// Last known failure.
 /// </param>
-/// <param name="Streak">
-/// Consecutive retained failures.
+/// <param name="FailureTicks">
+/// UTC ticks of retained failures after the last success, oldest first.
 /// </param>
 public sealed record Health(
     JobId Job,
     Run? Latest,
     DateTimeOffset? Success,
     DateTimeOffset? Failure,
-    int Streak);
+    ImmutableArray<long> FailureTicks);

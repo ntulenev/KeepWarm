@@ -230,13 +230,13 @@ public sealed class Archive : IArchive
     }
 
     /// <inheritdoc/>
-    public async Task<JobActivity> ActivityAsync(HistoryFilter filter, DateTimeOffset cutoff,
+    public async Task<JobActivity> ActivityAsync(HistoryFilter filter,
         IReadOnlyList<JobId> jobs, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(filter);
         ArgumentNullException.ThrowIfNull(jobs);
         await using var command = _pool.CreateCommand();
-        command.CommandText = ActivitySql(command, Conditions(command, filter), cutoff, jobs);
+        command.CommandText = ActivitySql(command, Conditions(command, filter), jobs);
         await using var reader = await command.ExecuteReaderAsync(token);
         return await ReadActivityAsync(reader, token);
     }
@@ -252,7 +252,8 @@ public sealed class Archive : IArchive
             System.Data.IsolationLevel.RepeatableRead, token);
         await using var command = connection.CreateCommand();
         var where = Conditions(command, filter);
-        var activity = ActivitySql(command, where, cutoff, jobs);
+        var activity = ActivitySql(command, where, jobs);
+        _ = command.Parameters.AddWithValue("cutoff", cutoff);
         var stepSeconds = (int)filter.Period.Step.TotalSeconds;
         _ = command.Parameters.AddWithValue("step", stepSeconds);
         command.CommandTimeout = Math.Max(command.CommandTimeout, REPORT_TIMEOUT_SECONDS);
@@ -307,26 +308,16 @@ public sealed class Archive : IArchive
             "ORDER BY event_time DESC, event_id DESC LIMIT @size";
     }
 
-    private static string ActivitySql(NpgsqlCommand command, string where, DateTimeOffset cutoff,
+    private static string ActivitySql(NpgsqlCommand command, string where,
         IReadOnlyList<JobId> jobs)
     {
         _ = command.Parameters.AddWithValue("ids", jobs.Select(j => j.Value).ToArray());
-        _ = command.Parameters.AddWithValue("cutoff", cutoff);
         _ = command.Parameters.AddWithValue("marks", JobActivity.LIMIT);
-        // Calculate each streak once, even if a job has no marks in the requested window.
         return $"""
-            WITH health AS MATERIALIZED (
-                SELECT j.id, (SELECT count(*)::int FROM keepwarm_metrics f
-                    WHERE f.job_id=j.id AND f.outcome='failure' AND f.event_time>=@cutoff
-                      AND f.event_time>coalesce((SELECT max(s.event_time) FROM keepwarm_metrics s
-                          WHERE s.job_id=j.id AND s.outcome='success' AND s.event_time>=@cutoff),
-                          '-infinity'::timestamptz)) AS streak
-                FROM unnest(@ids) j(id)
-            )
-            SELECT h.id, h.streak, m.* FROM health h LEFT JOIN LATERAL (
-                SELECT * FROM keepwarm_metrics WHERE job_id=h.id AND {where}
+            SELECT m.* FROM unnest(@ids) j(id) CROSS JOIN LATERAL (
+                SELECT * FROM keepwarm_metrics WHERE job_id=j.id AND {where}
                 ORDER BY event_time DESC, event_id DESC LIMIT @marks
-            ) m ON true ORDER BY m.event_time DESC, m.event_id DESC
+            ) m ORDER BY m.event_time DESC, m.event_id DESC
             """;
     }
 
@@ -341,21 +332,8 @@ public sealed class Archive : IArchive
         return new(totals, (int)reader["manual"], (int)reader["scheduled"]);
     }
 
-    private static async Task<JobActivity> ReadActivityAsync(NpgsqlDataReader reader, CancellationToken token)
-    {
-        var marks = ImmutableArray.CreateBuilder<Run>();
-        var streaks = ImmutableDictionary.CreateBuilder<JobId, int>();
-        while (await reader.ReadAsync(token))
-        {
-            streaks[new((Guid)reader["id"])] = (int)reader["streak"];
-            if (reader["event_id"] is Guid)
-            {
-                marks.Add(Map(reader));
-            }
-        }
-
-        return new(marks.ToImmutable(), streaks.ToImmutable());
-    }
+    private static async Task<JobActivity> ReadActivityAsync(NpgsqlDataReader reader,
+        CancellationToken token) => new(await RowsAsync(reader, token));
 
     /// <inheritdoc/>
     public async Task<ImmutableArray<Health>> RestoreAsync(DateTimeOffset cutoff,
@@ -377,9 +355,12 @@ public sealed class Archive : IArchive
                 WHERE job_id=j.id AND outcome='failure' AND event_time>=@cutoff
             ) f
             CROSS JOIN LATERAL (
-                SELECT count(*)::int AS streak FROM keepwarm_metrics
-                WHERE job_id=j.id AND outcome='failure' AND event_time>=@cutoff
-                    AND (s.last_ok IS NULL OR event_time>s.last_ok)
+                SELECT ARRAY(
+                    SELECT event_time FROM keepwarm_metrics
+                    WHERE job_id=j.id AND outcome='failure' AND event_time>=@cutoff
+                        AND (s.last_ok IS NULL OR event_time>s.last_ok)
+                    ORDER BY event_time
+                ) AS streak
             ) n
             """);
         _ = command.Parameters.AddWithValue("cutoff", cutoff);
@@ -389,7 +370,9 @@ public sealed class Archive : IArchive
         {
             var latest = Map(reader);
             rows.Add(new(latest.JobId, latest, Timestamp(reader, "last_ok"),
-                Timestamp(reader, "last_fail"), (int)reader["streak"]));
+                Timestamp(reader, "last_fail"),
+                [.. reader.GetFieldValue<DateTime[]>(reader.GetOrdinal("streak"))
+                    .Select(time => time.Ticks)]));
         }
         return rows.ToImmutable();
     }

@@ -53,10 +53,9 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
             rows.Count(r => r.Due == null), rows.Count(r => r.Due != null && r.Skip == null)));
     }
 
-    public Task<JobActivity> ActivityAsync(HistoryFilter filter, DateTimeOffset cutoff,
+    public Task<JobActivity> ActivityAsync(HistoryFilter filter,
         IReadOnlyList<JobId> jobs, CancellationToken token) =>
-        Task.FromResult(new JobActivity([.. Select(filter).Where(r => jobs.Contains(r.JobId))],
-            []));
+        Task.FromResult(new JobActivity([.. Select(filter).Where(r => jobs.Contains(r.JobId))]));
 
     public Task<HistoryPage> BrowseAsync(HistoryFilter filter, DateTimeOffset cutoff, CancellationToken token)
     {
@@ -74,7 +73,7 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
         var summary = new RunTotals(Statistics.Measure(rows),
             rows.Count(r => r.Due == null), rows.Count(r => r.Due != null && r.Skip == null));
         return Task.FromResult(new Report(summary, rows.LastOrDefault()?.Time, [],
-            new(rows, [])));
+            new(rows)));
     }
 
     public Task<ImmutableArray<Health>> RestoreAsync(DateTimeOffset cutoff, CancellationToken token) =>

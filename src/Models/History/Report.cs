@@ -15,7 +15,7 @@ namespace KeepWarm.Models;
 /// Non-empty UTC buckets.
 /// </param>
 /// <param name="Activity">
-/// Marks and retained streaks of visible jobs.
+/// Recent marks for the visible jobs.
 /// </param>
 public sealed record Report(
     RunTotals Summary,
