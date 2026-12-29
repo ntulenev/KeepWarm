@@ -11,6 +11,31 @@ namespace KeepWarm.Tests;
 
 public sealed class MonitoringTests
 {
+    [Theory]
+    [InlineData("\"none\"", "none", true)]
+    [InlineData("true", "true", true)]
+    [InlineData("false", "false", true)]
+    [InlineData("0", "0", true)]
+    [InlineData("null", "null", true)]
+    [InlineData("true", "false", false)]
+    [InlineData("{}", "{}", false)]
+    [InlineData("[]", "[]", false)]
+    public async Task EvaluatesStatusFieldsAsync(string json, string value, bool matches)
+    {
+        var body = "{\"status\":{\"indicator\":" + json + "}}";
+        await using var target = await Fixture.StartAsync(ctx => ctx.Response.WriteAsync(body));
+        using var host = new Portal();
+        using var scope = host.Services.CreateScope();
+        var executor = scope.ServiceProvider.GetRequiredService<IExecutor>();
+        var checks = new ResponseChecks(200, jsonPath: "status.indicator", jsonValue: value);
+        var job = new Definition(new(Guid.NewGuid()), new(1),
+            new(new("Fixture"), new("Test"), new(target.Url), new(600), new(10), false,
+                new("GET", null, null), default, checks));
+        var result = await executor.SendAsync(new(new(Guid.NewGuid()), job, null, DateTimeOffset.UtcNow),
+            CancellationToken.None);
+        Assert.Equal(matches ? null : "content", result.Error);
+    }
+
     [Fact]
     public async Task OnlyTransientGetsRetryAndChecksClassifyFailuresAsync()
     {
