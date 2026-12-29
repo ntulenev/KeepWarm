@@ -45,7 +45,11 @@ internal sealed class Executor : IExecutor
         try
         {
             using var client = _clients.CreateClient(CLIENT);
-            using var request = new HttpRequestMessage(HttpMethod.Get, spec.Target.Address);
+            using var request = new HttpRequestMessage(
+                new HttpMethod(spec.Payload.Method), spec.Target.Address);
+            if (spec.Payload.Body != null)
+                request.Content = new StringContent(spec.Payload.Body,
+                    System.Text.Encoding.UTF8, spec.Payload.ContentType);
             request.Headers.ConnectionClose = true;
             request.Headers.Add("X-KeepWarm-Run", attempt.Id.Value.ToString());
             using var response = await client.SendAsync(request,

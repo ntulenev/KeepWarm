@@ -47,7 +47,9 @@ public sealed class Postgres : IStorage, IAsyncDisposable
             jobs.Add(new(new((Guid)reader["id"]), new((long)reader["revision"]),
                 new(new((string)reader["name"]), new((string)reader["description"]),
                     new((string)reader["url"]), new((int)reader["interval_seconds"]),
-                    new((int)reader["timeout_seconds"]), (bool)reader["enabled"])));
+                    new((int)reader["timeout_seconds"]), (bool)reader["enabled"],
+                    new((string)reader["method"], reader["body"] as string,
+                        reader["content_type"] as string))));
         }
         return jobs;
     }
@@ -68,6 +70,11 @@ public sealed class Postgres : IStorage, IAsyncDisposable
             command.Parameters.AddWithValue("url", after.Spec.Target.Address.OriginalString);
             command.Parameters.AddWithValue("interval", after.Spec.Interval.Seconds);
             command.Parameters.AddWithValue("timeout", after.Spec.Timeout.Seconds);
+            var payload = after.Spec.Payload;
+            command.Parameters.AddWithValue("method", payload.Method);
+            command.Parameters.AddWithValue("body", (object?)payload.Body ?? DBNull.Value);
+            command.Parameters.AddWithValue("type",
+                (object?)payload.ContentType ?? DBNull.Value);
             command.Parameters.AddWithValue("enabled", after.Spec.Enabled);
         }
         command.CommandText = after == null ? DELETE : before == null ? INSERT : UPDATE;
@@ -83,12 +90,15 @@ public sealed class Postgres : IStorage, IAsyncDisposable
 
     private const string INSERT = """
         INSERT INTO keepwarm_jobs
-          (id, revision, name, description, url, interval_seconds, timeout_seconds, enabled)
-        VALUES (@id, @revision, @name, @description, @url, @interval, @timeout, @enabled)
+          (id, revision, name, description, url, interval_seconds, timeout_seconds, enabled,
+           method, body, content_type)
+        VALUES (@id, @revision, @name, @description, @url, @interval, @timeout, @enabled,
+                @method, @body, @type)
         """;
     private const string UPDATE = """
         UPDATE keepwarm_jobs SET revision=@revision, name=@name, description=@description,
-            url=@url, interval_seconds=@interval, timeout_seconds=@timeout, enabled=@enabled
+            url=@url, interval_seconds=@interval, timeout_seconds=@timeout, enabled=@enabled,
+            method=@method, body=@body, content_type=@type
         WHERE id=@id AND revision=@expected
         """;
     private const string DELETE =

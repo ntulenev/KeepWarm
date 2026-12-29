@@ -40,6 +40,9 @@ internal static class Composition
             .ValidateOnStart();
         services.AddSingleton<IAccess, Access>();
         services.AddMemoryCache();
+        services.AddHttpContextAccessor();
+        services.AddMcpServer().WithHttpTransport(o => o.Stateless = true)
+            .WithTools<AgentTools>();
         services.AddOptions<Database>().BindConfiguration("Database")
             .Validate(x => !string.IsNullOrWhiteSpace(x.ConnectionString),
                 "Configure Database.ConnectionString.").ValidateOnStart();
@@ -111,6 +114,16 @@ internal static class Composition
                 return;
             }
             try { await next(http); }
+            catch (ConfirmationException error)
+            {
+                await Results.Problem(statusCode: StatusCodes.Status409Conflict,
+                    title: "Confirmation required.", extensions: new Dictionary<string, object?>
+                    {
+                        ["code"] = "confirmation_required",
+                        ["correlationId"] = http.TraceIdentifier,
+                        ["confirmation"] = KeepWarm.Transport.View.Confirmation(error)
+                    }).ExecuteAsync(http);
+            }
             catch (InvalidFieldException error)
             {
                 await Results.ValidationProblem(new Dictionary<string, string[]>
@@ -147,6 +160,7 @@ internal static class Composition
         app.UseMiddleware<SessionGate>();
         Sessions.Map(app);
         Jobs.Map(app);
+        app.MapMcp("/mcp");
     }
 
     private const int MAX_REQUEST_BYTES = 512 * 1024;

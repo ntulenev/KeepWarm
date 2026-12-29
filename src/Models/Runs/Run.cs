@@ -102,7 +102,7 @@ public sealed record Run(
         ArgumentNullException.ThrowIfNull(job);
         var spec = job.Spec;
         return new(id, job.Id, job.Revision, spec.Name.Value, spec.Description.Value,
-            "GET", spec.Target.Safe, spec.Timeout.Seconds, due, start, null,
+            spec.Payload.Method, spec.Target.Safe, spec.Timeout.Seconds, due, start, null,
             null, skip, false);
     }
 }

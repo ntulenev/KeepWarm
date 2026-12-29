@@ -8,6 +8,7 @@
     <ProjectReference Include="../Persistence/Persistence.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
     <InternalsVisibleTo Include="KeepWarm.Tests" />
     <Content Remove="appsettings*.json;wwwroot/assets/main.js" />
     <Content Include="wwwroot/assets/main.js" CopyToPublishDirectory="PreserveNewest" />
