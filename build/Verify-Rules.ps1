@@ -3,6 +3,8 @@ param([string]$MSBuild)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 function Test-RuleProbe([string]$Project, [string]$Code, [string[]]$Rules) {
+    # Negative probes expect a compiler failure. Check the exit code below.
+    $PSNativeCommandUseErrorActionPreference = $false
     $directory = Join-Path $root "src/$Project"
     $probe = Join-Path $directory "RuleProbe$([guid]::NewGuid().ToString('N')).cs"
     $file = Join-Path $directory "$Project.csproj"
@@ -17,15 +19,26 @@ function Test-RuleProbe([string]$Project, [string]$Code, [string[]]$Rules) {
         foreach ($rule in $Rules) {
             if (!($lines -match "error $rule")) { throw "Missing $rule in $lines" }
         }
+        if ($Rules -contains 'KW001') {
+            $number = 0
+            $leaf = [regex]::Escape([IO.Path]::GetFileName($probe))
+            foreach ($line in ($Code -split "\n")) {
+                $number++
+                if ($line -match '// expect KW001' -and
+                    !($lines -match "$leaf\($number,\d+\): error KW001")) {
+                    throw "Missing KW001 at line $number in $Project. $lines"
+                }
+            }
+        }
         Write-Host "$Project passed $Rules"
     } finally { Remove-Item -LiteralPath $probe }
 }
 $missing = @'
-internal sealed class Probe
+internal sealed class Probe // expect KW001
 {
-    internal Probe() {}
+    internal Probe() {} // expect KW001
     public static int Value => 1;
-    public static void Act() {}
+    public static void Act() {} // expect KW001
     /// <summary>Inline property.</summary>
     internal static int Index => 0;
     /// <summary>
@@ -33,18 +46,66 @@ internal sealed class Probe
     /// </summary>
     /// <param name="value">Input.</param>
     /// <returns>Result.</returns>
-    public static int Read(int value) => value;
+    public static int Read(int value) => value; // expect KW001
+    /// <summary>
+    /// Checks the wrong argument name.
+    /// </summary>
+    /// <param name="other">
+    /// Input.
+    /// </param>
+    public static void WrongName(int value) {} // expect KW001
+    /// <summary>
+    /// Checks an empty parameter description.
+    /// </summary>
+    /// <param name="value">
+    /// </param>
+    public static void EmptyDescription(int value) {} // expect KW001
+    /// <summary>
+    /// Checks an omitted parameter.
+    /// </summary>
+    public static void MissingParameter(int value) {} // expect KW001
+    /// <summary>
+    /// A description that deliberately exceeds the configured maximum width of ninety columns.
+    /// </summary>
+    public static void TooWide() {} // expect KW001
+  /// <summary>
+  /// Checks indentation.
+  /// </summary>
+    public static void Misaligned() {} // expect KW001
 }
 '@
 Test-RuleProbe 'Models' $missing @('KW001')
 Test-RuleProbe 'KeepWarm.Tests' $missing @()
+Test-RuleProbe 'Models' @'
+/// <summary>
+/// Accepts valid documentation and an inherited contract.
+/// </summary>
+internal sealed class Probe : System.IDisposable
+{
+    /// <summary>
+    /// Returns the input.
+    /// </summary>
+    /// <param name="value">
+    /// Supplied input.
+    /// </param>
+    public static int Read(int value) => value;
+
+    /// <inheritdoc/>
+    public void Dispose() {}
+}
+'@ @()
 Test-RuleProbe 'KeepWarm.Tests' 'interface IFirst {} interface ISecond {}' @('KW006')
 Test-RuleProbe 'KeepWarm.Tests' 'class Outer { private class Inner {} }' @('KW006')
 Test-RuleProbe 'KeepWarm' @'
 using KeepWarm.Security;
+using KeepWarm.Models;
+
+namespace KeepWarm.Transport;
+
 /// <summary>Inline type.</summary>
 internal sealed class Probe
 {
+    public JobId DomainValue { get; }
     private const int LIMIT = 9;
     internal Probe(ILogger<Probe>? logger, IConfiguration config, Access service)
     {
@@ -53,7 +114,8 @@ internal sealed class Probe
     internal static void Routes(WebApplication app)
     {
         app.MapGet("/probe", (Access service) => Results.Ok());
+        app.MapGet("/model", () => Results.Ok(new { Id = new JobId(Guid.Empty) }));
     }
     private sealed class Nested {}
 }
-'@ @('KW001','KW002','KW003','KW004','KW005','KW006','KW007','KW010')
+'@ @('KW001','KW002','KW003','KW004','KW005','KW006','KW007','KW008','KW009','KW010')

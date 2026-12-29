@@ -61,7 +61,8 @@ public sealed record HistoryFilter(
     /// Validated result class.
     /// </summary>
     public string? Outcome { get; } =
-        Outcome is null or "success" or "failure" or "skipped" or "cancelled" ? Outcome :
+        Outcome is null or RunOutcome.SUCCESS or RunOutcome.FAILURE or
+            RunOutcome.SKIPPED or RunOutcome.CANCELLED ? Outcome :
             throw new InvalidFieldException("outcome", "Unknown run outcome.");
 
     /// <summary>

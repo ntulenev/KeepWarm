@@ -50,7 +50,8 @@ internal sealed class Executor : IExecutor
             {
                 (code, failure) = await OnceAsync(attempt, cts.Token);
                 if (spec.Payload.Method != "GET" || retries >= checks.Retries ||
-                    !(failure is "connection" or "dns" || (failure == "http" && Transient(code))))
+                    !(failure is RunError.CONNECTION or RunError.DNS ||
+                      (failure == RunError.HTTP && Transient(code))))
                 {
                     break;
                 }
@@ -61,13 +62,14 @@ internal sealed class Executor : IExecutor
         }
         catch (OperationCanceledException)
         {
-            failure = token.IsCancellationRequested ? "cancelled" : "timeout";
+            failure = token.IsCancellationRequested
+                ? RunError.CANCELLED : RunError.TIMEOUT;
         }
 
         var elapsed = (long)_clock.GetElapsedTime(start).TotalMilliseconds;
         if (failure == null && elapsed > checks.SlowMs)
         {
-            failure = "slow";
+            failure = RunError.SLOW;
         }
 
         return new(code, failure, elapsed, retries);
@@ -113,16 +115,16 @@ internal sealed class Executor : IExecutor
                     continue;
                 }
 
-                failure = "response_limit";
+                failure = RunError.OVERSIZE;
                 break;
             }
             if (checks.ExpectedCode is { } expected ? code != expected : !response.IsSuccessStatusCode)
             {
-                failure ??= "http";
+                failure ??= RunError.HTTP;
             }
             else if (failure == null && capture != null && !Matches(capture, checks))
             {
-                failure = "content";
+                failure = RunError.CONTENT;
             }
         }
         catch (OperationCanceledException) { throw; }
@@ -130,19 +132,25 @@ internal sealed class Executor : IExecutor
         {
             failure = ex.GetBaseException() switch
             {
-                PolicyException => "policy",
+                PolicyException => RunError.POLICY,
                 SocketException
                 {
                     SocketErrorCode: SocketError.HostNotFound
                     or SocketError.TryAgain or SocketError.NoData
-                } => "dns",
-                _ when ex.HttpRequestError == HttpRequestError.NameResolutionError => "dns",
-                _ when ex.HttpRequestError == HttpRequestError.SecureConnectionError => "tls",
-                _ when ex.HttpRequestError == HttpRequestError.ConnectionError => "connection",
-                _ => "transport"
+                } => RunError.DNS,
+                _ when ex.HttpRequestError == HttpRequestError.NameResolutionError =>
+                    RunError.DNS,
+                _ when ex.HttpRequestError == HttpRequestError.SecureConnectionError =>
+                    RunError.TLS,
+                _ when ex.HttpRequestError == HttpRequestError.ConnectionError =>
+                    RunError.CONNECTION,
+                _ => RunError.TRANSPORT
             };
         }
-        catch (Exception) { failure = "transport"; }
+        catch (Exception)
+        {
+            failure = RunError.TRANSPORT;
+        }
         return (code, failure);
     }
 

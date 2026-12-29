@@ -4,6 +4,24 @@ Run the [local release checks](../README.md#verification-and-release) from the r
 Version 1.4.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
 All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
 
+## v1.6.0 regression checks
+
+The Release run passed 101 .NET tests including isolated PostgreSQL integration, seven
+client tests and six Playwright scenarios on the published host. The console test compares
+the version in the backoffice and `/health` with the project version across a restart.
+
+- Slow configuration writes leave unrelated schedules running. Commit, cancellation,
+  conflict and import tests advance a controlled clock while the store is waiting.
+- Editing metadata preserves CRLF, LF, empty and absent HTTP bodies. An intentional
+  payload edit replaces the saved text.
+- A partial expiry shortens a failure streak immediately. Tests cover pending writes,
+  recovery at the cutoff and startup restoration. Job history retains custom dates.
+- Both maintenance screens submit durations. Delayed writes keep the suppression decision
+  made at completion, including across cleared and replaced windows.
+- Retry validation covers request changes and schedule-only copies. The build probes
+  check all ten project diagnostics and distinguish invalid XML parameters, formatting
+  and indentation from valid inherited documentation.
+
 ## Companion and health checks
 
 The v1.5.0 Release run passed 81 .NET tests including database integration, six client
@@ -34,6 +52,8 @@ one observation. GitHub’s reported status can change.
 
 ## .NET coverage
 
+The v1.6.0 Release run covered 2,512 of 2,931 production lines (85.70%) with no skipped tests.
+
 The v1.5.0 Release run covered 2,439 of 2,880 production lines (84.69%) with no skipped tests.
 
 The v1.4.0 Release run exercised 2,436 of 2,883 production lines (84.5%), including 519 of
@@ -48,6 +68,22 @@ adapters in the instrumented test process.
 ## Reporting for 10 to 20 sites
 
 One scheduled check per site every ten minutes produces 1,008 events per site in seven days.
+The v1.6.0 run verified the totals, chart buckets, history page, per-job streaks and MCP
+summary at both sizes. It confirmed two metric queries per dashboard read and one each
+for Jobs, Run history and the MCP weekly summary. This check targets consistency and
+statement counts. Local latency varies with other work on the host.
+
+| v1.6.0 after build checks | Metric SELECTs per read | 10 sites, median / p95 (ms) | 20 sites, median / p95 (ms) |
+| --- | ---: | ---: | ---: |
+| Dashboard | 2 | 60.08 / 94.62 | 122.02 / 291.45 |
+| Jobs | 1 | 33.29 / 59.80 | 68.35 / 182.64 |
+| Run history | 1 | 23.79 / 31.19 | 38.52 / 88.61 |
+| MCP weekly summary | 1 | 26.19 / 31.76 | 40.61 / 59.19 |
+
+The 20-site dashboard p95 varied from 369.42 ms during build checks to 291.45 ms
+afterward. The earlier v1.5.3 run measured 138.32 ms. Use a controlled host with
+comparable background load before drawing performance conclusions between releases.
+
 The **v1.4.0** run seeded 10,080 and 20,160 events. It verified totals against the dashboard,
 history and MCP results, then counted queries for 40 warm reads per view at each size.
 These are local HTTPS response times on a shared machine. Use them as a reference for sizing.

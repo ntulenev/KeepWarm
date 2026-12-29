@@ -195,7 +195,8 @@ internal sealed class AgentTools
     public async Task<object> DiagnoseAsync(Guid? jobId = null, string? portal = null)
     {
         var state = _service.Read();
-        var filter = new RunQuery(jobId, null, null, "failure", null, null, null, portal).Filter(state.Now, "7d");
+        var filter = new RunQuery(jobId, null, null, RunOutcome.FAILURE,
+            null, null, null, portal).Filter(state.Now, "7d");
         var rows = await _history.PageAsync(filter, _http.HttpContext!.RequestAborted);
         var sample = rows.Take(HistoryFilter.LIMIT);
         return new
@@ -218,17 +219,7 @@ internal sealed class AgentTools
                 count = g.Count(),
                 last = g.First().Time,
                 latestFailedRun = g.First().Id.Value,
-                investigate = g.Key.error switch
-                {
-                    "slow" or "timeout" => "Compare latency and deadlines with upstream logs.",
-                    "dns" or "connection" => "Check DNS and reachability from the host.",
-                    "content" => "Compare the response with the configured text and JSON checks.",
-                    "policy" => "Review the approved destination and resolution.",
-                    "tls" => "Check the certificate chain and hostname.",
-                    "http" => "Check the expected status and upstream service logs.",
-                    "response_limit" => "Check the response size.",
-                    _ => "Inspect transport diagnostics for the run time."
-                }
+                investigate = Investigation(g.Key.error)
             })
         };
     }
@@ -350,6 +341,32 @@ internal sealed class AgentTools
         }
         catch (RejectedException error) { return new { error.Code }; }
     }
+
+    /// <summary>
+    /// Suggests a diagnostic step for an execution error without exposing target data.
+    /// </summary>
+    /// <param name="error">
+    /// Error code persisted for the attempt.
+    /// </param>
+    /// <returns>
+    /// Guidance for the operator.
+    /// </returns>
+    internal static string Investigation(string? error) => error switch
+    {
+        RunError.SLOW or RunError.TIMEOUT =>
+            "Compare latency and deadlines with upstream logs.",
+        RunError.DNS or RunError.CONNECTION =>
+            "Check DNS and reachability from the host.",
+        RunError.CONTENT =>
+            "Compare the response with the configured text and JSON checks.",
+        RunError.POLICY => "Review the approved destination and resolution.",
+        RunError.TLS => "Check the certificate chain and hostname.",
+        RunError.HTTP => "Check the expected status and upstream service logs.",
+        RunError.OVERSIZE => "Check the response size.",
+        RunError.TRANSPORT => "Inspect transport diagnostics for the run time.",
+        RunError.CANCELLED => "Check for host shutdown during the request.",
+        _ => "Inspect the run details and host logs."
+    };
 
     private readonly IHistory _history;
     private readonly IHttpContextAccessor _http;

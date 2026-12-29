@@ -183,7 +183,7 @@ public sealed class Registry : IRegistry
             _stopped = true;
             while (_queue.Reader.TryRead(out var pending))
             {
-                Finish(pending, new(null, "cancelled", 0));
+                Finish(pending, new(null, RunError.CANCELLED, 0));
             }
         }
     }

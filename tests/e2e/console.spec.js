@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { inspectHistory } from "./history.js";
 import { test, expect } from "@playwright/test";
 import { provision } from "./server.js";
@@ -5,6 +6,10 @@ import { provision } from "./server.js";
 test("Published console persists jobs across restart with a fresh session", async ({page}) => {
     const app = await provision();
     try {
+        const props = readFileSync("src/Directory.Build.props","utf8");
+        const release = props.match(/<Version>([^<]+)<\/Version>/)[1];
+        const health = await (await page.request.get(app.url + "/health")).json();
+        expect(health.version).toBe(release);
         const errors = [];
         page.on("pageerror",error => errors.push(error.message));
         page.on("response",response => {
@@ -18,6 +23,7 @@ test("Published console persists jobs across restart with a fresh session", asyn
             await page.getByLabel("Password",{exact:true}).fill(app.password);
             await page.keyboard.press("Enter");
             await expect(page.getByText("Scheduler active")).toBeVisible();
+            await expect(page.locator("#release")).toHaveText("KeepWarm v" + release);
         };
         await login();
         await page.getByRole("button",{name:"Close guide"}).click();

@@ -28,8 +28,9 @@ public sealed class DispatchTests
         var completion = new TaskCompletionSource<bool>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         var storage = new TestStorage { Write = completion.Task };
-        using var schedules = new Schedules(registry, storage, new FixturePolicy(),
-            options, history, portals);
+        var scheduler = new Scheduler(registry, storage, options, history, portals);
+        using var schedules = new Schedules(registry, storage,
+            new FixturePolicy(), options);
         var spec = new JobSpec(new("First"), new("Test"), new("http://127.0.0.1/"),
             new(10), new(5), true, new("GET", null, null));
         var first = new Definition(new(Guid.NewGuid()), new(1), spec);
@@ -48,7 +49,7 @@ public sealed class DispatchTests
             : schedules.ExecuteAsync(command, stop.Token);
         Assert.False(write.IsCompleted);
         clock.Advance(10);
-        await schedules.TickAsync(default).WaitAsync(TimeSpan.FromSeconds(2));
+        await scheduler.TickAsync(default).WaitAsync(TimeSpan.FromSeconds(2));
         var during = schedules.Read();
         Assert.Equal(clock.Now, during.Heartbeat);
         Assert.Equal(2, during.Jobs.Length);
@@ -74,7 +75,7 @@ public sealed class DispatchTests
             }
         }
 
-        await schedules.TickAsync(default);
+        await scheduler.TickAsync(default);
         var after = schedules.Read();
         Assert.Equal(claim, after.Jobs.Single(j => j.Job.Id == second.Id).Active);
         Assert.Equal(action != "pause", after.Jobs.Single(j => j.Job.Id == first.Id).Active != null);

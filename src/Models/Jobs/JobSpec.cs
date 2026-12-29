@@ -42,9 +42,31 @@ public sealed record JobSpec(
     ResponseChecks? Checks = null)
 {
     /// <summary>
+    /// Immutable HTTP request validated together with its retry policy.
+    /// </summary>
+    public Payload Payload { get; } = Payload
+        ?? throw new ArgumentNullException(nameof(Payload));
+
+    /// <summary>
     /// Validated checks with safe defaults.
     /// </summary>
     public ResponseChecks Checks { get; } = Checks?.Retries > 0 && Payload.Method != "GET"
         ? throw new InvalidFieldException("retries", "Only GET jobs can retry.")
         : Checks ?? new();
+
+    /// <summary>
+    /// Replaces the request and its response policy as a validated pair.
+    /// </summary>
+    /// <param name="payload">
+    /// HTTP method and body.
+    /// </param>
+    /// <param name="checks">
+    /// Checks and retry policy for this request.
+    /// </param>
+    /// <returns>
+    /// Updated configuration with unchanged scheduling and portal settings.
+    /// </returns>
+    public JobSpec WithRequest(Payload payload, ResponseChecks checks) =>
+        new(Name, Description, Target, Interval, Timeout, Enabled,
+            payload, Portal, checks);
 }

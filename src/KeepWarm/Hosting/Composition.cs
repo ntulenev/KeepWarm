@@ -72,6 +72,7 @@ internal static class Composition
         _ = services.AddSingleton<IPortalSettings, PortalSettings>();
         _ = services.AddSingleton<IRegistry, Registry>();
         _ = services.AddSingleton<ISchedules, Schedules>();
+        _ = services.AddSingleton<IScheduler, Scheduler>();
         _ = services.AddSingleton<NetworkPolicy>();
         _ = services.AddSingleton<IPolicy>(sp => sp.GetRequiredService<NetworkPolicy>());
         _ = services.AddSingleton<IConnector>(sp => sp.GetRequiredService<NetworkPolicy>());

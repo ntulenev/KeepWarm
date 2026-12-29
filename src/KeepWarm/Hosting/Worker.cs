@@ -32,7 +32,7 @@ internal sealed class Worker : BackgroundService
     /// <param name="logger">
     /// Host diagnostics.
     /// </param>
-    public Worker(ISchedules scheduler, IRegistry registry, IServiceScopeFactory scopes,
+    public Worker(IScheduler scheduler, IRegistry registry, IServiceScopeFactory scopes,
         IOptions<Limits> options, TimeProvider clock, ILogger<Worker> logger)
     {
         ArgumentNullException.ThrowIfNull(logger);
@@ -77,7 +77,7 @@ internal sealed class Worker : BackgroundService
         while (!token.IsCancellationRequested)
         {
             var work = await _registry.TakeAsync(token);
-            Result result = new(null, "transport", 0);
+            Result result = new(null, RunError.TRANSPORT, 0);
             try
             {
                 await using var scope = _scopes.CreateAsyncScope();
@@ -86,7 +86,7 @@ internal sealed class Worker : BackgroundService
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                result = new(null, "cancelled", 0);
+                result = new(null, RunError.CANCELLED, 0);
             }
             catch (Exception)
             {
@@ -96,7 +96,7 @@ internal sealed class Worker : BackgroundService
         }
     }
 
-    private readonly ISchedules _scheduler;
+    private readonly IScheduler _scheduler;
     private readonly IRegistry _registry;
     private readonly IServiceScopeFactory _scopes;
     private readonly TimeProvider _clock;

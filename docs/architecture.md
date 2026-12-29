@@ -18,6 +18,9 @@ idempotent SQL resources at startup and stores job definitions, operational sett
 The single-process assumption is essential. Direct database changes are unsupported
 while the process is running. Stop the host before offline recovery or schema maintenance.
 
+The worker alone uses `IScheduler` for initialization and ticks. Command handlers use
+`ISchedules` for catalogue reads and mutations. Both share the same registry. The command
+service owns its mutation semaphore and is disposed once by the host.
 The host owns one database connection pool shared by the job, history and portal adapters.
 The application exposes history queries separately from the background writer and cleanup
 operations. Portal configuration and notification delivery have separate interfaces.
