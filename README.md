@@ -127,8 +127,9 @@ Failed cleanup retries after one minute. Records exactly at the cutoff remain vi
 - Manual and scheduled counts include cancellations. Skips are separate. Success percentage,
   mean latency and nearest-rank p95 include only successful and failed attempts.
 - Dashboards for ranges over a day automatically refresh every five minutes. Use the
-  refresh button for a current reading. Large weekly reports can take tens of seconds.
-  See [measured limits](docs/verification.md#weekly-volume-rehearsal).
+  refresh button for a current reading. Ten to twenty sites checked every ten minutes
+  generate 10,080 to 20,160 events per week before manual runs. See the
+  [reporting measurements](docs/verification.md#reporting-for-10-to-20-sites).
 - A partial history notice indicates limited coverage or missing writes. Check queued and
   dropped rows and the last cleanup in **Settings**. A new database starts with empty history.
 - Set `Webhook.Endpoint` in private host settings to an HTTPS receiver and optionally set
@@ -206,7 +207,8 @@ The command actions are `create`, `edit`, `pause`, `resume`, `run` and `remove`.
 | POST /api/jobs, PUT /api/jobs/{id} | Create or replace a job |
 | POST /api/jobs/{id}/pause, /resume, /run | Change state or request immediate execution |
 | DELETE /api/jobs/{id} | Remove the local schedule |
-| GET /api/runs | Default last hour. Filter by `portal`, `jobId`, `from`, `to`, `outcome`, `trigger`, `code` and `cursor` |
+| GET /api/catalogue | Jobs, retained failure streaks and recent marks for the selected window and portal |
+| GET /api/runs | Last hour by default. Accepts `window`, `portal`, `jobId`, `from`, `to`, `outcome`, `trigger`, `code` and `cursor`. Add `includeSummary=true` for portal counts and coverage |
 | GET /api/runs/{id} | Inspect a redacted run or skip |
 | GET /api/changes | Return up to 100 changes. Supply the returned `before` for older entries |
 | GET /api/settings/history?days=2 | Preview a reduction with `expected`, `cutoff` and `count` |
@@ -214,6 +216,9 @@ The command actions are `create`, `edit`, `pause`, `resume`, `run` and `remove`.
 | PUT /api/settings/maintenance | Send `portal`, optional `starts` and `ends`. A null end clears the window |
 | GET or PUT /api/settings/alerts | Read delivery state or set `enabled` and `threshold` |
 | GET /health, GET /ready | Public HTTPS liveness with version and dependency readiness |
+
+On the history screen, manual and scheduled totals describe the whole selected portal and time
+range. Job, outcome, status, trigger and cursor filters apply to the rows.
 
 Example paused draft
 
@@ -283,7 +288,9 @@ No GitHub Actions are used.
 
 Before upgrading an existing deployment, follow [backup and recovery](docs/recovery.md).
 Run `node tests/e2e/screenshots.js` after publishing to refresh the illustrated examples.
-The separate `node tests/e2e/benchmark.js` exercise provisions a disposable six-million-row
+Run `node tests/e2e/reporting.js` for the ten-minute cadence and seven-day window. This uses
+`pg_stat_statements` in a temporary cluster. The production database needs no extension.
+The separate `node tests/e2e/benchmark.js` stress test provisions a disposable six-million-row
 database. Reserve several GiB of free space and allow time for index creation.
 
 See [architecture](docs/architecture.md) and [release verification](docs/verification.md).

@@ -9,7 +9,7 @@ All test credentials were generated locally. Fixtures use disposable databases a
 | Area | Evidence |
 | --- | --- |
 | Release build and static checks | Clean restore, Release build, formatting, JavaScript type checks and build-rule probes |
-| Scheduling | 34 .NET tests including exact retention cutoff, retry after storage failure, overlap, cadence, write confirmation, cancellation and maintenance |
+| Scheduling and application | 62 .NET tests including simultaneous dispatch for 10 and 20 sites, exact cutoff, retry, overlap, cadence, write confirmation, cancellation, maintenance, domain invariants and DI scopes |
 | Browser | Three client tests and three published-host Playwright scenarios including desktop and mobile layouts |
 | PostgreSQL | Stored result and streak across restart, shared seven-to-two-day reduction, immediate link expiry, cleanup on restart and pagination through tied timestamps |
 | Alerts | Database transitions through failure, maintenance, restart and recovery. The outbound JSON sender was also tested with a loopback fixture in the test host |
@@ -17,7 +17,51 @@ All test credentials were generated locally. Fixtures use disposable databases a
 | Upgrade | Fresh test database created with the v0.1.0 schema and sample jobs. IDs, revisions and enabled flags checked after upgrade and custom-format dump and restore |
 | Operations | Database stopped and restarted during readiness checks. The version displayed in the backoffice was checked when generating screenshots |
 
+## .NET coverage
+
+The v1.1.0 Release run exercised 1,962 of 2,272 production lines (86.4%) in the Cobertura
+report, including 448 of 454 persistence lines (98.7%). The v1.0.0 baseline covered 1,321
+of 2,083 production lines (63.4%) in 34 tests. The new suite includes PostgreSQL adapters
+in the instrumented test process. The previous browser suite exercised them in a separate
+process and did not contribute to this figure. Client and browser tests remain separate.
+
+## Reporting for 10 to 20 sites
+
+One scheduled check per site every ten minutes produces 1,008 events per site in seven days.
+The local comparison used v1.0.3 as the baseline and v1.1.0 for the revised reporting queries.
+Both builds used the default seven-day retention. The fixture seeded paused jobs, alternating
+between two portals, with successful requests and HTTP 503 failures. No live websites were called.
+
+| View | Metric SELECTs before → after | 10 sites, median ms before → after | 20 sites, median ms before → after | 20 sites, p95 ms before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Dashboard | 4 → 2 | 17.39 → 15.29 | 31.73 → 26.49 | 39.70 → 31.58 |
+| Jobs | 4 → 1 | 21.37 → 9.24 | 37.78 → 15.40 | 43.17 → 18.48 |
+| Run history | 5 → 1 | 32.90 → 8.15 | 36.79 → 10.70 | 45.29 → 12.77 |
+| MCP weekly summary | 4 → 1 | 17.16 → 8.26 | 27.09 → 14.17 | 31.90 → 17.88 |
+
+Each measurement includes local HTTPS, server work and response parsing for one view.
+After five warmups, the harness timed 40 sequential reads of the full week per operation.
+The p95 in this table measures report latency. The p95 in the application measures website
+duration. PostgreSQL statement counters exclude transaction control, unrelated background
+work and setup. Several statements can share one database round trip. Run history previously
+made two HTTP requests per refresh and now makes one. The dashboard still makes two passes
+over the selected events. Computing a separate p95 for every bucket during a single pass
+was slower in this test.
+
+These results describe 10,080 and 20,160 events on a shared Windows host with a warm database.
+Hardware, query filters, concurrent writers, network latency and cache state affect timings.
+No precomputed tables, extra indexes or cache invalidation are needed for this workload.
+
+Run `node tests/e2e/reporting.js` after publishing. The script starts a private PostgreSQL
+cluster with `pg_stat_statements`, verifies counts, marks, streaks and aggregate results, then
+removes its cluster. To repeat the baseline comparison, pass the path to a separate published
+v1.0.3 directory as the first argument. That mode simulates the original Jobs and Run history
+request sequences. The application does not load the extension.
+
 ## Weekly volume rehearsal
+
+The following stress-test results are from **v1.0.0**, before the reporting changes.
+The larger workload was outside the v1.1.0 target and was not rerun.
 
 Run `node tests/e2e/benchmark.js` after publishing. This is a local sizing example on a shared
 machine. Timings depend on disk, cache, PostgreSQL settings, concurrent activity and the data mix.
@@ -43,7 +87,7 @@ retained-volume queries and cleanup. It does not simulate a week of network requ
 | Scheduled slot to database insertion | 200 observed maintenance skips, mean 5.485 s and maximum 23.005 s |
 | Final diagnostics sample | 461 ms heartbeat age, 300 pending writes, 28.94 s oldest batch age and zero reported drops |
 
-**Large reports remain slow.** The first full-volume rehearsal returned HTTP 500 on the
+**Large reports were slow in v1.0.0.** The first full-volume rehearsal returned HTTP 500 on the
 weekly dashboard. After switching chart buckets to PostgreSQL date bins and allowing up
 to 180 seconds for a report command, both full-week queries completed. The rolling
 cutoff had moved by the time they ran, so they covered 6,042,500 and 6,042,100 scheduled

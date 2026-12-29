@@ -97,6 +97,59 @@ public interface IArchive
     Task<ImmutableArray<Run>> PageAsync(HistoryFilter filter, CancellationToken token);
 
     /// <summary>
+    /// Reads exact counts and latency statistics only.
+    /// </summary>
+    /// <param name="filter">
+    /// Selected events.
+    /// </param>
+    /// <param name="token">
+    /// Request cancellation.
+    /// </param>
+    /// <returns>
+    /// Counts and latencies for the window.
+    /// </returns>
+    Task<RunTotals> TotalsAsync(HistoryFilter filter, CancellationToken token);
+
+    /// <summary>
+    /// Loads only per-job activity for the catalogue.
+    /// </summary>
+    /// <param name="filter">
+    /// Selected events.
+    /// </param>
+    /// <param name="cutoff">
+    /// Earliest retained time.
+    /// </param>
+    /// <param name="jobs">
+    /// Visible jobs.
+    /// </param>
+    /// <param name="token">
+    /// Request cancellation.
+    /// </param>
+    /// <returns>
+    /// Recent events and retained streaks.
+    /// </returns>
+    Task<JobActivity> ActivityAsync(HistoryFilter filter, DateTimeOffset cutoff,
+        IReadOnlyList<JobId> jobs,
+        CancellationToken token);
+
+    /// <summary>
+    /// Reads the selected page and totals for the portal and time range.
+    /// </summary>
+    /// <param name="filter">
+    /// Selected events.
+    /// </param>
+    /// <param name="cutoff">
+    /// Earliest retained time.
+    /// </param>
+    /// <param name="token">
+    /// Request cancellation.
+    /// </param>
+    /// <returns>
+    /// Page and context from the same snapshot.
+    /// </returns>
+    Task<HistoryPage> BrowseAsync(HistoryFilter filter, DateTimeOffset cutoff, CancellationToken token);
+
+    /// <summary>
     /// Measures one selected window in the database.
     /// </summary>
     /// <param name="filter">

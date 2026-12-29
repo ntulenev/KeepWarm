@@ -128,18 +128,66 @@ public sealed class Archive : IArchive
     {
         ArgumentNullException.ThrowIfNull(filter);
         await using var command = _pool.CreateCommand();
-        var where = Conditions(command, filter);
-        if (filter.Before.HasValue)
-        {
-            where += " AND (event_time,event_id) < (@before,@tie)";
-            _ = command.Parameters.AddWithValue("before", filter.Before.Value);
-            _ = command.Parameters.AddWithValue("tie", filter.Tie!.Value);
-        }
-        command.CommandText = $"SELECT * FROM keepwarm_metrics WHERE {where} " +
-            "ORDER BY event_time DESC, event_id DESC LIMIT @size";
-        _ = command.Parameters.AddWithValue("size", HistoryFilter.LIMIT + 1);
+        command.CommandText = PageSql(command, filter);
         await using var reader = await command.ExecuteReaderAsync(token);
         return await RowsAsync(reader, token);
+    }
+
+    /// <inheritdoc/>
+    public async Task<HistoryPage> BrowseAsync(HistoryFilter filter, DateTimeOffset cutoff, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        await using var command = _pool.CreateCommand();
+        var page = PageSql(command, filter);
+        var range = Range(filter);
+        _ = command.Parameters.AddWithValue("cutoff", cutoff);
+        command.CommandText = $"""
+            SELECT counts.*, page.* FROM (
+                SELECT {TRIGGERS}, {OLDEST}
+                FROM keepwarm_metrics WHERE {range}
+            ) counts LEFT JOIN ({page}) page ON true
+            ORDER BY page.event_time DESC, page.event_id DESC
+            """;
+        await using var reader = await command.ExecuteReaderAsync(token);
+        _ = await reader.ReadAsync(token);
+        var manual = (int)reader["manual"];
+        var scheduled = (int)reader["scheduled"];
+        var oldest = Timestamp(reader, "oldest");
+        var rows = ImmutableArray.CreateBuilder<Run>();
+        if (reader["event_id"] is Guid)
+        {
+            do
+            {
+                rows.Add(Map(reader));
+            } while (await reader.ReadAsync(token));
+        }
+
+        return new(rows.ToImmutable(), manual, scheduled, oldest);
+    }
+
+    /// <inheritdoc/>
+    public async Task<RunTotals> TotalsAsync(HistoryFilter filter, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        await using var command = _pool.CreateCommand();
+        var where = Conditions(command, filter);
+        command.CommandTimeout = Math.Max(command.CommandTimeout, REPORT_TIMEOUT_SECONDS);
+        command.CommandText = $"SELECT {OUTCOMES}, {MEASUREMENTS} FROM keepwarm_metrics WHERE {where}";
+        await using var reader = await command.ExecuteReaderAsync(token);
+        _ = await reader.ReadAsync(token);
+        return ReadTotals(reader);
+    }
+
+    /// <inheritdoc/>
+    public async Task<JobActivity> ActivityAsync(HistoryFilter filter, DateTimeOffset cutoff,
+        IReadOnlyList<JobId> jobs, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        ArgumentNullException.ThrowIfNull(jobs);
+        await using var command = _pool.CreateCommand();
+        command.CommandText = ActivitySql(command, Conditions(command, filter), cutoff, jobs);
+        await using var reader = await command.ExecuteReaderAsync(token);
+        return await ReadActivityAsync(reader, token);
     }
 
     /// <inheritdoc/>
@@ -153,71 +201,109 @@ public sealed class Archive : IArchive
             System.Data.IsolationLevel.RepeatableRead, token);
         await using var command = connection.CreateCommand();
         var where = Conditions(command, filter);
-        command.CommandText = $"""
-            SELECT count(*) FILTER (WHERE outcome='success')::int AS ok,
-                   count(*) FILTER (WHERE outcome='failure')::int AS failed,
-                   count(*) FILTER (WHERE outcome='skipped')::int AS skipped,
-                   count(*) FILTER (WHERE outcome='cancelled')::int AS cancelled,
-                   count(*) FILTER (WHERE due IS NULL)::int AS manual,
-                   count(*) FILTER (WHERE due IS NOT NULL AND outcome<>'skipped')::int AS scheduled,
-                   avg(duration_ms) FILTER (WHERE outcome IN ('success','failure'))::float8 AS mean,
-                   percentile_disc(0.95) WITHIN GROUP (ORDER BY duration_ms)
-                       FILTER (WHERE outcome IN ('success','failure')) AS p95,
-                   (SELECT min(event_time) FROM keepwarm_metrics WHERE event_time>=@cutoff) AS oldest
-            FROM keepwarm_metrics WHERE {where};
-            SELECT date_bin(@step * interval '1 second', event_time, 'epoch'::timestamptz) AS bucket,
-                   count(*) FILTER (WHERE outcome='success')::int AS ok,
-                   count(*) FILTER (WHERE outcome='failure')::int AS failed,
-                   count(*) FILTER (WHERE outcome='skipped')::int AS skipped
-            FROM keepwarm_metrics WHERE {where} GROUP BY bucket;
-            SELECT m.* FROM unnest(@ids) j(id) CROSS JOIN LATERAL (
-                SELECT * FROM keepwarm_metrics WHERE job_id=j.id AND {where}
-                ORDER BY event_time DESC, event_id DESC LIMIT 20
-            ) m ORDER BY m.event_time DESC, m.event_id DESC;
-            SELECT j.id, (SELECT count(*)::int FROM keepwarm_metrics f
-                WHERE f.job_id=j.id AND f.outcome='failure' AND f.event_time>=@cutoff
-                  AND f.event_time>coalesce((SELECT max(s.event_time) FROM keepwarm_metrics s
-                      WHERE s.job_id=j.id AND s.outcome='success' AND s.event_time>=@cutoff),
-                      '-infinity'::timestamptz)) AS streak
-            FROM unnest(@ids) j(id)
-            """;
+        var activity = ActivitySql(command, where, cutoff, jobs);
         var stepSeconds = (int)filter.Period.Step.TotalSeconds;
         _ = command.Parameters.AddWithValue("step", stepSeconds);
-        const int reportTimeoutSeconds = 180;
-        command.CommandTimeout = Math.Max(command.CommandTimeout, reportTimeoutSeconds);
-        _ = command.Parameters.AddWithValue("ids", jobs.Select(j => j.Value).ToArray());
-        _ = command.Parameters.AddWithValue("cutoff", cutoff);
+        command.CommandTimeout = Math.Max(command.CommandTimeout, REPORT_TIMEOUT_SECONDS);
+        command.CommandText = $"""
+            WITH buckets AS (
+                SELECT date_bin(@step * interval '1 second', event_time, 'epoch'::timestamptz) AS bucket,
+                       {OUTCOMES}
+                FROM keepwarm_metrics WHERE {where} GROUP BY bucket
+            )
+            SELECT stats.*, b.bucket, b.ok AS successes, b.failed AS failures, b.skipped AS skips,
+                   coalesce(sum(b.ok) OVER (),0)::int AS ok,
+                   coalesce(sum(b.failed) OVER (),0)::int AS failed,
+                   coalesce(sum(b.skipped) OVER (),0)::int AS skipped
+            FROM (
+                SELECT {MEASUREMENTS}, {OLDEST} FROM keepwarm_metrics WHERE {where}
+            ) stats LEFT JOIN buckets b ON true;
+            {activity}
+            """;
         await using var reader = await command.ExecuteReaderAsync(token);
         _ = await reader.ReadAsync(token);
+        var totals = ReadTotals(reader);
+        var oldest = Timestamp(reader, "oldest");
+        var buckets = ImmutableArray.CreateBuilder<Bucket>();
+        do
+        {
+            if (Timestamp(reader, "bucket") is { } start)
+            {
+                buckets.Add(new(start.ToUnixTimeSeconds() / stepSeconds, (int)reader["successes"],
+                    (int)reader["failures"], (int)reader["skips"]));
+            }
+        } while (await reader.ReadAsync(token));
+
+        _ = await reader.NextResultAsync(token);
+        var recent = await ReadActivityAsync(reader, token);
+        await reader.CloseAsync();
+        await transaction.CommitAsync(token);
+        return new(totals, oldest, buckets.ToImmutable(), recent);
+    }
+
+    private static string PageSql(NpgsqlCommand command, HistoryFilter filter)
+    {
+        var where = Conditions(command, filter);
+        if (filter.Before.HasValue)
+        {
+            where += " AND (event_time,event_id) < (@before,@tie)";
+            _ = command.Parameters.AddWithValue("before", filter.Before.Value);
+            _ = command.Parameters.AddWithValue("tie", filter.Tie!.Value);
+        }
+
+        _ = command.Parameters.AddWithValue("size", HistoryFilter.LIMIT + 1);
+        return $"SELECT * FROM keepwarm_metrics WHERE {where} " +
+            "ORDER BY event_time DESC, event_id DESC LIMIT @size";
+    }
+
+    private static string ActivitySql(NpgsqlCommand command, string where, DateTimeOffset cutoff,
+        IReadOnlyList<JobId> jobs)
+    {
+        _ = command.Parameters.AddWithValue("ids", jobs.Select(j => j.Value).ToArray());
+        _ = command.Parameters.AddWithValue("cutoff", cutoff);
+        _ = command.Parameters.AddWithValue("marks", JobActivity.LIMIT);
+        // Calculate each streak once, even if a job has no marks in the requested window.
+        return $"""
+            WITH health AS MATERIALIZED (
+                SELECT j.id, (SELECT count(*)::int FROM keepwarm_metrics f
+                    WHERE f.job_id=j.id AND f.outcome='failure' AND f.event_time>=@cutoff
+                      AND f.event_time>coalesce((SELECT max(s.event_time) FROM keepwarm_metrics s
+                          WHERE s.job_id=j.id AND s.outcome='success' AND s.event_time>=@cutoff),
+                          '-infinity'::timestamptz)) AS streak
+                FROM unnest(@ids) j(id)
+            )
+            SELECT h.id, h.streak, m.* FROM health h LEFT JOIN LATERAL (
+                SELECT * FROM keepwarm_metrics WHERE job_id=h.id AND {where}
+                ORDER BY event_time DESC, event_id DESC LIMIT @marks
+            ) m ON true ORDER BY m.event_time DESC, m.event_id DESC
+            """;
+    }
+
+    private static RunTotals ReadTotals(NpgsqlDataReader reader)
+    {
         var ok = (int)reader["ok"];
         var failed = (int)reader["failed"];
         const double percent = 100;
         var totals = new Statistics(ok, failed, (int)reader["skipped"], (int)reader["cancelled"],
             ok + failed == 0 ? null : Math.Round(percent * ok / (ok + failed), 1),
             reader["mean"] is double mean ? Math.Round(mean, 1) : null, reader["p95"] as long?);
-        var manual = (int)reader["manual"];
-        var scheduled = (int)reader["scheduled"];
-        var oldest = Timestamp(reader, "oldest");
-        _ = await reader.NextResultAsync(token);
-        var buckets = ImmutableArray.CreateBuilder<Bucket>();
-        while (await reader.ReadAsync(token))
-        {
-            buckets.Add(new(Timestamp(reader, "bucket")!.Value.ToUnixTimeSeconds() / stepSeconds, (int)reader["ok"],
-                (int)reader["failed"], (int)reader["skipped"]));
-        }
+        return new(totals, (int)reader["manual"], (int)reader["scheduled"]);
+    }
 
-        _ = await reader.NextResultAsync(token);
-        var marks = await RowsAsync(reader, token);
-        _ = await reader.NextResultAsync(token);
+    private static async Task<JobActivity> ReadActivityAsync(NpgsqlDataReader reader, CancellationToken token)
+    {
+        var marks = ImmutableArray.CreateBuilder<Run>();
         var streaks = ImmutableDictionary.CreateBuilder<JobId, int>();
         while (await reader.ReadAsync(token))
         {
-            streaks.Add(new((Guid)reader["id"]), (int)reader["streak"]);
+            streaks[new((Guid)reader["id"])] = (int)reader["streak"];
+            if (reader["event_id"] is Guid)
+            {
+                marks.Add(Map(reader));
+            }
         }
 
-        await reader.CloseAsync();
-        await transaction.CommitAsync(token);
-        return new(totals, manual, scheduled, oldest, buckets.ToImmutable(), marks, streaks.ToImmutable());
+        return new(marks.ToImmutable(), streaks.ToImmutable());
     }
 
     /// <inheritdoc/>
@@ -307,9 +393,12 @@ public sealed class Archive : IArchive
             skipped ? reason : null, (bool)row["recovery"], new((string)row["portal"]));
     }
 
+    private static string Range(HistoryFilter filter) =>
+        "event_time>=@since AND event_time<@until" + (filter.Portal == null ? "" : " AND portal=@portal");
+
     private static string Conditions(NpgsqlCommand command, HistoryFilter filter)
     {
-        var where = "event_time>=@since AND event_time<@until";
+        var where = Range(filter);
         _ = command.Parameters.AddWithValue("since", filter.Period.From);
         _ = command.Parameters.AddWithValue("until", filter.Period.To);
         if (filter.Job is { } job)
@@ -324,7 +413,6 @@ public sealed class Archive : IArchive
         }
         if (filter.Portal is { } portal)
         {
-            where += " AND portal=@portal";
             _ = command.Parameters.AddWithValue("portal", portal.Value);
         }
         if (filter.Outcome != null)
@@ -346,6 +434,26 @@ public sealed class Archive : IArchive
         });
     }
 
+    private const int REPORT_TIMEOUT_SECONDS = 180;
+    private const string OLDEST = """
+        (SELECT min(event_time) FROM keepwarm_metrics WHERE event_time>=@cutoff) AS oldest
+        """;
+    private const string TRIGGERS = """
+        count(*) FILTER (WHERE due IS NULL)::int AS manual,
+        count(*) FILTER (WHERE due IS NOT NULL AND outcome<>'skipped')::int AS scheduled
+        """;
+    private const string OUTCOMES = """
+        count(*) FILTER (WHERE outcome='success')::int AS ok,
+        count(*) FILTER (WHERE outcome='failure')::int AS failed,
+        count(*) FILTER (WHERE outcome='skipped')::int AS skipped
+        """;
+    private const string MEASUREMENTS = $"""
+        count(*) FILTER (WHERE outcome='cancelled')::int AS cancelled,
+        avg(duration_ms::float8) FILTER (WHERE outcome IN ('success','failure')) AS mean,
+        percentile_disc(0.95) WITHIN GROUP (ORDER BY duration_ms)
+            FILTER (WHERE outcome IN ('success','failure')) AS p95,
+        {TRIGGERS}
+        """;
     private const string INSERT = """
         INSERT INTO keepwarm_metrics
         SELECT * FROM jsonb_populate_recordset(NULL::keepwarm_metrics, CAST(@rows AS jsonb))

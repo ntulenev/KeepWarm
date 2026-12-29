@@ -64,11 +64,87 @@ public sealed class StorageTests
         Assert.Empty(await archive.PageAsync(older.Filter(end), token));
         var all = new RunQuery(null, cutoff, end, null, null, null, null).Filter(end);
         var report = await archive.MeasureAsync(all, cutoff, [job.Id], token);
-        Assert.Equal(Statistics.Measure([failure, skipped]), report.Totals);
-        Assert.Equal(1, report.Manual);
-        Assert.Equal(0, report.Scheduled);
-        Assert.Equal(2, report.Marks.Length);
+        Assert.Equal(Statistics.Measure([failure, skipped]), report.Summary.Statistics);
+        Assert.Equal(1, report.Summary.Manual);
+        Assert.Equal(0, report.Summary.Scheduled);
+        Assert.Equal(2, report.Activity.Marks.Length);
         Assert.Equal(1, report.Buckets.Sum(b => b.Skipped));
+    }
+
+    [PostgresFact]
+    public async Task ReportingViewsAgreeOnCountsPercentilesAndUtcBucketsAsync()
+    {
+        await using var pool = await LocalDatabase.CreatePoolAsync();
+        var token = CancellationToken.None;
+        _ = await new Postgres(pool).LoadAsync(token);
+        var archive = new Archive(pool);
+        var job = Definition();
+        var end = DateTimeOffset.FromUnixTimeSeconds(1800000001);
+        var filter = new RunQuery(null, null, null, null, null, null, null, "Shop").Filter(end, "7d");
+        var cutoff = filter.Period.From;
+        var samples = Enumerable.Range(1, 120)
+            .Select(i => Event(job, cutoff.AddMinutes(i * 10), i, i % 10 == 0 ? "http" : null))
+            .ToArray();
+        var cancelled = Event(job, end.AddMinutes(-2), 9000, "cancelled");
+        var scheduled = Event(job, cutoff, 9999) with { Due = cutoff.AddSeconds(-10) };
+        var skip = Run.Create(job, new(Guid.NewGuid()), end.AddSeconds(-10), null, "capacity");
+        Run[] expected = [.. samples, cancelled, scheduled, skip];
+        var other = Event(job, end.AddMinutes(-1), 42) with { Portal = new("Other") };
+        await archive.AppendAsync([.. expected, other, Event(job, end, 13)], token);
+        var report = await archive.MeasureAsync(filter, cutoff, [job.Id], token);
+        var totals = await archive.TotalsAsync(filter, token);
+        Assert.Equal(Statistics.Measure(expected), totals.Statistics);
+        Assert.Equal(totals.Statistics, report.Summary.Statistics);
+        Assert.Equal(121, totals.Manual);
+        Assert.Equal(1, totals.Scheduled);
+        Assert.Equal(totals.Statistics.Success, report.Buckets.Sum(b => b.Success));
+        Assert.Equal(totals.Statistics.Failed, report.Buckets.Sum(b => b.Failed));
+        Assert.Equal(1, report.Buckets.Sum(b => b.Skipped));
+        var catalogue = await archive.ActivityAsync(filter, cutoff, [job.Id], token);
+        Assert.Equal(JobActivity.LIMIT, catalogue.Marks.Length);
+        Assert.Equal(report.Activity.Marks.ToArray(), catalogue.Marks.ToArray());
+        var first = await archive.BrowseAsync(filter, cutoff, token);
+        Assert.Equal(HistoryFilter.LIMIT + 1, first.Rows.Length);
+        Assert.Equal(totals.Manual, first.Manual);
+        Assert.Equal(totals.Scheduled, first.Scheduled);
+        var cursor = first.Rows[HistoryFilter.LIMIT - 1];
+        var next = new RunQuery(null, cutoff, end, null, null, null,
+            $"{cursor.Time.UtcTicks}.{cursor.Id.Value}", "Shop").Filter(end);
+        var second = await archive.BrowseAsync(next, cutoff, token);
+        Assert.Equal(first.Rows[^1], second.Rows[0]);
+        Assert.Equal(23, second.Rows.Length);
+        Assert.Equal(first.Manual, second.Manual);
+        Assert.Equal(first.Scheduled, second.Scheduled);
+    }
+
+    [PostgresFact]
+    public async Task MissingMarksAndEmptyPagesPreserveRangeAndHealthAsync()
+    {
+        await using var pool = await LocalDatabase.CreatePoolAsync();
+        var token = CancellationToken.None;
+        _ = await new Postgres(pool).LoadAsync(token);
+        var archive = new Archive(pool);
+        var job = Definition();
+        var end = DateTimeOffset.FromUnixTimeSeconds(1800000000);
+        var cutoff = end.AddDays(-7);
+        var filter = new RunQuery(null, null, null, "success", null, 200, null, "Shop").Filter(end);
+        var empty = await archive.MeasureAsync(filter, cutoff, [], token);
+        Assert.Empty(empty.Buckets);
+        Assert.Empty(empty.Activity.Marks);
+        Assert.Null(empty.Oldest);
+        Assert.Equal(Statistics.Measure([]), empty.Summary.Statistics);
+        var failure = Event(job, end.AddMinutes(-1), 250, "http");
+        await archive.AppendAsync([failure], token);
+        var page = await archive.BrowseAsync(filter, cutoff, token);
+        Assert.Empty(page.Rows);
+        Assert.Equal(failure.Time, page.Oldest);
+        Assert.Equal(1, page.Manual);
+        var catalogue = await archive.ActivityAsync(filter, cutoff, [job.Id], token);
+        Assert.Empty(catalogue.Marks);
+        Assert.Equal(1, catalogue.Streaks[job.Id]);
+        var summary = await archive.TotalsAsync(filter, token);
+        Assert.Equal(Statistics.Measure([]), summary.Statistics);
+        Assert.Equal(0, summary.Manual);
     }
 
     [PostgresFact]

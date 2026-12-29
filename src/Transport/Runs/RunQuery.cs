@@ -88,10 +88,14 @@ public sealed record RunQuery(
     /// <param name="page">
     /// Matching events with a lookahead row.
     /// </param>
+    /// <param name="summary">
+    /// Optional context requested by the history screen.
+    /// </param>
     /// <returns>
     /// Redacted results and continuation cursor.
     /// </returns>
-    public static object Page(Snapshot snapshot, HistoryFilter filter, IReadOnlyList<Run> page)
+    public static object Page(Snapshot snapshot, HistoryFilter filter, IReadOnlyList<Run> page,
+        object? summary = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(filter);
@@ -99,13 +103,10 @@ public sealed record RunQuery(
         const int pageSize = HistoryFilter.LIMIT;
         var last = page.Take(pageSize).LastOrDefault();
         var live = snapshot.Jobs.Select(j => j.Job.Id).ToHashSet();
-        return new
-        {
-            snapshot.Instance,
-            filter.Period.From,
-            filter.Period.To,
-            items = page.Take(pageSize).Select(r => View.Event(r, !live.Contains(r.JobId))),
-            cursor = page.Count > pageSize ? $"{last!.Time.UtcTicks}.{last.Id.Value}" : null
-        };
+        var items = page.Take(pageSize).Select(r => View.Event(r, !live.Contains(r.JobId)));
+        var cursor = page.Count > pageSize ? $"{last!.Time.UtcTicks}.{last.Id.Value}" : null;
+        return summary == null
+            ? new { snapshot.Instance, filter.Period.From, filter.Period.To, items, cursor }
+            : new { snapshot.Instance, filter.Period.From, filter.Period.To, items, cursor, summary };
     }
 }

@@ -3,16 +3,10 @@ using System.Collections.Immutable;
 namespace KeepWarm.Models;
 
 /// <summary>
-/// Bounded result of an aggregate history query.
+/// Dashboard measurements read from the same database snapshot.
 /// </summary>
-/// <param name="Totals">
-/// Window totals.
-/// </param>
-/// <param name="Manual">
-/// Manual attempts.
-/// </param>
-/// <param name="Scheduled">
-/// Scheduled attempts.
+/// <param name="Summary">
+/// Exact window totals and latencies.
 /// </param>
 /// <param name="Oldest">
 /// Earliest retained event.
@@ -20,17 +14,11 @@ namespace KeepWarm.Models;
 /// <param name="Buckets">
 /// Non-empty UTC buckets.
 /// </param>
-/// <param name="Marks">
-/// Recent redacted rows for displayed jobs.
-/// </param>
-/// <param name="Streaks">
-/// Consecutive failures within current retention.
+/// <param name="Activity">
+/// Marks and retained streaks of visible jobs.
 /// </param>
 public sealed record Report(
-    Statistics Totals,
-    int Manual,
-    int Scheduled,
+    RunTotals Summary,
     DateTimeOffset? Oldest,
     ImmutableArray<Bucket> Buckets,
-    ImmutableArray<Run> Marks,
-    ImmutableDictionary<JobId, int>? Streaks = null);
+    JobActivity Activity);

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
 import { provision } from "./server.js";
 import { strict as assert } from "node:assert";
@@ -53,7 +54,8 @@ try {
     await page.getByRole("button",{name:"Open dashboard"}).click();
     await page.getByText("Scheduler active").waitFor();
     console.log("Published dashboard loaded");
-    assert.equal(await page.locator("#release").textContent(),"KeepWarm v1.0.0");
+    const version = readFileSync("src/Directory.Build.props","utf8").match(/<Version>([^<]+)<\/Version>/)[1];
+    assert.equal(await page.locator("#release").textContent(),"KeepWarm v" + version);
     const save = async name => {
         await page.mouse.move(0,0);
         console.log("Capturing", name);

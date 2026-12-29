@@ -23,11 +23,27 @@ internal static class Jobs
         _ = app.MapGet("/api/dashboard", async (ISchedules service, IHistory history,
             [AsParameters] RunQuery query, string? window, CancellationToken token) =>
             Results.Ok(await SummaryAsync(service.Read(), history, query, window, token)));
-        _ = app.MapGet("/api/runs", async (ISchedules service, IHistory history,
-            [AsParameters] RunQuery query, CancellationToken token) =>
+        _ = app.MapGet("/api/catalogue", async (ISchedules service, IHistory history,
+            [AsParameters] RunQuery query, string? window, CancellationToken token) =>
         {
             var snapshot = service.Read();
-            var filter = query.Filter(snapshot.Now);
+            var filter = query.Filter(snapshot.Now, window);
+            var ids = filter.VisibleJobs(snapshot).Select(j => j.Job.Id).ToArray();
+            var activity = await history.ActivityAsync(filter, ids, token);
+            return Results.Ok(View.Catalogue(snapshot, filter, activity, history.Status));
+        });
+        _ = app.MapGet("/api/runs", async (ISchedules service, IHistory history,
+            [AsParameters] RunQuery query, string? window, bool? includeSummary, CancellationToken token) =>
+        {
+            var snapshot = service.Read();
+            var filter = query.Filter(snapshot.Now, window);
+            if (includeSummary == true)
+            {
+                var page = await history.BrowseAsync(filter, token);
+                return Results.Ok(RunQuery.Page(snapshot, filter, page.Rows,
+                    View.History(snapshot, filter, page, history.Status)));
+            }
+
             return Results.Ok(RunQuery.Page(snapshot, filter, await history.PageAsync(filter, token)));
         });
         _ = app.MapGet("/api/runs/{id:guid}", async (Guid id, ISchedules service,
@@ -135,9 +151,7 @@ internal static class Jobs
         RunQuery query, string? window, CancellationToken token)
     {
         var filter = query.Filter(snapshot.Now, window);
-        var ids = snapshot.Jobs.Where(j => (filter.Job == null || j.Job.Id == filter.Job)
-            && (filter.Portal == null || j.Job.Spec.Portal == filter.Portal))
-            .Select(j => j.Job.Id).ToArray();
+        var ids = filter.VisibleJobs(snapshot).Select(j => j.Job.Id).ToArray();
         return View.Dashboard(snapshot, filter, await history.ReportAsync(filter, ids, token),
             history.Status);
     }
