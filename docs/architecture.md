@@ -89,6 +89,39 @@ Email uses the configured STARTTLS relay. All enabled channels must acknowledge 
 Daily and weekly summaries have separate period reservations that survive restarts. Unconfirmed delivery needs operator investigation.
 The single-host worker does not retry an ambiguous webhook.
 
+## Scheduled health and forecasts
+
+The dashboard, REST warming report and MCP reader share the same history query.
+The first statement counts eligible outcomes and chart buckets in the requested period.
+The second reads visible jobs’ marks and the latest scheduled evidence in one batch.
+A partial index orders each job’s scheduled events by due time. The retention floor
+and current health revision bound the evidence independently of the chart range.
+The system never reconstructs past slots from a job’s current cadence.
+
+```mermaid
+flowchart LR
+    A[Snapshot] --> D[Schedule status]
+    B[Retained results] --> C[Current target and scheduled slots]
+    C --> D
+    B --> E[Counts in selected window]
+    D --> F[Shared warming report]
+    E --> F
+    F --> G[Dashboard]
+    F --> H[GET /api/warming]
+    F --> I[MCP warming_status]
+```
+
+A change to the request, response rules, timeout or portal starts a new health
+revision. Name, description and interval edits preserve it. The in-memory completion
+path and database trigger check this boundary. A completion from an old revision stays
+in historical reports and cannot create an incident for the replacement target.
+
+The browser administrator can post a draft or ordered resume IDs to
+`/api/jobs/preview`. The forecast reuses the registry’s anchor and next-due rules,
+groups projected starts by one-second ticks, excludes planned maintenance and
+compares peak demand with the current free workers. The estimate assumes current
+occupancy and does not reserve capacity.
+
 ## Authorization
 
 A named token always permits redacted queries. Separate run and manage grants control

@@ -42,7 +42,6 @@ public sealed class Job
             throw new RejectedException("stale");
         }
 
-        var old = State.Job.Spec;
         if (updated.ContinuesHealth(State.Job))
         {
             updated = updated with { HealthSince = State.Job.HealthSince };
@@ -54,11 +53,31 @@ public sealed class Job
             State = State with { Latest = null, Success = null, Failure = null, Streak = 0 };
         }
 
+        State = State with { Job = updated, Next = NextDue(State, updated, now) };
+    }
+
+    /// <summary>
+    /// Preserves the next due time when an edit leaves scheduling unchanged.
+    /// </summary>
+    /// <param name="current">
+    /// Live job before the change.
+    /// </param>
+    /// <param name="updated">
+    /// Proposed definition.
+    /// </param>
+    /// <param name="now">
+    /// Anchor including any stagger.
+    /// </param>
+    public static DateTimeOffset? NextDue(JobView current, Definition updated, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(updated);
+        var old = current.Job.Spec;
         var spec = updated.Spec;
         var keep = old.Payload == spec.Payload && old.Enabled == spec.Enabled &&
             old.Interval == spec.Interval && old.Timeout == spec.Timeout &&
             old.Target.Address.OriginalString == spec.Target.Address.OriginalString;
-        State = State with { Job = updated, Next = keep ? State.Next : First(spec, now) };
+        return keep ? current.Next : First(spec, now);
     }
 
     /// <summary>

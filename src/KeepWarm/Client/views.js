@@ -1,4 +1,5 @@
 import { diagnostic, interval, ms, time } from "./format.js";
+import { label, reason, elapsed } from "./warming.js";
 import { elements } from "./ui.js";
 /** @typedef {import("./types").State} State */
 /** @typedef {import("./types").EventRow} Run */
@@ -63,8 +64,10 @@ export function createViews(doc, open, history) {
         area.append(header,plot,axis);
         return area;
     }
-    /** @param {Job[]} jobs @param {Set<string>} arrivals */
-    function catalogue(jobs, arrivals) {
+    /** @param {Job[]} jobs @param {Set<string>} arrivals
+     * @param {import("./types").Warming} warming */
+    function catalogue(jobs, arrivals, warming) {
+        const checks = new Map(warming.jobs.map(j => [j.id,j]));
         const list = el("section","","rows");
         const header = el("div","","jobrow rowhead");
         for (const text of ["Job / Request","Interval","Last result","Last 20","Next due",""])
@@ -96,6 +99,12 @@ export function createViews(doc, open, history) {
                 recent.append(point);
             }
             const next = el("div",j.enabled ? time(j.next) : "Paused");
+            const check = checks.get(j.id);
+            if (check && j.enabled) {
+                const signal = el("small",label(check),"signal " + check.state);
+                signal.title = reason(check);
+                next.append(signal);
+            }
             if (j.active) next.append(button("Running",() => open("run",j.active.id),"running link"));
             const more = button("•••",() => open("job",j.id),"more");
             more.setAttribute("aria-label","Actions for " + j.name);
@@ -157,6 +166,14 @@ export function createViews(doc, open, history) {
         field(table,"Interval",interval(j.intervalSeconds));
         field(table,"Timeout",j.timeoutSeconds + " s");
         field(table,"Next due UTC",j.enabled ? time(j.next,true) : "Paused");
+        const check = state.warming.jobs[0];
+        if (check) {
+            field(table,"Schedule",check.reason ? label(check) + " · " + reason(check) : label(check));
+            field(table,"Scheduled attempt UTC",time(check.lastAttempt,true));
+            field(table,"Scheduled success UTC",time(check.lastSuccess,true));
+            field(table,"Since scheduled success",elapsed(state.now,check.lastSuccess));
+            field(table,"Consecutive misses",check.missed);
+        }
         field(table,"Last success UTC",time(j.success,true));
         field(table,"Last failure UTC",time(j.failure,true));
         field(table,"Failure streak",j.streak);

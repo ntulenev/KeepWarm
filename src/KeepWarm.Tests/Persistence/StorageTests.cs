@@ -365,6 +365,53 @@ public sealed class StorageTests
         Assert.Equal(7, (await archive.PageAsync(all, token)).Length);
     }
 
+    [PostgresFact]
+    public async Task ScheduleEvidenceIsIndependentOfManualMarksAndReportRangeAsync()
+    {
+        await using var pool = await LocalDatabase.CreatePoolAsync();
+        var token = CancellationToken.None;
+        var storage = new Postgres(pool);
+        _ = await storage.LoadAsync(token);
+        var job = Definition();
+        Assert.True(await storage.CommitAsync(null, job, "operator", "create", token));
+        var archive = new Archive(pool);
+        var end = DateTimeOffset.FromUnixTimeSeconds(1800000000);
+        var filter = new RunQuery(null, null, null, null, null, null, null).Filter(end);
+        var cutoff = end.AddDays(-7);
+        var ok = Event(job, end.AddHours(-3), 50) with { Due = end.AddHours(-3).AddSeconds(-1) };
+        Run Skip(int minutes, string reason)
+        {
+            return Run.Create(job, new(Guid.NewGuid()), end.AddMinutes(-minutes), null, reason);
+        }
+
+        var newest = Skip(5, "capacity");
+        await archive.AppendAsync([ok, Skip(55, "maintenance"), Skip(45, "busy"),
+            Skip(35, "delayed"), Skip(15, "capacity"), newest], token);
+        await archive.AppendAsync([.. Enumerable.Range(1, 25).Select(n => Event(job, end.AddSeconds(-n), 10))], token);
+        var report = await archive.MeasureAsync(filter, cutoff, [job.Id], token);
+        Assert.Equal(new ScheduleTotals(0, 0, 4), report.Summary.Schedule);
+        Assert.Equal(100, report.Summary.Statistics.Rate);
+        Assert.All(report.Activity.Marks, m => Assert.Null(m.Due));
+        var evidence = report.Activity.Schedules[job.Id];
+        Assert.Equal(newest.Id, evidence.Id);
+        Assert.Equal(4, evidence.Missed);
+        Assert.Equal(ok.Start, evidence.Attempt);
+        Assert.Equal(ok.Finish, evidence.Success);
+        var narrow = new RunQuery(null, end.AddSeconds(-1), end, "failure", null, null, null).Filter(end);
+        var activity = await archive.ActivityAsync(narrow, [job.Id], token, cutoff);
+        Assert.Empty(activity.Marks);
+        Assert.Equal(evidence, activity.Schedules[job.Id]);
+        var expired = await archive.ActivityAsync(narrow, [job.Id], token, end.AddMinutes(-10));
+        Assert.Null(expired.Schedules[job.Id].Success);
+        Assert.Equal(1, expired.Schedules[job.Id].Missed);
+        var cancelled = Event(job, end.AddSeconds(-1), 20, "cancelled") with { Due = end.AddSeconds(-2) };
+        await archive.AppendAsync([cancelled], token);
+        var totals = await archive.TotalsAsync(filter, token);
+        Assert.Equal(new ScheduleTotals(1, 0, 4), totals.Schedule);
+        Assert.Equal(20, totals.Schedule.ExecutionRate);
+        Assert.Equal(0, (await archive.ActivityAsync(filter, [job.Id], token)).Schedules[job.Id].Missed);
+    }
+
     private static Definition Definition() =>
         new(new(Guid.NewGuid()), new(1), new(new("Fixture"), new("Test schedule"),
             new("https://example.test/health?omitted=1"), new(60), new(10), true,

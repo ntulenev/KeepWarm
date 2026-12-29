@@ -140,12 +140,15 @@ public interface IArchive
     /// <param name="token">
     /// Request cancellation.
     /// </param>
+    /// <param name="cutoff">
+    /// Retention floor for current health, independent of the selected window.
+    /// </param>
     /// <returns>
     /// Recent events for the visible jobs.
     /// </returns>
     Task<JobActivity> ActivityAsync(HistoryFilter filter,
         IReadOnlyList<JobId> jobs,
-        CancellationToken token);
+        CancellationToken token, DateTimeOffset? cutoff = null);
 
     /// <summary>
     /// Reads the selected page and totals for the portal and time range.

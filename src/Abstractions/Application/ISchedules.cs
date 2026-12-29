@@ -16,6 +16,17 @@ public interface ISchedules
     Snapshot Read();
 
     /// <summary>
+    /// Forecasts the busiest affected tick before enabling jobs.
+    /// </summary>
+    /// <param name="ids">
+    /// Selected jobs in resume order or one job being edited.
+    /// </param>
+    /// <param name="draft">
+    /// Proposed job for creation or editing.
+    /// </param>
+    CapacityPreview Preview(IReadOnlyList<JobId> ids, JobSpec? draft);
+
+    /// <summary>
     /// Validates and executes a configuration or dispatch command.
     /// </summary>
     /// <param name="change">

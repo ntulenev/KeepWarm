@@ -31,9 +31,9 @@ test("Durable metrics survive restart and follow shared retention", async ({page
         await expect.poll(async () => (await get("dashboard")).totals.failed,{timeout:15000}).toBe(1);
         expect(app.sql("SELECT safe_url FROM keepwarm_metrics")).not.toContain("hidden");
         app.sql(`INSERT INTO keepwarm_metrics (event_id,job_id,revision,event_time,due,finished,
-            outcome,code,duration_ms,recovery,name,description,method,safe_url,timeout_seconds)
+            outcome,code,duration_ms,recovery,name,description,method,safe_url,timeout_seconds,portal)
             SELECT gen_random_uuid(),job_id,revision,t,t,t,'success',200,45,false,name,
-                description,method,safe_url,timeout_seconds FROM keepwarm_metrics
+                description,method,safe_url,timeout_seconds,portal FROM keepwarm_metrics
             CROSS JOIN (SELECT now() - interval '3 days' AS t) d`);
         const old = app.sql("SELECT event_id FROM keepwarm_metrics WHERE code=200");
         await app.start();
@@ -63,6 +63,7 @@ test("Durable metrics survive restart and follow shared retention", async ({page
         for (const identity of [reader,runner]) {
             expect((await page.request.get(endpoint,{headers:identity})).status()).toBe(403);
             expect((await page.request.post(api + "jobs",{headers:identity,data:{}})).status()).toBe(403);
+            expect((await page.request.post(api + "jobs/preview",{headers:identity,data:{}})).status()).toBe(403);
             expect((await page.request.put(api + "settings/history",{headers:identity,data:{}})).status()).toBe(403);
         }
         expect((await page.request.post(endpoint+"/run",{headers:reader})).status()).toBe(403);
@@ -76,6 +77,17 @@ test("Durable metrics survive restart and follow shared retention", async ({page
             const result = JSON.parse(body.split(/\r?\n/).find(line => line.startsWith("data:"))?.slice(5) || body);
             return JSON.parse(result.result.content[0].text);
         };
+        const scope = {jobId:saved.id,portal:"Shop",window:"7d"};
+        const warming = await mcp("warming_status",scope);
+        const rest = await (await page.request.get(api + "warming?" + new URLSearchParams(scope),
+            {headers:reader})).json();
+        expect(warming.jobs).toEqual(rest.jobs);
+        expect(warming.slots).toEqual(rest.slots);
+        expect(warming.jobs[0]).toMatchObject({id:saved.id,state:"paused",attention:false});
+        expect(warming.slots).toMatchObject({eligible:1,attempted:1,succeeded:1,missed:0});
+        expect(JSON.stringify(warming)).not.toContain("hidden");
+        expect(JSON.stringify(warming)).not.toContain("fixture.invalid");
+        expect((await mcp("warming_status",{portal:"Unused"})).jobs).toEqual([]);
         expect((await mcp("weekly_summary")).totals).toMatchObject({rate:50,manual:1,scheduled:1});
         expect((await mcp("history",{runId:id})).items[0].outcome).toBe("failure");
         const diagnosis = await mcp("diagnose_failures",{jobId:saved.id});

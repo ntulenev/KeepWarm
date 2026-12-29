@@ -34,6 +34,32 @@ internal sealed class AgentTools
     }
 
     /// <summary>
+    /// Reports current scheduled health and measured slot counts.
+    /// </summary>
+    /// <param name="jobId">
+    /// Optional job identifier.
+    /// </param>
+    /// <param name="portal">
+    /// Optional portal scope.
+    /// </param>
+    /// <param name="from">
+    /// Optional inclusive start of a custom window.
+    /// </param>
+    /// <param name="to">
+    /// Optional exclusive end.
+    /// </param>
+    /// <param name="window">
+    /// Optional preset of 1h, 6h, 24h or 7d. Defaults to 1h.
+    /// </param>
+    [McpServerTool(Name = "warming_status", ReadOnly = true)]
+    [Description("Inspect scheduled attempts, successes, misses and current reasons. Manual runs excluded.")]
+    public Task<object> WarmingAsync(Guid? jobId = null, string? portal = null,
+        DateTimeOffset? from = null, DateTimeOffset? to = null, string? window = null) =>
+        Jobs.SummaryAsync(_service.Read(), _history,
+            new(jobId, from, to, null, null, null, null, portal), window,
+            _http.HttpContext!.RequestAborted, warmingOnly: true);
+
+    /// <summary>
     /// Reads job summaries or one editable job.
     /// </summary>
     /// <param name="portal">

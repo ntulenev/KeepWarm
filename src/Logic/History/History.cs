@@ -217,7 +217,7 @@ public sealed class History : IHistory, IMetricPipeline, IDisposable
     {
         ArgumentNullException.ThrowIfNull(filter);
         var cutoff = _policy.Cutoff(_clock.GetUtcNow());
-        return _archive.ActivityAsync(Restrict(filter, cutoff), jobs, token);
+        return _archive.ActivityAsync(Restrict(filter, cutoff), jobs, token, cutoff);
     }
 
     /// <inheritdoc/>

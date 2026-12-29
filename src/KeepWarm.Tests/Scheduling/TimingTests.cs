@@ -349,6 +349,68 @@ public sealed class TimingTests
         Assert.True((next with { Spec = spec with { Interval = new(600) } }).ContinuesHealth(next));
     }
 
+    [Fact]
+    public void PreviewSharesLiveStaggeringAndReportsBusyTicksWithoutChangingJobs()
+    {
+        var clock = new Clock();
+        var limits = new Limits();
+        var registry = new Registry(clock, Options.Create(limits));
+        var jobs = Enumerable.Range(1, 20).Select(_ => Add(registry, 600)).ToArray();
+        foreach (var job in jobs)
+        {
+            registry.Publish(job.Id, job with
+            {
+                Revision = new(2),
+                Spec = job.Spec with { Enabled = false }
+            });
+        }
+
+        var ids = jobs.Select(j => j.Id).ToArray();
+        var snapshot = registry.Read();
+        var aligned = CapacityPreview.Estimate(snapshot, limits, ids, null);
+        Assert.Equal(20, aligned.Peak);
+        Assert.Equal(12, aligned.Missed);
+        Assert.Equal(8, aligned.Free);
+        Assert.All(registry.Read().Jobs, j => Assert.Null(j.Next));
+        var manual = Add(registry, 60);
+        Assert.NotNull(registry.Dispatch(manual.Id));
+        registry.Publish(manual.Id, manual with
+        {
+            Revision = new(2),
+            Spec = manual.Spec with { Enabled = false }
+        });
+        var occupied = CapacityPreview.Estimate(registry.Read(), limits, ids, null);
+        Assert.Equal(7, occupied.Free);
+        Assert.Equal(13, occupied.Missed);
+        var portal = jobs[0].Spec.Portal;
+        var maintenance = snapshot with { Windows = [new(portal, clock.Now, clock.Now.AddHours(1))] };
+        Assert.Equal(0, CapacityPreview.Estimate(maintenance, limits, ids, null).Peak);
+        limits.StaggerSeconds = 20;
+        var spread = CapacityPreview.Estimate(snapshot, limits, ids, null);
+        Assert.Equal(0, spread.Missed);
+        Assert.Equal(1, spread.Peak);
+        foreach (var job in jobs)
+        {
+            registry.Publish(job.Id, job with { Revision = new(3) });
+        }
+
+        Assert.Equal(spread.Starts, registry.Read().Jobs.Where(j => j.Next != null)
+            .Select(j => j.Next!.Value).Order());
+        clock.Advance(10);
+        var edited = CapacityPreview.Estimate(registry.Read(), limits, [ids[0]], jobs[0].Spec);
+        Assert.Equal(spread.Starts[0], Assert.Single(edited.Starts));
+        _ = Assert.Throws<RejectedException>(() =>
+            CapacityPreview.Estimate(registry.Read(), limits, ids, null));
+        _ = Assert.Throws<RejectedException>(() =>
+            CapacityPreview.Estimate(snapshot, limits, [ids[0], ids[0]], null));
+        _ = Assert.Throws<RejectedException>(() =>
+            CapacityPreview.Estimate(snapshot, limits, [new(Guid.NewGuid())], null));
+        _ = Assert.Throws<InvalidFieldException>(() =>
+            CapacityPreview.Estimate(snapshot, limits, [], null));
+        _ = Assert.Throws<InvalidFieldException>(() =>
+            CapacityPreview.Estimate(snapshot, limits, ids, jobs[0].Spec));
+    }
+
     private static Registry Create(Clock clock) => new(clock,
         Options.Create(new Limits { Workers = 1, History = 3 }));
 

@@ -25,7 +25,9 @@ export function topics(readOnly,example) {
                 "Use the last hour for recent changes or seven days for the weekly view. Custom dates use your local time."),
             step("Understand the numbers","#report .metrics",
                 "Success rate counts completed checks. Skipped slots are separate. The p95 duration is the time that 95% of completed checks finished within."),
-            step("Explore request activity","#report .timeline",
+            step("Spot missed checks","#report .warming",
+            "Ran and Passed count recorded slots in your range, excluding maintenance and manual runs. Needs attention is live. Open View runs to see why a check failed or missed two slots."),
+        step("Explore request activity","#report .timeline",
                 "Green means success and pink means failure. Select a time slot to see its runs. An empty chart means no runs are visible in this range."),
             ...(readOnly ? [] : [step("Configure the service","#settings",
                 "Open settings to inspect the scheduler, adjust history retention, configure alerts or plan maintenance.")])
@@ -52,7 +54,7 @@ export function topics(readOnly,example) {
                 ? "This GET reads GitHub’s public status page as JSON. It needs no credentials. Check the URL before sending a request."
                 : "Use GET for a read-only check. Only schedule writes against a service you control. Keep credentials out of job fields."),
             step("Set the interval",".editor > .schedule",
-                "Ten minutes gives 144 scheduled checks per day. The timeout covers the entire request, including any retries."),
+                "Ten minutes gives 144 scheduled checks per day. Preview schedule shows upcoming starts and worker capacity without saving. The timeout includes retries."),
             step("Check the response",".editor details",example
                 ? "Look for HTTP 200 and status.indicator equal to none. A different indicator fails this check even if the status page itself responds."
                 : "By default any 2xx response passes. Require an exact status, text or a JSON value here. Only GET allows retries."),

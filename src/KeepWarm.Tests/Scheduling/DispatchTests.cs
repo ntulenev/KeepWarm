@@ -10,6 +10,47 @@ namespace KeepWarm.Tests;
 
 public sealed class DispatchTests
 {
+    [Fact]
+    public async Task PreviewCannotReserveCapacityOrBypassRevisionAndStateChecksAsync()
+    {
+        var clock = new Clock();
+        var options = Options.Create(new Limits { Jobs = 1 });
+        var registry = new Registry(clock, options);
+        using var schedules = new Schedules(registry, new TestStorage(), new FixturePolicy(), options);
+        var spec = new JobSpec(new("First"), new("Test"), new("http://127.0.0.1/"),
+            new(600), new(5), false, new("GET", null, null));
+        var job = new Definition(new(Guid.NewGuid()), new(1), spec);
+        registry.Publish(job.Id, job);
+        var draft = spec with { Name = new("Second") };
+        var preview = schedules.Preview([job.Id], null);
+        Assert.Equal(clock.Now.AddSeconds(600), Assert.Single(preview.Starts));
+        Assert.False(Assert.Single(schedules.Read().Jobs).Job.Spec.Enabled);
+        var resume = new Change("resume", job.Id, job.Revision, null,
+            "operator", "test", null, null, null, "test");
+        async Task RejectAsync(Change change, string code)
+        {
+            var error = await Assert.ThrowsAsync<RejectedException>(() =>
+                schedules.ExecuteAsync(change, CancellationToken.None));
+            Assert.Equal(code, error.Code);
+        }
+
+        await RejectAsync(resume with { Action = "pause" }, "conflict");
+        await RejectAsync(resume with { Id = new JobId(Guid.NewGuid()) }, "missing");
+        await RejectAsync(resume with { Action = "create", Draft = draft, Id = null, Expected = null }, "limit");
+        _ = await Assert.ThrowsAsync<RejectedException>(() =>
+            schedules.ImportAsync([draft], "test", CancellationToken.None));
+        _ = await Assert.ThrowsAsync<RejectedException>(() =>
+            schedules.ImportAsync([], "test", CancellationToken.None));
+        _ = await schedules.ExecuteAsync(resume, CancellationToken.None);
+        await RejectAsync(resume, "stale");
+        var enabled = resume with { Expected = new Revision(2) };
+        await RejectAsync(enabled, "conflict");
+        await RejectAsync(enabled with { Action = "remove" }, "pause_and_wait");
+        Assert.NotNull(registry.Dispatch(job.Id));
+        _ = await schedules.ExecuteAsync(enabled with { Action = "pause" }, CancellationToken.None);
+        await RejectAsync(enabled with { Action = "remove", Expected = new Revision(3) }, "pause_and_wait");
+    }
+
     [Theory]
     [InlineData("pause")]
     [InlineData("conflict")]

@@ -7,6 +7,13 @@ namespace KeepWarm.Tests;
 
 public sealed class DiagnosisTests
 {
+    [Fact]
+    public void UnclassifiedFailuresDirectTheReaderToRunDetails()
+    {
+        Assert.Contains("run details", AgentTools.Investigation(null));
+        Assert.Contains("host logs", AgentTools.Investigation("unclassified"));
+    }
+
     [Theory]
     [InlineData(RunError.DNS, "dns", "DNS")]
     [InlineData(RunError.CONNECTION, "connection", "reachability")]

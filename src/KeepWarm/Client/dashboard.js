@@ -3,6 +3,7 @@ import { manage } from "./manage.js";
 import { createGuide } from "./guide.js";
 import { elements } from "./ui.js";
 import { edit } from "./editor.js";
+import { warmingPanel } from "./warming.js";
 import { createViews } from "./views.js";
 import { filterJobs, interval, time } from "./format.js";
 
@@ -61,11 +62,14 @@ export function mount(doc, root, request, version, readOnly, logout) {
     let loadedPage;
     let pinned = false;
     let refreshedAt = "";
-    const views = createViews(doc, open, data => {
+    const views = createViews(doc,open,showRuns);
+    /** @param {Record<string,string>} data */
+    function showRuns(data) {
         const query = summaryQuery();
+        if (data.window) { query.delete("from"); query.delete("to"); }
         for (const [key,value] of Object.entries(data)) query.set(key,value);
         location.hash = "history?" + query;
-    });
+    }
     const guide = createGuide(doc,root,dialog,readOnly,page => {
         const query = summaryQuery();
         location.hash = page + "?" + query;
@@ -249,7 +253,7 @@ export function mount(doc, root, request, version, readOnly, logout) {
                 dialog.close();
                 if (example && !saved.enabled) open("job",saved.id);
                 else refresh();
-            },state?.now || new Date().toISOString(),example);
+            },request,example);
         } catch { editing = false; expired(); }
     }
     /** @param {Job} job @param {string} verb */
@@ -354,7 +358,8 @@ export function mount(doc, root, request, version, readOnly, logout) {
         }
         get("message").textContent = h.writeFailed || h.cleanupFailed || h.dropped ?
             "Check history in Settings · " + h.pending + " queued · " + h.dropped + " dropped" : "";
-        if (section === "dashboard") report.append(views.metrics(state),views.timeline(state));
+        if (section === "dashboard") report.append(views.metrics(state),
+            warmingPanel(doc,state.warming,showRuns),views.timeline(state));
         if (section !== "jobs") report.append(el("small",
             (params.has("from") ? time(state.from) + " – " + time(state.to) + " · " : "") +
             (state.totals.manual ?? 0) + " manual · " + (state.totals.scheduled ?? 0) + " scheduled · " +
@@ -374,7 +379,7 @@ export function mount(doc, root, request, version, readOnly, logout) {
             if (cursor) list.append(button("Load older runs",() => refresh(true)));
         } else {
             const jobs = filterJobs(state.jobs,params);
-            if (jobs.length) list.append(views.catalogue(jobs,arrivals));
+            if (jobs.length) list.append(views.catalogue(jobs,arrivals,state.warming));
         }
         if (!list.childElementCount) {
             const first = !readOnly && !state.jobs.length && section !== "history";
