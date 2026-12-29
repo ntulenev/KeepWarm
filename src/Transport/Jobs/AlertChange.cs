@@ -9,6 +9,14 @@ namespace KeepWarm.Transport;
 /// <param name="Threshold">
 /// Consecutive failures required.
 /// </param>
+/// <param name="Daily">
+/// Daily summary preference.
+/// </param>
+/// <param name="Weekly">
+/// Weekly summary preference.
+/// </param>
 public sealed record AlertChange(
     bool Enabled,
-    int Threshold);
+    int Threshold,
+    bool? Daily = null,
+    bool? Weekly = null);

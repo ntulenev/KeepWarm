@@ -156,5 +156,12 @@ test("Durable metrics survive restart and follow shared retention", async ({page
             from:first.from,to:first.to,cursor:first.cursor}));
         const unique = new Set([...first.items,...second.items].map(r=>r.id));
         expect(unique.size).toBe(107);
+        const csv = await page.request.get(api+"runs.csv?outcome=success",{headers:reader});
+        expect(csv.status()).toBe(200);
+        const text = await csv.text();
+        expect(text.trim().split(/\r?\n/)).toHaveLength(108);
+        expect(text).not.toContain("hidden");
+        const portals = await get("portals");
+        expect(portals.reduce((count,row) => count + row.success,0)).toBe(107);
     } finally { await app.stop(); }
 });

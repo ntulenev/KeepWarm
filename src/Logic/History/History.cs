@@ -190,6 +190,14 @@ public sealed class History : IHistory, IMetricPipeline, IDisposable
     }
 
     /// <inheritdoc/>
+    public Task<IReadOnlyDictionary<PortalName, Statistics>> PortalsAsync(HistoryFilter filter,
+        CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        return _archive.PortalsAsync(Restrict(filter, _policy.Cutoff(_clock.GetUtcNow())), token);
+    }
+
+    /// <inheritdoc/>
     public Task<RunTotals> TotalsAsync(HistoryFilter filter, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(filter);

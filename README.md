@@ -54,7 +54,7 @@ flowchart LR
     Timer -->|Skipped slot| Writer
     Writer -->|Redacted batches| DB
     DB -->|Aggregates and history| Host
-    DB -->|Incident transition| Sender[Webhook worker]
+    DB -->|Incident transition| Sender[Notification worker]
     Sender -->|Opening or recovery| Receiver[Alert receiver]
     Cleanup[Cleanup worker] -->|Expire old rows| DB
 ```
@@ -71,14 +71,14 @@ sequenceDiagram
         S-->>D: Queue a skipped slot and reason
     else Worker available
         S->>W: Reserve the job and freeze its revision
-        W->>P: Send one request with a deadline
+        W->>P: Check endpoint under one deadline
         P-->>W: HTTP response or timeout
         W-->>D: Queue a redacted result keyed by run ID
         opt Alerts enabled outside maintenance
             alt Failure threshold reached
-                D-->>A: Webhook worker sends opening
+                D-->>A: Notification worker sends opening
             else First success after an open incident
-                D-->>A: Webhook worker sends recovery
+                D-->>A: Notification worker sends recovery
             end
         end
     end
@@ -157,11 +157,44 @@ Failed cleanup retries after one minute. Records exactly at the cutoff remain vi
   enable delivery. The default threshold is three consecutive failures. Valid values are 1–100.
   Skips and cancellations have no effect. During maintenance the incident rule ignores
   observations for the affected portal. Ending maintenance resumes scheduled calls on cadence.
-- A notification is a JSON POST with `eventId`, `jobId`, `portal`, `kind` (`opened` or `recovered`),
+- A webhook incident notification is a JSON POST with `eventId`, `jobId`, `portal`, `kind` (`opened` or `recovered`),
   `time` and `history`. The history link is relative when the console origin is unset.
   The event ID is also the `Idempotency-Key`. A committed reservation precedes each send.
   Delivery is at most once. A crash or failed request can leave an unconfirmed notification.
   Disabling the rule clears active incident state and unsent alerts.
+
+## Response checks and notification channels
+
+Expand **Response checks and retries** in the job editor. The same optional fields work on
+REST and MCP drafts. Existing jobs keep standard 2xx acceptance with no retries.
+
+| Field | Behavior |
+| --- | --- |
+| `expectedCode` | Accept exactly this HTTP status, 100–599 |
+| `contains` | Require this case-sensitive substring in the UTF-8 body |
+| `jsonPath`, `jsonValue` | Match a dotted object path such as `service.status` against a literal string such as `ready`. Use scalar JSON spelling for numbers, booleans and null |
+| `slowMs` | Classify a successful response taking longer than the threshold as a failure |
+| `retries` | Allow 0–2 additional GET attempts on DNS or connection failure, HTTP 408, 502, 503 or 504 |
+
+All configured checks must pass. Failed checks and slow responses contribute to incident
+alerts. Attempts share one timeout and one run ID. History records the final result,
+elapsed time including backoff and retry count. Response bodies are never stored. Avoid
+secrets in checks. **Portal report** compares portals on demand. **Export CSV** downloads
+the filtered run history. Availability is the success percentage among completed checks.
+
+Configure any combination of the following private channels, then restart the host.
+Only the switches and incident threshold are edited in **Settings**.
+
+- Use the existing HTTPS webhook or set `Messaging.TelegramToken` and `Messaging.ChatId`
+  for [Telegram delivery](https://core.telegram.org/bots/api#sendmessage).
+- Set `Messaging.SmtpHost`, `Messaging.Port` (default 587), `Messaging.From` and
+  `Messaging.To` for one [STARTTLS relay](https://learn.microsoft.com/en-us/dotnet/api/system.net.mail.smtpclient.enablessl?view=net-10.0).
+  Set `Messaging.User` and `Messaging.Password` together if authentication is required.
+- Daily summaries cover the previous UTC day. Weekly summaries cover the last closed
+  Monday-to-Monday UTC week. These are independent of incident alerts. The worker reserves
+  the latest eligible period once and records unconfirmed deliveries. Short or rolling
+  retention may omit the start of a calendar period. Reports flag partial coverage.
+  Use at least eight days of history for complete weekly summaries after midnight.
 
 ## State and limits
 
@@ -184,10 +217,10 @@ A historical record keeps the name, portal and revision at dispatch.
   and each interval to 600 seconds. Other running requests also occupy workers.
 - Intervals range from 10 seconds to 24 hours. Deadlines range from 1 to 120 seconds.
   POST and PUT accept up to 64 KiB of UTF-8 JSON or plain text. Browsing linked assets,
-  JavaScript execution, outbound credentials, redirects and automatic retries are unsupported.
+  JavaScript execution, outbound credentials, redirects and retries for writes are unsupported.
 - Pause prevents future starts. An active request finishes with its original settings. Run now
   is also available on paused jobs. Pause and wait before removing a job. Removal never sends a request.
-- A 2xx exchange counts as success. A 202 means the work was accepted. Use idempotent handlers
+- By default, a 2xx exchange counts as success. A 202 means the work was accepted. Use idempotent handlers
   for recurring writes. A timeout can leave the outcome unknown at the destination.
 
 ## REST and MCP
@@ -229,12 +262,14 @@ The command actions are `create`, `edit`, `pause`, `resume`, `run` and `remove`.
 | DELETE /api/jobs/{id} | Remove the local schedule |
 | GET /api/catalogue | Jobs, retained failure streaks and recent marks for the selected window and portal |
 | GET /api/runs | Last hour by default. Accepts `window`, `portal`, `jobId`, `from`, `to`, `outcome`, `trigger`, `code` and `cursor`. Add `includeSummary=true` for portal counts and coverage |
+| GET /api/runs.csv | Download filtered history as UTF-8 CSV using the same time and row filters |
+| GET /api/portals | Availability, counts, mean and p95 per portal with retained events in the selected window |
 | GET /api/runs/{id} | Inspect a redacted run or skip |
 | GET /api/changes | Return up to 100 changes. Supply the returned `before` for older entries |
 | GET /api/settings/history?days=2 | Preview a reduction with `expected`, `cutoff` and `count` |
 | PUT /api/settings/history | Send integer `days`, previous `expected` and `confirmed` after reviewing the reduction |
 | PUT /api/settings/maintenance | Send `portal`, optional `starts` and `ends`. A null end clears the window |
-| GET or PUT /api/settings/alerts | Read delivery state or set `enabled` and `threshold` |
+| GET or PUT /api/settings/alerts | Read delivery state or set `enabled`, `threshold`, `daily` and `weekly` |
 | GET /health, GET /ready | Public HTTPS liveness with version and dependency readiness |
 
 On the history screen, manual and scheduled totals describe the whole selected portal and time

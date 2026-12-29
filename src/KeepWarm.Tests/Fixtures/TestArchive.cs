@@ -34,6 +34,10 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
     public Task<ImmutableArray<Run>> PageAsync(HistoryFilter filter, CancellationToken token) =>
         Task.FromResult(Select(filter).ToImmutableArray());
 
+    public Task<IReadOnlyDictionary<PortalName, Statistics>> PortalsAsync(HistoryFilter filter,
+        CancellationToken token) => Task.FromResult<IReadOnlyDictionary<PortalName, Statistics>>(
+            Select(filter).GroupBy(r => r.Portal).ToDictionary(g => g.Key, g => Statistics.Measure(g)));
+
     public Task<RunTotals> TotalsAsync(HistoryFilter filter, CancellationToken token)
     {
         var rows = Select(filter).ToArray();
@@ -87,11 +91,18 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
     public Task<AlertRule> AlertsAsync(CancellationToken token) =>
         Task.FromResult(new AlertRule(false, 3, 0, 0));
 
-    public Task AlertsAsync(bool enabled, int threshold, CancellationToken token) => Task.CompletedTask;
+    public Task AlertsAsync(bool enabled, int threshold, CancellationToken token,
+        bool? daily = null, bool? weekly = null) => Task.CompletedTask;
 
     public Task<Notice?> ClaimAsync(CancellationToken token) => Task.FromResult<Notice?>(null);
 
     public Task AcknowledgeAsync(RunId id, bool success, CancellationToken token) => Task.CompletedTask;
+
+    public Task<bool> ReserveAsync(bool weekly, DateTimeOffset until, CancellationToken token) =>
+        Task.FromResult(false);
+
+    public Task RecordAsync(bool weekly, DateTimeOffset until, bool success, CancellationToken token) =>
+        Task.CompletedTask;
 
     public Task ProbeAsync(CancellationToken token) => Task.CompletedTask;
 

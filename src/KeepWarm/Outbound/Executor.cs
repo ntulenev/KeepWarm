@@ -37,9 +37,49 @@ internal sealed class Executor : IExecutor
     {
         var start = _clock.GetTimestamp();
         var spec = attempt.Job.Spec;
+        var checks = spec.Checks;
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
         cts.CancelAfter(TimeSpan.FromSeconds(spec.Timeout.Seconds));
-        var deadline = cts.Token;
+        var retries = 0;
+        int? code = null;
+        string? failure;
+        try
+        {
+            while (true)
+            {
+                (code, failure) = await OnceAsync(attempt, cts.Token);
+                if (spec.Payload.Method != "GET" || retries >= checks.Retries ||
+                    !(failure is "connection" or "dns" || (failure == "http" && Transient(code))))
+                {
+                    break;
+                }
+
+                await Task.Delay(_backoff, _clock, cts.Token);
+                retries++;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            failure = token.IsCancellationRequested ? "cancelled" : "timeout";
+        }
+
+        var elapsed = (long)_clock.GetElapsedTime(start).TotalMilliseconds;
+        if (failure == null && elapsed > checks.SlowMs)
+        {
+            failure = "slow";
+        }
+
+        return new(code, failure, elapsed, retries);
+    }
+
+    private static bool Transient(int? code) => code is
+        StatusCodes.Status408RequestTimeout or StatusCodes.Status502BadGateway or
+        StatusCodes.Status503ServiceUnavailable or StatusCodes.Status504GatewayTimeout;
+
+    private async Task<(int? Code, string? Failure)> OnceAsync(Attempt attempt, CancellationToken deadline)
+    {
+        var spec = attempt.Job.Spec;
+        var checks = spec.Checks;
         int? code = null;
         string? failure = null;
         try
@@ -60,6 +100,7 @@ internal sealed class Executor : IExecutor
             code = (int)response.StatusCode;
             using var body = await response.Content.ReadAsStreamAsync(deadline);
             const int chunk = 16 * 1024;
+            using var capture = checks.Contains != null || checks.JsonPath != null ? new MemoryStream() : null;
             var buffer = new byte[chunk];
             long total = 0;
             while (await body.ReadAsync(buffer, deadline) is var read && read > 0)
@@ -67,21 +108,23 @@ internal sealed class Executor : IExecutor
                 total += read;
                 if (total <= _cap)
                 {
+                    capture?.Write(buffer, 0, read);
                     continue;
                 }
 
                 failure = "response_limit";
                 break;
             }
-            if (!response.IsSuccessStatusCode)
+            if (checks.ExpectedCode is { } expected ? code != expected : !response.IsSuccessStatusCode)
             {
                 failure ??= "http";
             }
+            else if (failure == null && capture != null && !Matches(capture, checks))
+            {
+                failure = "content";
+            }
         }
-        catch (OperationCanceledException)
-        {
-            failure = token.IsCancellationRequested ? "cancelled" : "timeout";
-        }
+        catch (OperationCanceledException) { throw; }
         catch (HttpRequestException ex)
         {
             failure = ex.GetBaseException() switch
@@ -99,13 +142,53 @@ internal sealed class Executor : IExecutor
             };
         }
         catch (Exception) { failure = "transport"; }
-        return new(code, failure, (long)_clock.GetElapsedTime(start).TotalMilliseconds);
+        return (code, failure);
+    }
+
+    private static bool Matches(MemoryStream stream, ResponseChecks checks)
+    {
+        var data = stream.GetBuffer().AsMemory(0, checked((int)stream.Length));
+        if (checks.Contains != null && !System.Text.Encoding.UTF8.GetString(data.Span)
+            .Contains(checks.Contains, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (checks.JsonPath == null)
+        {
+            return true;
+        }
+
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(data);
+            var value = document.RootElement;
+            foreach (var part in checks.JsonPath.Split('.'))
+            {
+                if (value.ValueKind != System.Text.Json.JsonValueKind.Object || !value.TryGetProperty(part, out value))
+                {
+                    return false;
+                }
+            }
+
+            return value.ValueKind switch
+            {
+                System.Text.Json.JsonValueKind.String => value.GetString() == checks.JsonValue,
+                System.Text.Json.JsonValueKind.Object or System.Text.Json.JsonValueKind.Array => false,
+                _ => value.GetRawText() == checks.JsonValue
+            };
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
     /// Named client restricted to managed scheduler traffic.
     /// </summary>
     internal const string CLIENT = "scheduler";
+    private static readonly TimeSpan _backoff = TimeSpan.FromMilliseconds(250);
     private readonly IHttpClientFactory _clients;
     private readonly TimeProvider _clock;
     private readonly int _cap;

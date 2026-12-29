@@ -74,6 +74,7 @@ public sealed class Archive : IArchive
             outcome = r.Outcome,
             code = r.Result?.Code,
             duration_ms = r.Result?.DurationMs,
+            retries = r.Result?.Retries ?? 0,
             reason = r.Skip ?? r.Result?.Error,
             recovery = r.Recovery,
             name = r.Name,
@@ -163,6 +164,27 @@ public sealed class Archive : IArchive
         }
 
         return new(rows.ToImmutable(), manual, scheduled, oldest);
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyDictionary<PortalName, Statistics>> PortalsAsync(HistoryFilter filter,
+        CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        await using var command = _pool.CreateCommand();
+        var where = Conditions(command, filter);
+        command.CommandText = $"""
+            SELECT portal, {OUTCOMES}, {MEASUREMENTS} FROM keepwarm_metrics
+            WHERE {where} GROUP BY portal ORDER BY portal
+            """;
+        var totals = new Dictionary<PortalName, Statistics>();
+        await using var reader = await command.ExecuteReaderAsync(token);
+        while (await reader.ReadAsync(token))
+        {
+            totals.Add(new((string)reader["portal"]), ReadTotals(reader).Statistics);
+        }
+
+        return totals;
     }
 
     /// <inheritdoc/>
@@ -389,7 +411,7 @@ public sealed class Archive : IArchive
             new((long)row["revision"]), (string)row["name"], (string)row["description"],
             (string)row["method"], (string)row["safe_url"], (int)row["timeout_seconds"],
             Timestamp(row, "due"), Timestamp(row, "started"), Timestamp(row, "finished"),
-            skipped ? null : new(row["code"] as int?, reason, (long)row["duration_ms"]),
+            skipped ? null : new(row["code"] as int?, reason, (long)row["duration_ms"], row["retries"] as int? ?? 0),
             skipped ? reason : null, (bool)row["recovery"], new((string)row["portal"]));
     }
 

@@ -111,6 +111,21 @@ public interface IArchive
     Task<RunTotals> TotalsAsync(HistoryFilter filter, CancellationToken token);
 
     /// <summary>
+    /// Reads one set of availability and latency measurements per portal.
+    /// </summary>
+    /// <param name="filter">
+    /// Range and optional event filters.
+    /// </param>
+    /// <param name="token">
+    /// Request cancellation.
+    /// </param>
+    /// <returns>
+    /// Statistics by portal name.
+    /// </returns>
+    Task<IReadOnlyDictionary<PortalName, Statistics>> PortalsAsync(HistoryFilter filter,
+        CancellationToken token);
+
+    /// <summary>
     /// Loads only per-job activity for the catalogue.
     /// </summary>
     /// <param name="filter">

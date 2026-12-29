@@ -25,6 +25,17 @@ export function edit(doc, dialog, job, command, saved, now) {
         <option value="3600">Hours</option></select></label>
         <label>Timeout (s)<input name="timeoutSeconds" type="number" min="1" max="120" required></label></div>
       <small>10 seconds to 24 hours. Slots are skipped if a request is still running.</small>
+      <details><summary>Response checks and retries</summary>
+        <div class="schedule">
+          <label>Expected status<input name="expectedCode" type="number" min="100" max="599" placeholder="Any 2xx"></label>
+          <label>Slow above (ms)<input name="slowMs" type="number" min="1" max="120000"></label>
+          <label>GET retries<input name="retries" type="number" min="0" max="2"></label>
+        </div>
+        <label>Required text<input name="contains" maxlength="512"></label>
+        <label>JSON path<input name="jsonPath" placeholder="service.status" maxlength="512"></label>
+        <label>Expected JSON value<input name="jsonValue" maxlength="512"></label>
+        <small>Checks are case-sensitive. A slow response counts as a failure. All attempts share one timeout.</small>
+      </details>
       <output></output><p role="alert"></p>
       <div class="actions"><button value="paused">Save paused</button>
         <button class="primary" value="enabled">Save and enable</button></div>`;
@@ -37,6 +48,9 @@ export function edit(doc, dialog, job, command, saved, now) {
     const values = { name:job?.name, portal:job?.portal, description:job?.description, method, url:job?.url,
         timeoutSeconds:job?.timeoutSeconds || 10, count:seconds/unit, unit, body:job?.body,
         contentType:job?.contentType || "application/json" };
+    const checks = { expectedCode:job?.expectedCode, slowMs:job?.slowMs, retries:job?.retries || 0,
+        contains:job?.contains, jsonPath:job?.jsonPath, jsonValue:job?.jsonValue };
+    Object.assign(values,checks);
     for (const [k,v] of Object.entries(values)) input(k).value = String(v ?? "");
     const output = form.querySelector("output");
     const alert = form.querySelector("p");
@@ -46,6 +60,8 @@ export function edit(doc, dialog, job, command, saved, now) {
     function update() {
         alert.textContent = "";
         method = input("method").value;
+        input("retries").disabled = method !== "GET";
+        if (input("retries").disabled) input("retries").value = "0";
         form.querySelector(".payload").toggleAttribute("hidden", !supportsBody());
         const url = preview(input("url").value);
         const duration = delay();
@@ -74,6 +90,10 @@ export function edit(doc, dialog, job, command, saved, now) {
         const data = { name:input("name").value, portal:input("portal").value, description:input("description").value,
             method, url:input("url").value, intervalSeconds:delay(),
             timeoutSeconds:Number(input("timeoutSeconds").value),
+            expectedCode:input("expectedCode").valueAsNumber || null,
+            slowMs:input("slowMs").valueAsNumber || null, retries:Number(input("retries").value),
+            contains:input("contains").value || null, jsonPath:input("jsonPath").value || null,
+            jsonValue:input("jsonPath").value ? input("jsonValue").value : null,
             enabled, body, contentType:body == null ? null : input("contentType").value };
         const controls = form.querySelectorAll("input,textarea,select,button");
         controls.forEach(c => c.setAttribute("disabled",""));
@@ -85,7 +105,7 @@ export function edit(doc, dialog, job, command, saved, now) {
         } catch (reason) {
             const field = Object.keys(reason.errors || {})[0];
             alert.textContent = (field ? field + " · " : "") + reason.message;
-        } finally { controls.forEach(c => c.removeAttribute("disabled")); }
+        } finally { controls.forEach(c => c.removeAttribute("disabled")); input("retries").disabled = method !== "GET"; }
     };
     dialog.append(form);
     input("name").focus();

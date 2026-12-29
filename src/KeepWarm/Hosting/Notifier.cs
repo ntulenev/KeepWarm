@@ -12,19 +12,19 @@ namespace KeepWarm.Hosting;
 /// <param name="archive">
 /// Transition store.
 /// </param>
-/// <param name="clients">
-/// Restricted outbound transport.
+/// <param name="channels">
+/// Configured delivery channels.
 /// </param>
 /// <param name="options">
 /// Private delivery settings.
 /// </param>
-internal sealed class Notifier(INotificationOutbox archive, IHttpClientFactory clients,
+internal sealed class Notifier(INotificationOutbox archive, IDelivery channels,
     IOptions<WebhookOptions> options) : BackgroundService
 {
     /// <inheritdoc/>
     protected async override Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (options.Value.Endpoint == null)
+        if (!channels.Configured)
         {
             return;
         }
@@ -60,34 +60,21 @@ internal sealed class Notifier(INotificationOutbox archive, IHttpClientFactory c
     /// <returns>
     /// Whether the receiver acknowledged the event.
     /// </returns>
-    internal async Task<bool> SendAsync(Notice notice, CancellationToken token)
+    internal Task<bool> SendAsync(Notice notice, CancellationToken token)
     {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(_deadline);
-        using var client = clients.CreateClient(Executor.CLIENT);
         var origin = options.Value.ConsoleOrigin?.GetLeftPart(UriPartial.Authority);
-        using var message = new HttpRequestMessage(HttpMethod.Post, options.Value.Endpoint)
+        var history = origin + "/#history?detail=run&id=" + notice.EventId.Value;
+        var text = $"KeepWarm {notice.Kind} · {notice.Portal.Value} · job {notice.JobId.Value} · {notice.Time:u}";
+        return channels.SendAsync(origin == null ? text : text + " " + history, new
         {
-            Content = JsonContent.Create(new
-            {
-                eventId = notice.EventId.Value,
-                jobId = notice.JobId.Value,
-                portal = notice.Portal.Value,
-                notice.Kind,
-                notice.Time,
-                history = origin + "/#history?detail=run&id=" + notice.EventId.Value
-            })
-        };
-        message.Headers.Add("Idempotency-Key", notice.EventId.Value.ToString());
-        try
-        {
-            using var response = await client.SendAsync(message,
-                HttpCompletionOption.ResponseHeadersRead, limit.Token);
-            return response.IsSuccessStatusCode;
-        }
-        catch (Exception) when (!token.IsCancellationRequested) { return false; }
+            eventId = notice.EventId.Value,
+            jobId = notice.JobId.Value,
+            portal = notice.Portal.Value,
+            notice.Kind,
+            notice.Time,
+            history
+        }, notice.EventId.Value.ToString(), token);
     }
 
     private static readonly TimeSpan _poll = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan _deadline = TimeSpan.FromSeconds(10);
 }

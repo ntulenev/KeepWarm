@@ -32,6 +32,50 @@ internal static class Jobs
             var activity = await history.ActivityAsync(filter, ids, token);
             return Results.Ok(View.Catalogue(snapshot, filter, activity, history.Status));
         });
+        _ = app.MapGet("/api/portals", async (ISchedules service, IHistory history,
+            [AsParameters] RunQuery query, string? window, CancellationToken token) =>
+        {
+            var filter = query.Filter(service.Read().Now, window);
+            var results = await history.PortalsAsync(filter, token);
+            return Results.Ok(results.Select(p => new
+            {
+                portal = p.Key.Value,
+                p.Value.Success,
+                p.Value.Failed,
+                p.Value.Skipped,
+                p.Value.Rate,
+                p.Value.Average,
+                p.Value.P95
+            }));
+        });
+        _ = app.MapGet("/api/runs.csv", (ISchedules service, IHistory history,
+            [AsParameters] RunQuery query, string? window, CancellationToken token) =>
+        {
+            var now = service.Read().Now;
+            _ = query.Filter(now, window);
+            return Results.Stream(async stream =>
+            {
+                await using var writer = new StreamWriter(stream, leaveOpen: true);
+                await writer.WriteLineAsync(Csv.Row(null).AsMemory(), token);
+                var next = query;
+                while (true)
+                {
+                    var rows = await history.PageAsync(next.Filter(now, window), token);
+                    foreach (var run in rows.Take(HistoryFilter.LIMIT))
+                    {
+                        await writer.WriteLineAsync(Csv.Row(run).AsMemory(), token);
+                    }
+
+                    if (rows.Length <= HistoryFilter.LIMIT)
+                    {
+                        break;
+                    }
+
+                    var last = rows[HistoryFilter.LIMIT - 1];
+                    next = query with { Cursor = $"{last.Time.UtcTicks}.{last.Id.Value}" };
+                }
+            }, "text/csv; charset=utf-8", "keepwarm-history.csv");
+        });
         _ = app.MapGet("/api/runs", async (ISchedules service, IHistory history,
             [AsParameters] RunQuery query, string? window, bool? includeSummary, CancellationToken token) =>
         {
@@ -62,12 +106,12 @@ internal static class Jobs
         _ = app.MapGet("/api/settings/alerts", async (IPortalSettings settings, CancellationToken token) =>
         {
             var rule = await settings.AlertsAsync(token);
-            return Results.Ok(new { settings.Configured, rule.Enabled, rule.Threshold, rule.Pending, rule.Failed });
+            return Results.Ok(new { settings.Configured, rule.Enabled, rule.Threshold, rule.Pending, rule.Failed, rule.Daily, rule.Weekly });
         });
         _ = app.MapPut("/api/settings/alerts", async (AlertChange rule, IPortalSettings settings,
             CancellationToken token) =>
         {
-            await settings.AlertsAsync(rule.Enabled, rule.Threshold, token);
+            await settings.AlertsAsync(rule.Enabled, rule.Threshold, token, rule.Daily, rule.Weekly);
             return Results.NoContent();
         });
         _ = app.MapPut("/api/settings/maintenance", async (WindowChange change, IPortalSettings settings,

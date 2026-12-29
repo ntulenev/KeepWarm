@@ -31,4 +31,38 @@ public interface INotificationOutbox
     /// Cancellation.
     /// </param>
     Task AcknowledgeAsync(RunId id, bool success, CancellationToken token);
+
+    /// <summary>
+    /// Reserves one completed UTC summary period if its schedule is enabled.
+    /// </summary>
+    /// <param name="weekly">
+    /// Choose the weekly schedule.
+    /// </param>
+    /// <param name="until">
+    /// Exclusive UTC period end.
+    /// </param>
+    /// <param name="token">
+    /// Host cancellation.
+    /// </param>
+    /// <returns>
+    /// True if this worker should deliver the report.
+    /// </returns>
+    Task<bool> ReserveAsync(bool weekly, DateTimeOffset until, CancellationToken token);
+
+    /// <summary>
+    /// Records a reserved summary outcome.
+    /// </summary>
+    /// <param name="weekly">
+    /// Choose the weekly schedule.
+    /// </param>
+    /// <param name="until">
+    /// Exclusive UTC period end.
+    /// </param>
+    /// <param name="success">
+    /// Whether all configured channels acknowledged delivery.
+    /// </param>
+    /// <param name="token">
+    /// Host cancellation.
+    /// </param>
+    Task RecordAsync(bool weekly, DateTimeOffset until, bool success, CancellationToken token);
 }

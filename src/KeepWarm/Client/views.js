@@ -136,6 +136,7 @@ export function createViews(doc, open, history) {
         field(table,"Finished UTC",time(run.finish,true));
         field(table,"Duration",ms(run.durationMs));
         field(table,"HTTP status",run.code);
+        if (run.retries) field(table,"Retries",run.retries);
         field(table,"Timeout",run.timeoutSeconds + " s");
         if (run.error) field(table,"Diagnostic",run.error + " · " + diagnostic(run));
         field(table,"Revision",run.revision);

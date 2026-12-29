@@ -1,0 +1,32 @@
+namespace KeepWarm.Outbound;
+
+/// <summary>
+/// Delivery contract shared by incident and summary workers.
+/// </summary>
+internal interface IDelivery
+{
+    /// <summary>
+    /// Whether a channel has been configured.
+    /// </summary>
+    bool Configured { get; }
+
+    /// <summary>
+    /// Delivers one redacted message to all configured recipients.
+    /// </summary>
+    /// <param name="text">
+    /// Plain text for people.
+    /// </param>
+    /// <param name="payload">
+    /// Webhook envelope.
+    /// </param>
+    /// <param name="key">
+    /// Unique message key.
+    /// </param>
+    /// <param name="token">
+    /// Host cancellation.
+    /// </param>
+    /// <returns>
+    /// Success for every selected channel.
+    /// </returns>
+    Task<bool> SendAsync(string text, object payload, string key, CancellationToken token);
+}

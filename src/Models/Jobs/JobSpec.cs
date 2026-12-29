@@ -27,6 +27,9 @@ namespace KeepWarm.Models;
 /// <param name="Portal">
 /// Portal label.
 /// </param>
+/// <param name="Checks">
+/// Optional assertions and retry policy.
+/// </param>
 public sealed record JobSpec(
     JobName Name,
     Purpose Description,
@@ -35,4 +38,13 @@ public sealed record JobSpec(
     RequestTimeout Timeout,
     bool Enabled,
     Payload Payload,
-    PortalName Portal = default);
+    PortalName Portal = default,
+    ResponseChecks? Checks = null)
+{
+    /// <summary>
+    /// Validated checks with safe defaults.
+    /// </summary>
+    public ResponseChecks Checks { get; } = Checks?.Retries > 0 && Payload.Method != "GET"
+        ? throw new InvalidFieldException("retries", "Only GET jobs can retry.")
+        : Checks ?? new();
+}
