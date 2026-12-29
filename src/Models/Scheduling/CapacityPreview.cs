@@ -120,7 +120,7 @@ public sealed record CapacityPreview(int Workers, int Free, int StaggerSeconds,
         foreach (var id in ids)
         {
             if (!jobs.TryGetValue(id, out var current) || !selected.Add(id) ||
-                draft == null && current.Job.Spec.Enabled)
+                (draft == null && current.Job.Spec.Enabled))
             {
                 throw new RejectedException("conflict");
             }

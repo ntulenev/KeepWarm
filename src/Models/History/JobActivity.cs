@@ -13,8 +13,7 @@ public sealed record JobActivity(ImmutableArray<Run> Marks)
     /// <summary>
     /// Current schedule evidence independent of the marks shown in a report.
     /// </summary>
-    public ImmutableDictionary<JobId, ScheduleEvidence> Schedules { get; init; } =
-        ImmutableDictionary<JobId, ScheduleEvidence>.Empty;
+    public ImmutableDictionary<JobId, ScheduleEvidence> Schedules { get; init; } = [];
 
     /// <summary>
     /// Maximum number of recent marks displayed per job.

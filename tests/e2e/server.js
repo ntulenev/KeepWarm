@@ -3,6 +3,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFileSync, existsSync, mkdtempSync, writeFileSync, rmSync, unlinkSync, cpSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { get } from "node:https";
 import { createServer } from "node:net";
 import { join, resolve, dirname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -75,16 +76,27 @@ export async function provision({legacy=false,storageTests=false,statistics=fals
                 {cwd:work, windowsHide:true,stdio:["ignore","ignore","pipe"]});
             let failure = "";
             server.stderr.on("data",b => failure += b);
-            for (let i=0;i<900;i++) {
+            // Wait for the published app itself. A bare TCP connection can
+            // succeed before the HTTPS host is ready to serve a request.
+            const deadline = Date.now() + 90000;
+            while (Date.now() < deadline) {
                 if (server.exitCode !== null) throw new Error("Host startup failed " +
                     failure.replaceAll(secret,"[redacted]").slice(0,800));
                 try {
-                    const socket = new (await import("node:net")).Socket();
-                    socket.connect(port,"127.0.0.1");
-                    await once(socket,"connect");
-                    socket.destroy();
-                    return;
-                } catch { await delay(100); }
+                    const ready = await new Promise((resolve,reject) => {
+                        const probe = get(url + "/health",{
+                            family:4,agent:false,rejectUnauthorized:false,timeout:3000
+                        },response => {
+                            response.resume();
+                            response.once("error",reject);
+                            response.once("end",() => resolve(response.statusCode === 200));
+                        });
+                        probe.once("error",reject);
+                        probe.once("timeout",() => probe.destroy(new Error("Health check timed out")));
+                    });
+                    if (ready) return;
+                } catch { /* The host may still be starting. */ }
+                await delay(100);
             }
             throw new Error("Published host did not start");
         }

@@ -18,8 +18,8 @@ public sealed record WarmingStatus(string State, string? Reason, ScheduleEvidenc
     /// Whether this check belongs on the attention list.
     /// </summary>
     public bool Attention => State == "overdue" ||
-        State == "degraded" && Evidence?.Outcome != "skipped" ||
-        State == "unknown" && Reason != "waiting";
+        (State == "degraded" && Evidence?.Outcome != RunOutcome.SKIPPED) ||
+        (State == "unknown" && Reason != "waiting");
 
     /// <summary>
     /// Classifies one live job without inventing results for unobserved slots.

@@ -1,8 +1,30 @@
 # Release verification
 
 Run the [local release checks](../README.md#verification-and-release) from the repository root.
-Version 1.7.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
+Version 1.8.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
 All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
+
+## v1.8.0 release checks
+
+The Release run passed 160 .NET tests including isolated PostgreSQL integration,
+17 Node tests and eight Playwright scenarios. Chromium ran 136 of 164 (82.93%) reported
+functions in the published bundle. Browser coverage measures executed functions
+separately from .NET line and branch coverage.
+
+- **v1.7.1** isolated the new target’s health after a change of destination, response
+  rule or portal. Tests cover late completion, restart, renamed jobs and incident thresholds.
+- **v1.7.2** kept older pages stable while viewing a run and restarted pagination
+  on Refresh. Chromium reached 201 distinct records after a delayed insert and 321
+  after another 120 arrivals. The CSV respected the time range and portal filter.
+- **v1.8.0** kept a four-slot warning visible after a successful manual call. A reader
+  inspected the four scheduled events from the dashboard. REST and MCP agreed on job
+  states and counts and omitted private request details.
+- With 20 simultaneous starts and eight free workers, the preview estimated 12 missed
+  starts. With seven free it estimated 13. Staggering gave 20 distinct starts, matching
+  the registry. Cancelling bulk resume left the selected schedules paused.
+
+The checks used disposable fixtures. They did not contact production destinations or
+exercise external notification delivery.
 
 ## v1.7.0 release checks
 
@@ -78,6 +100,7 @@ production assemblies. The local thresholds are 90% of lines and 85% of branches
 
 | Release | Production lines | Production branches | Skipped tests |
 | --- | ---: | ---: | ---: |
+| v1.8.0 | 3,050 / 3,191 (95.58%) | 1,695 / 1,886 (89.87%) | 0 |
 | v1.7.0 | 2,815 / 2,960 (95.10%) | 1,531 / 1,746 (87.69%) | 0 |
 | v1.6.0 | 2,512 / 2,931 (85.70%) | 1,323 / 1,728 (76.56%) | 0 |
 
@@ -95,6 +118,19 @@ adapters in the instrumented test process.
 ## Reporting for 10 to 20 sites
 
 One scheduled check per site every ten minutes produces 1,008 events per site in seven days.
+The v1.8.0 run checked the new scheduled slot counts, rates and live job count
+alongside the existing report assertions. Each cell covers 40 warm local requests
+on a shared development machine. Other builds and browser checks ran concurrently.
+The number of metric statements stayed constant at both sizes. Timings are local
+observations and can vary with load.
+
+| v1.8.0 | Metric SELECTs per read | 10 sites, median / p95 (ms) | 20 sites, median / p95 (ms) |
+| --- | ---: | ---: | ---: |
+| Dashboard | 2 | 44.24 / 71.91 | 92.56 / 120.80 |
+| Jobs | 1 | 20.60 / 30.50 | 43.86 / 58.21 |
+| Run history | 1 | 23.13 / 31.00 | 69.95 / 221.19 |
+| MCP weekly summary | 1 | 22.06 / 26.44 | 54.87 / 288.60 |
+
 The v1.6.2 run included the retained job and portal selectors. History grouped events by
 job and portal, then looked up the latest names using the job and time index. Each row
 below summarizes 40 warm local requests per workload on a shared host.

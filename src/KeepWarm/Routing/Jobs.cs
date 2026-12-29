@@ -33,6 +33,11 @@ internal static class Jobs
         _ = app.MapGet("/api/dashboard", async (ISchedules service, IHistory history,
             [AsParameters] RunQuery query, string? window, CancellationToken token) =>
             Results.Ok(await SummaryAsync(service.Read(), history, query, window, token)));
+        _ = app.MapGet("/api/warming", async (ISchedules service, IHistory history,
+            Guid? jobId, string? portal, DateTimeOffset? from, DateTimeOffset? to,
+            string? window, CancellationToken token) =>
+            Results.Ok(await SummaryAsync(service.Read(), history,
+                new(jobId, from, to, null, null, null, null, portal), window, token, warmingOnly: true)));
         _ = app.MapGet("/api/catalogue", async (ISchedules service, IHistory history,
             [AsParameters] RunQuery query, string? window, CancellationToken token) =>
         {
@@ -215,16 +220,21 @@ internal static class Jobs
     /// <param name="token">
     /// Request cancellation.
     /// </param>
+    /// <param name="warmingOnly">
+    /// Return only scheduled health and counts for readers and agents.
+    /// </param>
     /// <returns>
     /// Aggregates and recent results.
     /// </returns>
     internal static async Task<object> SummaryAsync(Snapshot snapshot, IHistory history,
-        RunQuery query, string? window, CancellationToken token)
+        RunQuery query, string? window, CancellationToken token, bool warmingOnly = false)
     {
         var filter = query.Filter(snapshot.Now, window);
         var ids = filter.VisibleJobs(snapshot).Select(j => j.Job.Id).ToArray();
-        return View.Dashboard(snapshot, filter, await history.ReportAsync(filter, ids, token),
-            history.Status);
+        var report = await history.ReportAsync(filter, ids, token);
+        return warmingOnly
+            ? View.Warming(snapshot, filter, report.Activity, history.Status, report.Summary.Schedule)
+            : View.Dashboard(snapshot, filter, report, history.Status);
     }
 
     private static async Task<IResult> ApplyAsync(HttpContext http, ISchedules service,

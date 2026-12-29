@@ -41,7 +41,7 @@ try {
             (name='Catalog search' AND slot=16 OR name='Inventory sync' AND slot=4),
             name,description,method,url,timeout_seconds,portal FROM sample;`);
     await app.start();
-    const page = await browser.newPage({ignoreHTTPSErrors:true,viewport:{width:1440,height:1140},
+    const page = await browser.newPage({ignoreHTTPSErrors:true,viewport:{width:1440,height:1330},
         reducedMotion:"reduce",timezoneId:"UTC",locale:"en-GB"});
     page.setDefaultTimeout(75000);
     page.on("pageerror",error => console.warn(error.message));
@@ -74,7 +74,7 @@ try {
     await page.getByRole("button",{name:"Close",exact:true}).click();
     await page.locator("#console > #pip").waitFor();
     await save("dashboard");
-    await page.getByText("Checkout",{exact:true}).click();
+    await page.getByRole("button",{name:"Checkout",exact:true}).click();
     await page.getByText("Failure streak").waitFor();
     await save("job");
     await page.keyboard.press("Escape");

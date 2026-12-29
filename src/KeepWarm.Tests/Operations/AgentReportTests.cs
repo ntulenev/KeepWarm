@@ -55,6 +55,9 @@ public sealed class AgentReportTests
         Assert.Equal(0, empty.GetProperty("totals").GetProperty("manual").GetInt32());
         var job = Seed(host);
         var filter = new { jobId = job.Id.Value, portal = "Shop" };
+        var warming = await CallAsync(client, "warming_status", filter);
+        Assert.Equal(0, warming.GetProperty("slots").GetProperty("eligible").GetInt32());
+        Assert.DoesNotContain("private", warming.GetRawText());
         var diagnosis = await CallAsync(client, "diagnose_failures", filter);
         Assert.True(diagnosis.GetProperty("truncated").GetBoolean());
         var groups = diagnosis.GetProperty("groups").EnumerateArray().ToArray();

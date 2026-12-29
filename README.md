@@ -31,6 +31,38 @@ keeping the default eight workers. The scheduler waits a full interval first, th
 colliding jobs of equal cadence within the next interval. It uses best-effort spacing and
 keeps the assigned cadence until a scheduling edit or restart. Zero preserves aligned starts.
 
+## Are the checks running?
+
+**Scheduled checks** shows how many recorded slots ran and how many passed in the
+selected range. Both percentages use the same denominator. Failures, cancellations
+and unexpected skips count against the pass rate. Manual runs, active calls and
+maintenance skips stay out of both rates. An empty range has no percentage.
+
+For example, four capacity skips and a successful manual check show **Ran 0/4** and
+**Passed 0/4**. The existing completed-check success rate is still 100%.
+
+**Needs attention** shows current conditions, even when you select a past range.
+Choose **View runs** for that job’s scheduled history. Open the job to see its last
+scheduled attempt, last scheduled success, consecutive misses and next due time.
+
+| State | What it means |
+| --- | --- |
+| Healthy | The latest scheduled check passed. |
+| Degraded | A check failed, was cancelled or missed one slot. Failures and cancellations appear in Needs attention immediately. |
+| Overdue | Two or more unexpected skips in a row. A manual success cannot clear this warning. |
+| Unknown | Waiting for the first check, missing recent results or having trouble recording history. |
+| Maintenance or paused | Warnings are suppressed while scheduled checks are intentionally suspended. |
+
+The default outbound alert threshold remains three consecutive failures. Missed-slot
+warnings appear in the console only. A successful response shows that the configured
+checks passed. The application’s internal cache state may still be unknown.
+
+**Preview schedule** estimates the next three starts using the host’s stagger setting.
+Bulk resume shows the first due times and peak demand before you confirm. For example,
+20 simultaneous starts with eight workers free could miss 12 checks on one tick.
+Occupancy and timing can change before dispatch. A preview sends no site requests,
+saves no changes and never adjusts worker settings.
+
 ## Meet Pip
 
 Pip opens after the first successful load of the signed-in console. Select her in the
@@ -310,13 +342,20 @@ Point a Streamable HTTP MCP client supporting a static Authorization header at
 
 | Permission | MCP tools and REST access |
 | --- | --- |
-| read | `jobs` without an ID, `weekly_summary`, `diagnose_failures`, `incident_summary`, `history`, `changes` and corresponding redacted GET routes |
+| read | `jobs` without an ID, `warming_status`, `weekly_summary`, `diagnose_failures`, `incident_summary`, `history`, `changes` and corresponding redacted GET routes |
 | run | `command` with action `run`, including confirmed manual writes |
 | manage | `jobs` with a job ID for editable fields, and create, edit, pause, resume or remove commands. This includes enabling scheduled writes. |
 | Read-only browser user | Redacted reads, including CSV and change records |
 | Browser administrator | All operations, including shared retention, maintenance and alerts |
 
 The run and manage grants are independent. Keep agent credentials separate.
+Use **`warming_status`** or **`GET /api/warming?window=7d`** with a read token.
+Both return live job states, reasons, timestamps, consecutive misses, per-portal
+attention counts and recorded slot totals. Optional filters are `portal`, `jobId`
+and a `window` of `1h` (default), `6h`, `24h` or `7d`. For a custom range pass
+`from` and `to` instead. Check `partial` before interpreting a zero. The report
+omits request URLs, payloads and credentials.
+
 Use `weekly_summary` for counts, rate and latency over the last seven days. It accepts
 `portal`, `jobId`, `from`, `to`, `outcome`, `trigger` and `code`. The `history` tool accepts the
 same filters plus `runId` and `cursor`. A history page returns at most 100 records.
