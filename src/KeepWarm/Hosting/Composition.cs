@@ -31,7 +31,9 @@ internal static class Composition
             options.ValidateScopes = true;
             options.ValidateOnBuild = true;
         });
-        _ = builder.Logging.ClearProviders();
+        _ = builder.Logging.ClearProviders().AddJsonConsole()
+            .AddFilter((category, level) => category?.StartsWith("KeepWarm.Hosting.",
+                StringComparison.Ordinal) == true && level >= LogLevel.Information);
         _ = builder.WebHost.ConfigureKestrel(server =>
             server.Limits.MaxRequestBodySize = MAX_REQUEST_BYTES);
         var services = builder.Services;
@@ -48,12 +50,14 @@ internal static class Composition
                 "Configure Database.ConnectionString.").ValidateOnStart();
         _ = services.AddOptions<Limits>().BindConfiguration("Limits")
             .Validate(x => x.Jobs > 0 && x.Workers > 0 && x.ResponseBytes > 0
-                && x.History > 0, "Limits must be positive.").ValidateOnStart();
+                && x.History > 0 && x.StaggerSeconds >= 0, "Invalid limits.").ValidateOnStart();
         _ = services.AddOptions<NetworkOptions>().BindConfiguration("Network")
             .Validate(x => x.Origins.All(o => o.Valid()), "Invalid origin.")
             .ValidateOnStart();
         _ = services.AddOptions<WebhookOptions>().BindConfiguration("Webhook")
             .Validate(x => x.Valid(), "Configure valid HTTPS webhook addresses.").ValidateOnStart();
+        _ = services.AddOptions<HeartbeatOptions>().BindConfiguration("Heartbeat")
+            .Validate(x => x.Valid(), "Invalid heartbeat endpoint or interval.").ValidateOnStart();
         _ = services.AddSingleton(TimeProvider.System);
         _ = services.AddSingleton<IDatabasePool, DatabasePool>();
         _ = services.AddSingleton<IStorage, Postgres>();
@@ -89,6 +93,7 @@ internal static class Composition
         _ = services.AddHostedService<HistoryCleanup>();
         _ = services.AddHostedService<Worker>();
         _ = services.AddHostedService<Notifier>();
+        _ = services.AddHostedService<Watchdog>();
         _ = services.AddDataProtection().UseEphemeralDataProtectionProvider();
         _ = services.AddAntiforgery(options =>
         {

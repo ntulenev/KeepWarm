@@ -249,8 +249,8 @@ export function mount(doc, root, request, version, logout) {
     function render(arrivals) {
         const list = get("list");
         const report = get("report");
-        const active = Date.parse(state.now)-Date.parse(state.heartbeat) < 5000;
-        get("status").replaceChildren(el("span",active ? "Scheduler active" : "Heartbeat delayed",
+        const active = state.scheduler.responsive;
+        get("status").replaceChildren(el("span",active ? "Scheduler active" : "Scheduler delayed",
             active ? "success" : "failure"),el("small","Started " + time(state.started) + " · " + zone));
         get("instance").textContent = "Instance " + state.instance.slice(0,8);
         get("updated").textContent = "Updated " + time(state.now);
@@ -453,6 +453,10 @@ export function mount(doc, root, request, version, logout) {
                 (h.writeFailed ? "Retrying writes" : "Writer active")),
             el("p","Last cleanup · " + (h.lastCleanup ? time(h.lastCleanup) : "Pending") +
                 " · " + h.deleted + " deleted" + (h.cleanupFailed ? " · Cleanup failed" : "")));
+        const s = state.scheduler;
+        dialog.append(el("h3","Scheduler"),el("p",s.active + " active · " + s.overdue + " overdue · " +
+            s.stalled + " stalled"),el("small","Recent 5 min · " + s.missed + " missed slots · " +
+                s.peakDelayMs + " ms peak dispatch delay"));
         const changes = el("section","","change-log");
         const older = button("Show schedule changes",async () => {
             try {

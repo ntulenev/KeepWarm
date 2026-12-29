@@ -90,24 +90,36 @@ public sealed class History : IHistory, IMetricPipeline, IDisposable
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             using var grace = new CancellationTokenSource(_shutdown);
-            try
+            while (!grace.IsCancellationRequested)
             {
-                do
+                Fill(batch, batchSize);
+                if (batch.Count == 0)
                 {
-                    Fill(batch, batchSize);
-                    if (batch.Count == 0)
+                    break;
+                }
+
+                try
+                {
+                    await CommitAsync(batch, grace.Token);
+                }
+                catch (Exception)
+                {
+                    lock (_gate)
                     {
-                        break;
+                        _failed = true;
                     }
 
-                    await CommitAsync(batch, grace.Token);
-                } while (!grace.IsCancellationRequested);
-            }
-            catch (Exception)
-            {
-                lock (_gate)
-                {
-                    _failed = true;
+                    if (!grace.IsCancellationRequested)
+                    {
+                        try
+                        {
+                            await Task.Delay(_retry, grace.Token);
+                        }
+                        catch (OperationCanceledException) when (grace.IsCancellationRequested)
+                        {
+                            break;
+                        }
+                    }
                 }
             }
         }

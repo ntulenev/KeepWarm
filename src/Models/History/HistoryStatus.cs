@@ -35,4 +35,25 @@ public sealed record HistoryStatus(
     DateTimeOffset? LastCleanup,
     long Deleted,
     bool CleanupFailed,
-    double LagSeconds);
+    double LagSeconds)
+{
+    /// <summary>
+    /// Determines whether cleanup and the metric writer are healthy.
+    /// </summary>
+    /// <param name="now">
+    /// Current UTC instant.
+    /// </param>
+    /// <returns>
+    /// True while both background operations are current.
+    /// </returns>
+    public bool Operational(DateTimeOffset now) =>
+        !CleanupFailed && now - LastCleanup < _cleanupLimit && WriterHealthy;
+
+    /// <summary>
+    /// Indicates that metric writes are timely and complete.
+    /// </summary>
+    public bool WriterHealthy => !WriteFailed && Dropped == 0 && LagSeconds < MAX_LAG_SECONDS;
+
+    private const int MAX_LAG_SECONDS = 60;
+    private static readonly TimeSpan _cleanupLimit = TimeSpan.FromMinutes(75);
+}

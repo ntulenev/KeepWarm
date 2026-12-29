@@ -258,6 +258,31 @@ public sealed class TimingTests
         Assert.DoesNotContain(store.Read().Runs, run => run.Skip == "capacity" && run.JobId == first.Id);
     }
 
+    [Fact]
+    public void StaggerSpreadsTwentyAlignedJobsAndKeepsSubsequentCadence()
+    {
+        var clock = new Clock();
+        var store = new Registry(clock, Options.Create(new Limits { StaggerSeconds = 20 }));
+        for (var index = 0; index < 20; index++)
+        {
+            _ = Add(store, 600);
+        }
+
+        var starts = store.Read().Jobs.Select(j => j.Next).Order().ToArray();
+        Assert.Equal(20, starts.Distinct().Count());
+        Assert.Equal(clock.Now.AddSeconds(600), starts[0]);
+        Assert.True(starts[^1] < clock.Now.AddSeconds(1200));
+        clock.Advance(600);
+        _ = store.Dispatch();
+        var active = Assert.Single(store.Read().Jobs, j => j.Active != null);
+        Assert.Equal(clock.Now.AddSeconds(600), active.Next);
+        clock.Advance(100);
+        var health = SchedulerHealth.Inspect(store.Read());
+        Assert.False(health.Responsive);
+        Assert.Equal(1, health.Stalled);
+        Assert.True(health.Overdue > 0);
+    }
+
     private static Registry Create(Clock clock) => new(clock,
         Options.Create(new Limits { Workers = 1, History = 3 }));
 
