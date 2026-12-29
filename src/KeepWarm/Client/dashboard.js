@@ -153,6 +153,31 @@ export function mount(doc, root, request, version, logout) {
             select("enabled","Any state",["Enabled","Paused"]);
             select("outcome","Any outcome",["success","failure","never"]);
         }
+        if (section === "history") {
+            bar.append(button("Export CSV",() => {
+                const query = summaryQuery();
+                for (const k of ["jobId","outcome","trigger","code"])
+                    if (params.get(k)) query.set(k,params.get(k));
+                if (state) { query.set("from",state.from); query.set("to",state.to); }
+                location.assign("/api/runs.csv?" + query);
+            }));
+        } else bar.append(button("Portal report",async () => {
+            editing = true;
+            showDialog();
+            dialog.append(el("h2","Portal report"),el("small","Availability · Mean and p95 latency"));
+            const box = el("div");
+            dialog.append(box);
+            try {
+                const query = summaryQuery();
+                query.delete("portal");
+                const rows = await request("portals?" + query);
+                if (!rows.length) box.append(el("p","No runs in this range"));
+                for (const r of rows) box.append(el("h3",r.portal),el("p",
+                    (r.rate == null ? "—" : r.rate + "%") + " · " + r.success + " passed · " + r.failed +
+                    " failed · " + r.skipped + " skipped"),el("small",r.average == null ? "No durations" :
+                    r.average + " ms mean · " + r.p95 + " ms p95"));
+            } catch { box.textContent = "Report unavailable"; }
+        },"link"));
         bar.append(button("Clear filters",() => go(section),"link"));
     }
     /** @type {import("./types").Command} */
@@ -484,18 +509,30 @@ export function mount(doc, root, request, version, logout) {
             const enabled = doc.createElement("input");
             enabled.type = "checkbox"; enabled.checked = rule.enabled;
             enabled.disabled = !rule.configured && !rule.enabled;
-            const toggle = el("label","Send a webhook on opening and recovery ");
+            const toggle = el("label","Notify on opening and recovery ");
             toggle.append(enabled);
+            /** @param {string} title @param {boolean} checked */
+            function cadence(title, checked) {
+                const label = el("label",title);
+                const input = doc.createElement("input");
+                input.type = "checkbox"; input.checked = checked;
+                input.disabled = !rule.configured && !checked;
+                label.prepend(input);
+                return {label,input};
+            }
+            const daily = cadence(" Daily summary (UTC)",rule.daily);
+            const weekly = cadence(" Weekly summary (Monday UTC)",rule.weekly);
             const apply = button("Save alerts",async () => {
                 if (!threshold.reportValidity()) return;
                 try {
-                    await request("settings/alerts","PUT",{enabled:enabled.checked,threshold:Number(threshold.value)});
+                    await request("settings/alerts","PUT",{enabled:enabled.checked,threshold:Number(threshold.value),
+                        daily:daily.input.checked,weekly:weekly.input.checked});
                     dismiss();
                 } catch (e) { status.textContent = e.message; }
             });
             alerts.className = "alert-rule";
-            if (!rule.configured) alerts.append(el("small","Set Webhook.Endpoint in private host settings to enable delivery."));
-            alerts.append(toggle,label,status,apply);
+            if (!rule.configured) alerts.append(el("small","Configure a webhook, Telegram or email in private host settings."));
+            alerts.append(toggle,label,daily.label,weekly.label,status,apply);
         }).catch(() => alerts.append(el("p","Alert settings unavailable")));
         if (state.portals.length) {
             dialog.append(el("h3","Portal maintenance"),el("p","Scheduled slots are skipped. Manual runs remain available."));

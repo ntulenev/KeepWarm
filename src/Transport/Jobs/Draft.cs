@@ -37,6 +37,24 @@ namespace KeepWarm.Transport;
 /// <param name="Portal">
 /// Optional grouping.
 /// </param>
+/// <param name="ExpectedCode">
+/// Required HTTP response status.
+/// </param>
+/// <param name="Contains">
+/// Required literal text.
+/// </param>
+/// <param name="JsonPath">
+/// Dotted JSON property path.
+/// </param>
+/// <param name="JsonValue">
+/// Expected JSON scalar.
+/// </param>
+/// <param name="SlowMs">
+/// Slow response threshold in milliseconds.
+/// </param>
+/// <param name="Retries">
+/// Additional GET attempts.
+/// </param>
 public sealed record Draft(
     string? Name,
     string? Description,
@@ -47,7 +65,13 @@ public sealed record Draft(
     bool Enabled,
     string? Body,
     string? ContentType,
-    string? Portal = null)
+    string? Portal = null,
+    int? ExpectedCode = null,
+    string? Contains = null,
+    string? JsonPath = null,
+    string? JsonValue = null,
+    int? SlowMs = null,
+    int Retries = 0)
 {
     /// <summary>
     /// Converts external values to a validated job.
@@ -68,6 +92,7 @@ public sealed record Draft(
             }
         }
         return new(new(Name), new(Description), new(Url), new(IntervalSeconds),
-            new(TimeoutSeconds), Enabled, payload, new(Portal));
+            new(TimeoutSeconds), Enabled, payload, new(Portal),
+            new(ExpectedCode, Contains, JsonPath, JsonValue, SlowMs, Retries));
     }
 }

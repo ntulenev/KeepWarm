@@ -49,7 +49,10 @@ public sealed class Postgres : IStorage
                     new((string)reader["url"]), new((int)reader["interval_seconds"]),
                     new((int)reader["timeout_seconds"]), (bool)reader["enabled"],
                     new((string)reader["method"], reader["body"] as string,
-                        reader["content_type"] as string), new((string)reader["portal"]))));
+                        reader["content_type"] as string), new((string)reader["portal"]),
+                    new(reader["expected_code"] as int?, reader["contains_text"] as string,
+                        reader["json_path"] as string, reader["json_value"] as string,
+                        reader["slow_ms"] as int?, (int)reader["retries"]))));
         }
         return jobs;
     }
@@ -75,6 +78,13 @@ public sealed class Postgres : IStorage
             _ = command.Parameters.AddWithValue("interval", after.Spec.Interval.Seconds);
             _ = command.Parameters.AddWithValue("timeout", after.Spec.Timeout.Seconds);
             _ = command.Parameters.AddWithValue("portal", after.Spec.Portal.Value);
+            var checks = after.Spec.Checks;
+            _ = command.Parameters.AddWithValue("status", (object?)checks.ExpectedCode ?? DBNull.Value);
+            _ = command.Parameters.AddWithValue("contains", (object?)checks.Contains ?? DBNull.Value);
+            _ = command.Parameters.AddWithValue("path", (object?)checks.JsonPath ?? DBNull.Value);
+            _ = command.Parameters.AddWithValue("value", (object?)checks.JsonValue ?? DBNull.Value);
+            _ = command.Parameters.AddWithValue("slow", (object?)checks.SlowMs ?? DBNull.Value);
+            _ = command.Parameters.AddWithValue("retries", checks.Retries);
             var payload = after.Spec.Payload;
             _ = command.Parameters.AddWithValue("method", payload.Method);
             _ = command.Parameters.AddWithValue("body", (object?)payload.Body ?? DBNull.Value);
@@ -124,14 +134,16 @@ public sealed class Postgres : IStorage
     private const string INSERT = """
         INSERT INTO keepwarm_jobs
           (id, revision, name, description, url, interval_seconds, timeout_seconds, enabled,
-           method, body, content_type, portal)
+           method, body, content_type, portal, expected_code, contains_text, json_path, json_value, slow_ms, retries)
         VALUES (@id, @revision, @name, @description, @url, @interval, @timeout, @enabled,
-                @method, @body, @type, @portal)
+                @method, @body, @type, @portal, @status, @contains, @path, @value, @slow, @retries)
         """;
     private const string UPDATE = """
         UPDATE keepwarm_jobs SET revision=@revision, name=@name, description=@description,
             url=@url, interval_seconds=@interval, timeout_seconds=@timeout, enabled=@enabled,
-            portal=@portal, method=@method, body=@body, content_type=@type
+            portal=@portal, method=@method, body=@body, content_type=@type,
+            expected_code=@status, contains_text=@contains, json_path=@path, json_value=@value,
+            slow_ms=@slow, retries=@retries
         WHERE id=@id AND revision=@expected
         """;
     private const string DELETE =

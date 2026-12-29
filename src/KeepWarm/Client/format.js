@@ -44,7 +44,8 @@ export function diagnostic(event) {
         delayed:"Earlier slot missed", policy:"Blocked by destination policy",
         connection:"Connection failed", tls:"TLS handshake failed", dns:"DNS resolution failed",
         response_limit:"Response exceeded the size limit", transport:"Transport error",
-        http:"Received a non-2xx response", cancelled:"Cancelled during shutdown",
+        content:"Response content mismatch", slow:"Response exceeded time threshold",
+        http:"Unexpected HTTP status", cancelled:"Cancelled during shutdown",
         timeout:event.method === "GET" ? "Request timed out" :
             "Request timed out · Outcome at target unknown"
     };

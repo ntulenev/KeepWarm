@@ -12,7 +12,11 @@ namespace KeepWarm.Models;
 /// <param name="DurationMs">
 /// Elapsed monotonic milliseconds.
 /// </param>
+/// <param name="Retries">
+/// Additional HTTP attempts for the same scheduled slot.
+/// </param>
 public sealed record Result(
     int? Code,
     string? Error,
-    long DurationMs);
+    long DurationMs,
+    int Retries = 0);

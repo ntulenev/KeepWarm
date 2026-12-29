@@ -182,6 +182,34 @@ public sealed class StorageTests
         Assert.Null(await after.ClaimAsync(token));
     }
 
+    [PostgresFact]
+    public async Task DigestClaimsAndResponseRulesSurviveRestartsAsync()
+    {
+        await using var pool = await LocalDatabase.CreatePoolAsync();
+        var token = CancellationToken.None;
+        var storage = new Postgres(pool);
+        _ = await storage.LoadAsync(token);
+        var draft = new Draft("Read", "Check worker", "https://example.test", "GET",
+            600, 5, true, null, null, "Shop", 202, "ready", "status", "ready", 200, 1);
+        var job = new Definition(new(Guid.NewGuid()), new(1), draft.Parse());
+        Assert.True(await storage.CommitAsync(null, job, "operator", "create", token));
+        Assert.Equal(job, Assert.Single(await storage.LoadAsync(token)));
+        var store = new PortalStore(pool);
+        var end = DateTimeOffset.UtcNow.AddDays(1);
+        Assert.False(await store.ReserveAsync(false, end, token));
+        await store.AlertsAsync(false, 3, token, true, true);
+        Assert.True((await store.AlertsAsync(token)).Weekly);
+        Assert.True(await store.ReserveAsync(false, end, token));
+        var restarted = new PortalStore(pool);
+        Assert.False(await restarted.ReserveAsync(false, end, token));
+        Assert.True(await restarted.ReserveAsync(true, end, token));
+        await restarted.RecordAsync(false, end, true, token);
+        await restarted.RecordAsync(true, end, false, token);
+        Assert.Equal(1, (await restarted.AlertsAsync(token)).Failed);
+        await restarted.AlertsAsync(false, 3, token, false, false);
+        Assert.False(await restarted.ReserveAsync(false, end.AddDays(1), token));
+    }
+
     private static Definition Definition() =>
         new(new(Guid.NewGuid()), new(1), new(new("Fixture"), new("Test schedule"),
             new("https://example.test/health?omitted=1"), new(60), new(10), true,

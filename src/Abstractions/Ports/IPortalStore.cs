@@ -57,5 +57,12 @@ public interface IPortalStore
     /// <param name="token">
     /// Cancellation.
     /// </param>
-    Task AlertsAsync(bool enabled, int threshold, CancellationToken token);
+    /// <param name="daily">
+    /// Optional daily digest toggle.
+    /// </param>
+    /// <param name="weekly">
+    /// Optional weekly digest toggle.
+    /// </param>
+    Task AlertsAsync(bool enabled, int threshold, CancellationToken token,
+        bool? daily = null, bool? weekly = null);
 }

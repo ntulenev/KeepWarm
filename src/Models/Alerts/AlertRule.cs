@@ -15,8 +15,16 @@ namespace KeepWarm.Models;
 /// <param name="Failed">
 /// Unconfirmed notifications.
 /// </param>
+/// <param name="Daily">
+/// Daily summary preference.
+/// </param>
+/// <param name="Weekly">
+/// Weekly summary preference.
+/// </param>
 public sealed record AlertRule(
     bool Enabled,
     int Threshold,
     long Pending,
-    long Failed);
+    long Failed,
+    bool Daily = false,
+    bool Weekly = false);

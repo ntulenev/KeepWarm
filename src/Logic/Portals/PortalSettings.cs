@@ -78,9 +78,10 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
     public Task<AlertRule> AlertsAsync(CancellationToken token) => _store.AlertsAsync(token);
 
     /// <inheritdoc/>
-    public Task AlertsAsync(bool enabled, int threshold, CancellationToken token)
+    public Task AlertsAsync(bool enabled, int threshold, CancellationToken token,
+        bool? daily = null, bool? weekly = null)
     {
-        if (enabled && !Configured)
+        if ((enabled || daily == true || weekly == true) && !Configured)
         {
             throw new RejectedException("webhook_missing");
         }
@@ -91,7 +92,7 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
             throw new InvalidFieldException("threshold", "Choose 1 to 100 consecutive failures.");
         }
 
-        return _store.AlertsAsync(enabled, threshold, token);
+        return _store.AlertsAsync(enabled, threshold, token, daily, weekly);
     }
 
     /// <inheritdoc/>

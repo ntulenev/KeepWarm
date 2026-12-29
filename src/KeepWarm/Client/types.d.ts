@@ -1,13 +1,14 @@
 export interface EventRow {
     id:string; jobId:string; name:string; portal:string; description:string; method:string; url:string;
     revision:number; trigger:string; timeoutSeconds:number; outcome:string;
-    code:number|null; durationMs:number|null; start:string; finish:string; due:string;
+    code:number|null; durationMs:number|null; retries:number; start:string; finish:string; due:string;
     time:string; error:string; recovery:boolean; removed:boolean;
 }
 export interface Job {
     id:string; name:string; portal:string; description:string; method:string; url:string; revision:number;
     intervalSeconds:number; timeoutSeconds:number; enabled:boolean; latest:EventRow;
     active:EventRow; success:string; failure:string; streak:number; next:string;
+    expectedCode?:number; slowMs?:number; retries?:number; contains?:string; jsonPath?:string; jsonValue?:string;
     marks:EventRow[]; body?:string; contentType?:string;
 }
 export interface Bucket { start:string; end:string; success:number; failed:number; skipped:number }

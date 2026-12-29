@@ -61,28 +61,37 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox
     public async Task<AlertRule> AlertsAsync(CancellationToken token)
     {
         await using var query = _pool.CreateCommand("""
-            SELECT alerts_enabled, failure_threshold,
+            SELECT alerts_enabled, failure_threshold, daily_since, weekly_since,
                 (SELECT count(*) FROM keepwarm_notifications WHERE attempted IS NULL) AS pending,
                 (SELECT count(*) FROM keepwarm_notifications WHERE attempted IS NOT NULL
-                    AND delivered IS DISTINCT FROM true) AS failed
+                    AND delivered IS DISTINCT FROM true) +
+                    (SELECT count(*) FROM keepwarm_digests WHERE delivered IS DISTINCT FROM true) AS failed
             FROM keepwarm_settings
             """);
         await using var reader = await query.ExecuteReaderAsync(token);
         _ = await reader.ReadAsync(token);
         return new((bool)reader["alerts_enabled"], (int)reader["failure_threshold"],
-            (long)reader["pending"], (long)reader["failed"]);
+            (long)reader["pending"], (long)reader["failed"],
+            reader["daily_since"] is DateTime, reader["weekly_since"] is DateTime);
     }
 
     /// <inheritdoc/>
-    public async Task AlertsAsync(bool enabled, int threshold, CancellationToken token)
+    public async Task AlertsAsync(bool enabled, int threshold, CancellationToken token,
+        bool? daily = null, bool? weekly = null)
     {
         await using var query = _pool.CreateCommand("""
-            UPDATE keepwarm_settings SET alerts_enabled=@enabled, failure_threshold=@threshold;
+            UPDATE keepwarm_settings SET alerts_enabled=@enabled, failure_threshold=@threshold,
+                daily_since=CASE WHEN @daily THEN coalesce(daily_since,now())
+                    WHEN NOT @daily THEN NULL ELSE daily_since END,
+                weekly_since=CASE WHEN @weekly THEN coalesce(weekly_since,now())
+                    WHEN NOT @weekly THEN NULL ELSE weekly_since END;
             DELETE FROM keepwarm_incidents WHERE NOT @enabled;
             DELETE FROM keepwarm_notifications WHERE NOT @enabled AND attempted IS NULL
             """);
         _ = query.Parameters.AddWithValue("enabled", enabled);
         _ = query.Parameters.AddWithValue("threshold", threshold);
+        _ = query.Parameters.AddWithValue("daily", NpgsqlTypes.NpgsqlDbType.Boolean, (object?)daily ?? DBNull.Value);
+        _ = query.Parameters.AddWithValue("weekly", NpgsqlTypes.NpgsqlDbType.Boolean, (object?)weekly ?? DBNull.Value);
         _ = await query.ExecuteNonQueryAsync(token);
     }
 
@@ -120,6 +129,34 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox
         await using var query = _pool.CreateCommand(
             "UPDATE keepwarm_notifications SET delivered=@success WHERE event_id=@id");
         _ = query.Parameters.AddWithValue("id", id.Value);
+        _ = query.Parameters.AddWithValue("success", success);
+        _ = await query.ExecuteNonQueryAsync(token);
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> ReserveAsync(bool weekly, DateTimeOffset until, CancellationToken token)
+    {
+        await using var query = _pool.CreateCommand("""
+            INSERT INTO keepwarm_digests(cadence,last_end)
+                SELECT @cadence,@end FROM keepwarm_settings
+                WHERE (CASE WHEN @weekly THEN weekly_since ELSE daily_since END) < @end
+            ON CONFLICT(cadence) DO UPDATE SET last_end=excluded.last_end, delivered=NULL
+                WHERE keepwarm_digests.last_end < excluded.last_end
+            """);
+        _ = query.Parameters.AddWithValue("cadence", weekly ? "weekly" : "daily");
+        _ = query.Parameters.AddWithValue("weekly", weekly);
+        _ = query.Parameters.AddWithValue("end", until);
+        return await query.ExecuteNonQueryAsync(token) == 1;
+    }
+
+    /// <inheritdoc/>
+    public async Task RecordAsync(bool weekly, DateTimeOffset until, bool success, CancellationToken token)
+    {
+        await using var query = _pool.CreateCommand("""
+            UPDATE keepwarm_digests SET delivered=@success WHERE cadence=@cadence AND last_end=@end
+            """);
+        _ = query.Parameters.AddWithValue("cadence", weekly ? "weekly" : "daily");
+        _ = query.Parameters.AddWithValue("end", until);
         _ = query.Parameters.AddWithValue("success", success);
         _ = await query.ExecuteNonQueryAsync(token);
     }
