@@ -60,6 +60,16 @@ public sealed class CompositionTests
         registry.Publish(job.Id, job);
         _ = await Assert.ThrowsAsync<InvalidFieldException>(() =>
             settings.MaintainAsync(default, end, end, token));
+        clock.Advance(63);
+        await settings.MaintainAsync(default, null, null, token, durationMinutes: 1);
+        var relative = Assert.Single(registry.Read().Windows);
+        Assert.Equal(clock.Now, relative.Starts);
+        Assert.Equal(clock.Now.AddMinutes(1), relative.Ends);
+        _ = await Assert.ThrowsAsync<InvalidFieldException>(() =>
+            settings.MaintainAsync(default, null, end, token, durationMinutes: 2));
+        _ = await Assert.ThrowsAsync<InvalidFieldException>(() =>
+            settings.MaintainAsync(default, null, null, token, durationMinutes: 0));
+        Assert.Equal(relative, Assert.Single(registry.Read().Windows));
         await settings.MaintainAsync(default, null, end, token);
         Assert.Equal(end, Assert.Single(registry.Read().Windows).Ends);
         await settings.MaintainAsync(default, null, null, token);

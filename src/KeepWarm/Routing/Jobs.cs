@@ -129,7 +129,7 @@ internal static class Jobs
             CancellationToken token) =>
         {
             await settings.MaintainAsync(new(change.Portal), change.Starts, change.Ends, token,
-                http.User.FindFirst("actor")!.Value);
+                http.User.FindFirst("actor")!.Value, change.DurationMinutes);
             return Results.NoContent();
         });
         _ = app.MapGet("/api/settings/history", async (int? days, IHistory history,

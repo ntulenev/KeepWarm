@@ -188,7 +188,9 @@ Failed cleanup retries after one minute. Records exactly at the cutoff remain vi
   `Webhook.ConsoleOrigin` to the HTTPS origin of the console. Restart, open **Settings** and
   enable delivery. The default threshold is three consecutive failures. Valid values are 1–100.
   Skips and cancellations have no effect. During maintenance the incident rule ignores
-  observations for the affected portal. Ending maintenance resumes scheduled calls on cadence.
+  observations for the affected portal. The server measures durations from acceptance and
+  records maintenance status at completion, so queued results keep that status even after
+  the window changes. Ending maintenance resumes scheduled calls on cadence.
 - A webhook incident notification is a JSON POST with `eventId`, `jobId`, `portal`, `kind` (`opened` or `recovered`),
   `time` and `history`. The history link is relative when the console origin is unset.
   The event ID is also the `Idempotency-Key`. A committed reservation precedes each send.
@@ -344,7 +346,7 @@ The command actions are `create`, `edit`, `pause`, `resume`, `run` and `remove`.
 | GET /api/changes | Return up to 100 changes. Supply the returned `before` for older entries |
 | GET /api/settings/history?days=2 | Preview a reduction with `expected`, `cutoff` and `count` |
 | PUT /api/settings/history | Send integer `days`, previous `expected` and `confirmed` after reviewing the reduction |
-| PUT /api/settings/maintenance | Send `portal`, optional `starts` and `ends`. A null end clears the window |
+| PUT /api/settings/maintenance | Send `portal` with `durationMinutes` from server time, or `ends` and optional `starts`. Omit both duration and end to clear |
 | GET or PUT /api/settings/alerts | Read delivery state or set `enabled`, `threshold`, `daily` and `weekly` |
 | GET /health, GET /ready | Public HTTPS liveness with version and dependency readiness |
 

@@ -58,10 +58,10 @@ export function manage(doc,dialog,jobs,command,request,busy) {
             const failed = [];
             let done = 0;
             if (maintenance) {
-                const ends = verb === "start" ? new Date(Date.now()+delay.valueAsNumber*60000).toISOString() : null;
+                const durationMinutes = verb === "start" ? delay.valueAsNumber : null;
                 for (const portal of portals) {
                     try {
-                        await request("settings/maintenance","PUT",{portal,ends});
+                        await request("settings/maintenance","PUT",{portal,durationMinutes});
                         done++;
                     } catch { failed.push(portal); }
                 }

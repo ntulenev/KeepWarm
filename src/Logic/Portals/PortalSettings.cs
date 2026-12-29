@@ -45,33 +45,51 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
     }
 
     /// <inheritdoc/>
-    public async Task MaintainAsync(PortalName portal, DateTimeOffset? starts, DateTimeOffset? ends,
-        CancellationToken token, string actor = "system")
+    public async Task MaintainAsync(PortalName portal, DateTimeOffset? starts,
+        DateTimeOffset? ends, CancellationToken token, string actor = "system",
+        int? durationMinutes = null)
     {
-        var snapshot = _registry.Read();
-        if (!snapshot.Jobs.Any(j => j.Job.Spec.Portal == portal) && ends != null)
-        {
-            throw new RejectedException("missing");
-        }
-
-        Maintenance? window = null;
-        if (ends is { } end)
-        {
-            var start = starts ?? snapshot.Now;
-            if (end <= start || end <= snapshot.Now)
-            {
-                throw new InvalidFieldException("ends", "Choose a future end after the start.");
-            }
-
-            window = new(portal, start, end);
-        }
         await _changes.WaitAsync(token);
         try
         {
+            var snapshot = _registry.Read();
+            if (durationMinutes is { } minutes)
+            {
+                if (minutes < 1 || starts != null || ends != null ||
+                    minutes > (DateTimeOffset.MaxValue - snapshot.Now).TotalMinutes)
+                {
+                    throw new InvalidFieldException("durationMinutes",
+                        "Use a positive duration without explicit times.");
+                }
+
+                ends = snapshot.Now.AddMinutes(minutes);
+            }
+
+            Maintenance? window = null;
+            if (ends is { } end)
+            {
+                if (!snapshot.Jobs.Any(j => j.Job.Spec.Portal == portal))
+                {
+                    throw new RejectedException("missing");
+                }
+
+                var start = starts ?? snapshot.Now;
+                if (end <= start || end <= snapshot.Now)
+                {
+                    throw new InvalidFieldException("ends",
+                        "Choose a future end after the start.");
+                }
+
+                window = new(portal, start, end);
+            }
+
             await _store.WindowAsync(portal, window, token, actor);
             _registry.SetWindow(portal, window);
         }
-        finally { _ = _changes.Release(); }
+        finally
+        {
+            _ = _changes.Release();
+        }
     }
 
     /// <inheritdoc/>

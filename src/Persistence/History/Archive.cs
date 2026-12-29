@@ -84,6 +84,7 @@ public sealed class Archive : IArchive
             retries = r.Result?.Retries ?? 0,
             reason = r.Skip ?? r.Result?.Error,
             recovery = r.Recovery,
+            in_maintenance = r.InMaintenance,
             name = r.Name,
             description = r.Description,
             method = r.Method,
@@ -424,7 +425,10 @@ public sealed class Archive : IArchive
             (string)row["method"], (string)row["safe_url"], (int)row["timeout_seconds"],
             Timestamp(row, "due"), Timestamp(row, "started"), Timestamp(row, "finished"),
             skipped ? null : new(row["code"] as int?, reason, (long)row["duration_ms"], row["retries"] as int? ?? 0),
-            skipped ? reason : null, (bool)row["recovery"], new((string)row["portal"]));
+            skipped ? reason : null, (bool)row["recovery"], new((string)row["portal"]))
+        {
+            InMaintenance = row["in_maintenance"] as bool?
+        };
     }
 
     private static string Range(HistoryFilter filter) =>

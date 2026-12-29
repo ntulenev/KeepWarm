@@ -1,6 +1,9 @@
+using KeepWarm.InMemory;
 using KeepWarm.Models;
 using KeepWarm.Persistence;
 using KeepWarm.Transport;
+
+using Microsoft.Extensions.Options;
 
 using Xunit;
 
@@ -179,6 +182,62 @@ public sealed class StorageTests
         Assert.Equal("recovered", recovery!.Kind);
         await after.AcknowledgeAsync(recovery.EventId, true, token);
         Assert.Null(await after.ClaimAsync(token));
+    }
+
+    [PostgresFact]
+    public async Task DelayedObservationsUseMaintenanceAtCompletionAsync()
+    {
+        await using var pool = await LocalDatabase.CreatePoolAsync();
+        var token = CancellationToken.None;
+        var storage = new Postgres(pool);
+        _ = await storage.LoadAsync(token);
+        var job = Definition();
+        _ = await storage.CommitAsync(null, job, "admin:tester", "create", token);
+        var settings = new PortalStore(pool);
+        await settings.AlertsAsync(true, 1, token);
+        var archive = new Archive(pool);
+        var clock = new Clock { Now = DateTimeOffset.UtcNow.AddMinutes(-5) };
+        var registry = new Registry(clock, Options.Create(new Limits()));
+        registry.Publish(job.Id, job);
+        var portal = job.Spec.Portal;
+        var window = new Maintenance(portal, clock.Now, clock.Now.AddMinutes(1));
+
+        async Task<Run> CompleteAsync(Result result)
+        {
+            _ = registry.Dispatch(job.Id);
+            registry.Finish(await registry.TakeAsync(token), result);
+            return await registry.DequeueAsync(token);
+        }
+
+        var error = new Result(503, "http", 12);
+        var ok = new Result(200, null, 8);
+        registry.SetWindow(portal, window);
+        var muted = await CompleteAsync(error);
+        Assert.True(muted.InMaintenance);
+        clock.Now = window.Ends;
+        var opened = await CompleteAsync(error);
+        Assert.False(opened.InMaintenance);
+        var next = new Maintenance(portal, clock.Now, clock.Now.AddMinutes(1));
+        registry.SetWindow(portal, next);
+        clock.Advance(10);
+        var ignoredRecovery = await CompleteAsync(ok);
+        Assert.True(ignoredRecovery.InMaintenance);
+        registry.SetWindow(portal, null);
+        clock.Advance(10);
+        var recovered = await CompleteAsync(ok);
+
+        // The current DB window no longer describes the earlier completions.
+        await archive.AppendAsync([muted], token);
+        Assert.Null(await settings.ClaimAsync(token));
+        await settings.WindowAsync(portal, next, token);
+        await archive.AppendAsync([opened], token);
+        await settings.WindowAsync(portal, null, token);
+        Assert.Equal(opened.Id, (await settings.ClaimAsync(token))!.EventId);
+        await archive.AppendAsync([ignoredRecovery], token);
+        Assert.Null(await settings.ClaimAsync(token));
+        await archive.AppendAsync([recovered], token);
+        Assert.Equal(recovered.Id, (await settings.ClaimAsync(token))!.EventId);
+        Assert.Null(await settings.ClaimAsync(token));
     }
 
     [PostgresFact]

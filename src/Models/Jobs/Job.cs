@@ -128,10 +128,14 @@ public sealed class Job
     /// <param name="now">
     /// Completion time.
     /// </param>
+    /// <param name="maintenance">
+    /// Suppression window for the portal where the claim originated.
+    /// </param>
     /// <returns>
     /// Newly completed record or null for a duplicate.
     /// </returns>
-    public Run? Finish(RunId id, Result result, DateTimeOffset now)
+    public Run? Finish(RunId id, Result result, DateTimeOffset now,
+        Maintenance? maintenance = null)
     {
         ArgumentNullException.ThrowIfNull(result);
         if (State.Active is not { } active || id != active.Id)
@@ -143,6 +147,8 @@ public sealed class Job
         {
             Finish = now,
             Result = result,
+            InMaintenance = maintenance != null && maintenance.Portal == active.Portal &&
+                maintenance.Includes(now),
             Recovery = State.Streak > 0 && result.Error == null
         };
         State = State with { Active = null };

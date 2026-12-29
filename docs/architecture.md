@@ -77,7 +77,10 @@ missed HTTP calls. Increasing the shared retention window preserves a persistent
 boundary so that previously hidden rows cannot reappear while waiting for cleanup.
 
 A PostgreSQL trigger records opening and recovery transitions in the same transaction as
-the first insertion of an event. Deleting a metric cascades to its notification. The notifier
+the first insertion of an event. Completions capture maintenance for the original portal
+under the registry lock. The trigger uses this decision even when a write is retried
+after maintenance changes. Older writers without a captured value use the stored window.
+Deletion cascades to the notification. The notifier
 reserves each send in the database. Webhooks and Telegram use the restricted HTTP client.
 Email uses the configured STARTTLS relay. All enabled channels must acknowledge delivery.
 Daily and weekly summaries have separate period reservations that survive restarts. Unconfirmed delivery needs operator investigation.
