@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./browser.js";
 import { provision } from "./server.js";
 
 test("Durable metrics survive restart and follow shared retention", async ({page}) => {

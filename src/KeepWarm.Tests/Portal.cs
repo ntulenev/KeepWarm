@@ -1,7 +1,6 @@
-using System.Security.Cryptography;
-
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Outbound;
+using KeepWarm.Security;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
@@ -13,6 +12,7 @@ namespace KeepWarm.Tests;
 internal sealed class Portal : WebApplicationFactory<Program>
 {
     internal string Password { get; } = Guid.NewGuid().ToString();
+    internal string Reader { get; } = Guid.NewGuid().ToString();
     internal string Key { get; } = Guid.NewGuid().ToString();
 
     internal HttpClient Browser() => CreateClient(new()
@@ -38,7 +38,7 @@ internal sealed class Portal : WebApplicationFactory<Program>
             new PasswordHasher<string>().HashPassword("", Password));
         _ = builder.UseSetting("Access:Permissions:robot:0", "run");
         _ = builder.UseSetting("Access:Permissions:robot:1", "manage");
-        _ = builder.UseSetting("Access:Tokens:robot",
-            Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Key))));
+        _ = builder.UseSetting("Access:Tokens:reader", Credentials.Digest(Reader));
+        _ = builder.UseSetting("Access:Tokens:robot", Credentials.Digest(Key));
     }
 }

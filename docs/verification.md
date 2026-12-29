@@ -1,8 +1,29 @@
 # Release verification
 
 Run the [local release checks](../README.md#verification-and-release) from the repository root.
-Version 1.4.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
+Version 1.7.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
 All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
+
+## v1.7.0 release checks
+
+The Release run passed 151 .NET tests including isolated PostgreSQL integration, 13 Node
+tests and seven Playwright scenarios. Notification tests used local fixtures. The published
+hashing command accepted 12 characters, rejected 11 and never echoed either input. The
+interactive keyboard prompt and live SMTP delivery remain untested.
+
+- The editor preserves line endings in required text, JSON paths and expected values
+  on a metadata edit. Explicit edits, empty JSON strings and clearing a check are covered.
+- A history refresh after 120 arrivals made all 320 distinct runs reachable. The test
+  also checks CSV export during a window change, reuses a removed job's name and
+  verifies that historical portals stay out of maintenance settings.
+- MCP tests cover paging, partial ranges, grouped failures, incidents, read permissions,
+  command approval and repeat requests with the same idempotency key.
+- Delivery tests exercise failed sends, failed acknowledgments and cancellation during
+  a send. Request tests cover retry decisions, response parsing and failure categories.
+
+Chromium executed 119 of the 157 bundle functions reported by V8 (75.80%).
+The Node tests separately covered every line and branch of the history paging and export
+helper. These two measurements have different scopes and exclude the .NET host.
 
 ## v1.6.0 regression checks
 
@@ -52,7 +73,13 @@ one observation. GitHub’s reported status can change.
 
 ## .NET coverage
 
-The v1.6.0 Release run covered 2,512 of 2,931 production lines (85.70%) with no skipped tests.
+[Test-Coverage.ps1](../build/Test-Coverage.ps1) reads class-level Cobertura counts from
+production assemblies. The local thresholds are 90% of lines and 85% of branches.
+
+| Release | Production lines | Production branches | Skipped tests |
+| --- | ---: | ---: | ---: |
+| v1.7.0 | 2,815 / 2,960 (95.10%) | 1,531 / 1,746 (87.69%) | 0 |
+| v1.6.0 | 2,512 / 2,931 (85.70%) | 1,323 / 1,728 (76.56%) | 0 |
 
 The v1.5.0 Release run covered 2,439 of 2,880 production lines (84.69%) with no skipped tests.
 
@@ -68,6 +95,17 @@ adapters in the instrumented test process.
 ## Reporting for 10 to 20 sites
 
 One scheduled check per site every ten minutes produces 1,008 events per site in seven days.
+The v1.6.2 run included the retained job and portal selectors. History grouped events by
+job and portal, then looked up the latest names using the job and time index. Each row
+below summarizes 40 warm local requests per workload on a shared host.
+
+| v1.6.2 | Metric SELECTs per read | 10 sites, median / p95 (ms) | 20 sites, median / p95 (ms) |
+| --- | ---: | ---: | ---: |
+| Dashboard | 2 | 36.76 / 66.08 | 60.74 / 87.81 |
+| Jobs | 1 | 16.00 / 33.24 | 20.41 / 46.05 |
+| Run history | 1 | 22.07 / 28.05 | 37.80 / 48.49 |
+| MCP weekly summary | 1 | 17.56 / 22.37 | 35.42 / 52.22 |
+
 The v1.6.0 run verified the totals, chart buckets, history page, per-job streaks and MCP
 summary at both sizes. It confirmed two metric queries per dashboard read and one each
 for Jobs, Run history and the MCP weekly summary. This check targets consistency and

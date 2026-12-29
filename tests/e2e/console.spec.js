@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { inspectHistory } from "./history.js";
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./browser.js";
 import { provision } from "./server.js";
 
 test("Published console persists jobs across restart with a fresh session", async ({page}) => {

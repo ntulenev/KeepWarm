@@ -98,6 +98,13 @@ public sealed class StorageTests
         var totals = await archive.TotalsAsync(filter, token);
         Assert.Equal(Statistics.Measure(expected), totals.Statistics);
         Assert.Equal(totals.Statistics, report.Summary.Statistics);
+        var all = filter with { Portal = null };
+        var portals = await archive.PortalsAsync(all, token);
+        Assert.Equal(2, portals.Count);
+        Assert.Equal(totals.Statistics, portals[new("Shop")]);
+        Assert.Equal(Statistics.Measure([other]), portals[new("Other")]);
+        var empty = await archive.PortalsAsync(all with { Portal = new PortalName("Missing") }, token);
+        Assert.Empty(empty);
         Assert.Equal(121, totals.Manual);
         Assert.Equal(1, totals.Scheduled);
         Assert.Equal(totals.Statistics.Success, report.Buckets.Sum(b => b.Success));
@@ -195,7 +202,19 @@ public sealed class StorageTests
         await archive.AppendAsync([failure, Event(job, now.AddSeconds(-1), 12)], token);
         var recovery = await after.ClaimAsync(token);
         Assert.Equal("recovered", recovery!.Kind);
+        var filter = new RunQuery(job.Id.Value, null, null, null, null, null, null, "Shop").Filter(now);
+        var pending = await archive.IncidentsAsync(filter, token);
+        Assert.Equal(1, pending.AffectedJobs);
+        Assert.Equal(2, pending.Failures);
+        Assert.Equal(1, pending.AlertsOpened);
+        Assert.Equal(1, pending.AlertsRecovered);
+        Assert.Equal(2, pending.Unconfirmed);
+        Assert.Equal(failure.Time, pending.LastFailure);
         await after.AcknowledgeAsync(recovery.EventId, true, token);
+        Assert.Equal(1, (await archive.IncidentsAsync(filter, token)).Unconfirmed);
+        var empty = await archive.IncidentsAsync(filter with { Portal = new PortalName("Other") }, token);
+        Assert.Equal(0, empty.Failures);
+        Assert.Null(empty.LastFailure);
         Assert.Null(await after.ClaimAsync(token));
     }
 

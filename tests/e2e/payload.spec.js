@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./browser.js";
 import { provision } from "./server.js";
 
 test("Metadata edits preserve request bytes and multiline checks and deliberate edits replace them", async ({page}) => {
