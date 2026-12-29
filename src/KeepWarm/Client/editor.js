@@ -10,8 +10,8 @@ export function wireText(original, current) {
 
 /** @param {Document} doc @param {HTMLDialogElement} dialog @param {import("./types").Job} job
  * @param {import("./types").Command} command @param {(value:import("./types").Job)=>void} saved
- * @param {import("./types").Request} request @param {boolean} [example] */
-export function edit(doc, dialog, job, command, saved, request, example = false) {
+ * @param {import("./types").Request} request @param {()=>boolean} current @param {boolean} [example] */
+export function edit(doc, dialog, job, command, saved, request, current, example = false) {
     const {el} = elements(doc);
     const form = doc.createElement("form");
     form.className = "editor";
@@ -121,13 +121,16 @@ export function edit(doc, dialog, job, command, saved, request, example = false)
                 throw new Error("Choose a whole interval from 10 to 86,400 seconds.");
             if (enabled) {
                 const plan = await request("jobs/preview","POST",{ids:job ? [job.id] : [],draft:data});
+                if (!current() || !dialog.open || !form.isConnected) return;
                 const description = capacity(plan,data.intervalSeconds);
                 alert.textContent = "";
                 output.replaceChildren(el("div",description,plan.missed ? "danger" : ""));
-                if (action === "preview" || !form.isConnected ||
+                if (action === "preview" ||
                     (plan.missed && !confirm(description + "\nEnable anyway?"))) return;
             }
+            alert.textContent = "Saving…";
             const result = await command(job ? "jobs/" + job.id : "jobs", job ? "PUT" : "POST", job?.revision, data);
+            alert.textContent = "";
             if (result) saved(result);
         } catch (reason) {
             const field = Object.keys(reason.errors || {})[0];

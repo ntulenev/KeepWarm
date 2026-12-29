@@ -25,4 +25,20 @@ namespace KeepWarm.Models;
 /// Consecutive unexpected skips since the last attempt or maintenance slot.
 /// </param>
 public sealed record ScheduleEvidence(RunId Id, DateTimeOffset Due, string Outcome,
-    string? Reason, DateTimeOffset? Attempt, DateTimeOffset? Success, int Missed);
+    string? Reason, DateTimeOffset? Attempt, DateTimeOffset? Success, int Missed)
+{
+    /// <summary>
+    /// Revision owning the last observed slot.
+    /// </summary>
+    public Revision SlotRevision { get; init; } = new(1);
+
+    /// <summary>
+    /// Outcome of the last scheduled request, even if a newer slot was skipped.
+    /// </summary>
+    public string? AttemptOutcome { get; init; }
+
+    /// <summary>
+    /// Diagnostic for the last scheduled request.
+    /// </summary>
+    public string? AttemptReason { get; init; }
+}

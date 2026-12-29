@@ -329,17 +329,18 @@ public sealed class Archive : IArchive
         _ = command.Parameters.AddWithValue("marks", JobActivity.LIMIT);
         return $"""
             SELECT m.*, j.id AS schedule_id, slot.event_id AS slot_id, slot.due AS slot_due,
-                   slot.outcome AS slot_outcome, slot.reason AS slot_reason,
+                   slot.outcome AS slot_outcome, slot.reason AS slot_reason, slot.revision AS slot_revision,
+                   attempt.outcome AS attempt_outcome, attempt.reason AS attempt_reason,
                    attempt.started AS last_attempt, success.event_time AS last_success, missed.streak
             FROM unnest(@ids) j(id)
             LEFT JOIN keepwarm_jobs d ON d.id=j.id
             LEFT JOIN LATERAL (
-                SELECT event_id,due,outcome,reason FROM keepwarm_metrics
+                SELECT event_id,due,outcome,reason,revision FROM keepwarm_metrics
                 WHERE {SCHEDULE}
                 ORDER BY due DESC,event_id DESC LIMIT 1
             ) slot ON true
             LEFT JOIN LATERAL (
-                SELECT started FROM keepwarm_metrics WHERE {SCHEDULE} AND outcome<>'skipped'
+                SELECT started,outcome,reason FROM keepwarm_metrics WHERE {SCHEDULE} AND outcome<>'skipped'
                 ORDER BY due DESC,event_id DESC LIMIT 1
             ) attempt ON true
             LEFT JOIN LATERAL (
@@ -349,7 +350,8 @@ public sealed class Archive : IArchive
             LEFT JOIN LATERAL (
                 SELECT count(*)::int AS streak FROM keepwarm_metrics
                 WHERE {SCHEDULE} AND outcome='skipped' AND reason<>'maintenance'
-                AND due>coalesce((
+                AND revision>=coalesce(d.cadence_revision,1)
+                  AND due>coalesce((
                     SELECT due FROM keepwarm_metrics WHERE {SCHEDULE}
                     AND (outcome<>'skipped' OR reason='maintenance')
                     ORDER BY due DESC,event_id DESC LIMIT 1
@@ -397,7 +399,12 @@ public sealed class Archive : IArchive
                 schedules.Add(job, new(new(id), Timestamp(reader, "slot_due")!.Value,
                     (string)reader["slot_outcome"], reader["slot_reason"] as string,
                     Timestamp(reader, "last_attempt"), Timestamp(reader, "last_success"),
-                    reader["streak"] as int? ?? 0));
+                    reader["streak"] as int? ?? 0)
+                {
+                    SlotRevision = new((long)reader["slot_revision"]),
+                    AttemptOutcome = reader["attempt_outcome"] as string,
+                    AttemptReason = reader["attempt_reason"] as string
+                });
             }
         }
 

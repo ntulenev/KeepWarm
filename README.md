@@ -42,6 +42,10 @@ For example, four capacity skips and a successful manual check show **Ran 0/4** 
 **Passed 0/4**. The existing completed-check success rate is still 100%.
 
 **Needs attention** shows current conditions, even when you select a past range.
+A skipped slot leaves a preceding failed or cancelled scheduled attempt visible.
+After enabling a job or changing its interval, KeepWarm waits for the new first
+due time plus the request timeout and five seconds before reporting missing results.
+The deadline survives a restart. Manual checks do not clear scheduled failures.
 Choose **View runs** for that job’s scheduled history. Open the job to see its last
 scheduled attempt, last scheduled success, consecutive misses and next due time.
 
