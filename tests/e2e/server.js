@@ -54,8 +54,11 @@ export async function provision() {
             .trim().split(/\r?\n/).map(line => line.split(" = ")[1]);
         const [password,hash] = cli("password");
         const [key,digest] = cli("api-key");
+        const [reader,readerHash] = cli("api-key");
+        const [runner,runnerHash] = cli("api-key");
         writeFileSync(join(work,"appsettings.json"),JSON.stringify({
-            Access:{Admins:{operator:hash},Tokens:{robot:digest}},
+            Access:{Admins:{operator:hash},Tokens:{robot:digest,reader:readerHash,runner:runnerHash},
+                Permissions:{robot:["read","run","manage"],runner:["read","run"]}},
             Database:{ConnectionString:"Host=127.0.0.1;Port=" + dbPort +
                 ";Database=postgres;Username=testuser;Password=" + secret}
         }),{mode:0o600});
@@ -82,7 +85,7 @@ export async function provision() {
         const sql = command => execFileSync(join(bin,"psql"),["-h","127.0.0.1","-p",
             String(dbPort),"-U","testuser","-d","postgres","-X","-A","-t","-v","ON_ERROR_STOP=1",
             "-c",command],{env:{...process.env,PGPASSWORD:secret},encoding:"utf8",windowsHide:true}).trim();
-        return {url,password,key,start,stop,sql};
+        return {url,password,key,reader,runner,start,stop,sql};
     } catch (error) {
         await stop();
         throw error;

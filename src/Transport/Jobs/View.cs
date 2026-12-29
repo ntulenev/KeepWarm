@@ -226,5 +226,27 @@ public static class View
         };
     }
 
+    /// <summary>
+    /// Projects only non-sensitive configuration change metadata.
+    /// </summary>
+    /// <param name="changes">
+    /// Newest first.
+    /// </param>
+    /// <returns>
+    /// Change log page.
+    /// </returns>
+    public static object Changes(IReadOnlyList<AuditEntry> changes)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        return new
+        {
+            items = changes.Select(c => new
+            {
+                c.Sequence, c.Changed, c.Actor, c.Action, c.JobId, c.Revision
+            }),
+            before = changes.Count == HistoryFilter.PageSize ? changes[^1].Sequence : (long?)null
+        };
+    }
+
     private const int MARKS = 20;
 }

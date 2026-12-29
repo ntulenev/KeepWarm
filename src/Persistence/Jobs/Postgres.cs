@@ -58,6 +58,7 @@ public sealed class Postgres : IStorage, IAsyncDisposable
 
     /// <inheritdoc/>
     public async Task<bool> CommitAsync(Definition? before, Definition? after,
+        string actor, string action,
         CancellationToken token)
     {
         await using var command = _pool.CreateCommand();
@@ -83,13 +84,40 @@ public sealed class Postgres : IStorage, IAsyncDisposable
                 (object?)payload.ContentType ?? DBNull.Value);
             _ = command.Parameters.AddWithValue("enabled", after.Spec.Enabled);
         }
-        command.CommandText = after == null ? DELETE : before == null ? INSERT : UPDATE;
+        var mutation = after == null ? DELETE : before == null ? INSERT : UPDATE;
+        _ = command.Parameters.AddWithValue("actor", actor);
+        _ = command.Parameters.AddWithValue("action", action);
+        command.CommandText = $"""
+            WITH changed AS ({mutation} RETURNING id,revision)
+            INSERT INTO keepwarm_changes(actor,action,job_id,revision)
+                SELECT @actor,@action,id,revision FROM changed
+            """;
         try
         { return await command.ExecuteNonQueryAsync(token) == 1; }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
         {
             return false;
         }
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<AuditEntry>> ChangesAsync(long? before,
+        CancellationToken token)
+    {
+        await using var query = _pool.CreateCommand("""
+            SELECT sequence, changed, actor, action, job_id, revision
+            FROM keepwarm_changes CROSS JOIN keepwarm_settings WHERE sequence<@before
+                AND changed>=greatest(history_floor, now()-metrics_retention_days*interval '24 hours')
+            ORDER BY sequence DESC LIMIT 100
+            """);
+        _ = query.Parameters.AddWithValue("before", before ?? long.MaxValue);
+        await using var reader = await query.ExecuteReaderAsync(token);
+        var changes = new List<AuditEntry>();
+        while (await reader.ReadAsync(token))
+            changes.Add(new((long)reader["sequence"], new((DateTime)reader["changed"]),
+                (string)reader["actor"], (string)reader["action"], (Guid)reader["job_id"],
+                (long)reader["revision"]));
+        return changes;
     }
 
     /// <inheritdoc/>

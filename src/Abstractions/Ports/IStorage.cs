@@ -21,6 +21,12 @@ public interface IStorage
     /// <summary>
     /// Inserts, replaces or deletes one configuration conditionally.
     /// </summary>
+    /// <param name="actor">
+    /// Non-secret principal.
+    /// </param>
+    /// <param name="action">
+    /// Type of mutation.
+    /// </param>
     /// <param name="before">
     /// Expected version or null on creation.
     /// </param>
@@ -33,5 +39,20 @@ public interface IStorage
     /// <returns>
     /// Whether the change committed.
     /// </returns>
-    Task<bool> CommitAsync(Definition? before, Definition? after, CancellationToken token);
+    Task<bool> CommitAsync(Definition? before, Definition? after,
+        string actor, string action, CancellationToken token);
+
+    /// <summary>
+    /// Reads recent committed schedule changes.
+    /// </summary>
+    /// <param name="before">
+    /// Exclusive change number.
+    /// </param>
+    /// <param name="token">
+    /// Cancellation.
+    /// </param>
+    /// <returns>
+    /// Newest first.
+    /// </returns>
+    Task<IReadOnlyList<AuditEntry>> ChangesAsync(long? before, CancellationToken token);
 }

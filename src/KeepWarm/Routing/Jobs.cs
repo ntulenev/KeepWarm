@@ -19,6 +19,8 @@ internal static class Jobs
     /// </param>
     internal static void Map(WebApplication app)
     {
+        _ = app.MapGet("/api/changes", async (long? before, ISchedules service,
+            CancellationToken token) => Results.Ok(View.Changes(await service.ChangesAsync(before, token))));
         _ = app.MapGet("/api/dashboard", async (ISchedules service, IHistory history,
             [AsParameters] RunQuery query, string? window, CancellationToken token) =>
             Results.Ok(await SummaryAsync(service.Read(), history, query, window, token)));

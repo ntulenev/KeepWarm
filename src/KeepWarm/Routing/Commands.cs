@@ -62,6 +62,6 @@ internal static class Commands
         return new(action, id == null ? null : new(id.Value),
             revision == null ? null : new(revision.Value), draft?.Parse(),
             http.User.Identity!.Name!, Convert.ToHexString(digest),
-            key, confirmation, typedName);
+            key, confirmation, typedName, http.User.FindFirst("actor")!.Value);
     }
 }

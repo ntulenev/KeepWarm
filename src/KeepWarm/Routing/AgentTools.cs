@@ -57,35 +57,121 @@ internal sealed class AgentTools
                 _http.HttpContext!.RequestAborted);
         }
 
+        if (!_http.HttpContext!.User.IsInRole("manage")) return new { code = "forbidden" };
         var job = state.Jobs.FirstOrDefault(j => j.Job.Id.Value == jobId);
         return job == null ? new { code = "missing" } : View.Edit(job);
     }
 
     /// <summary>
-    /// Reads recent redacted events for one job or the whole service.
+    /// Reads a bounded page of redacted observations.
     /// </summary>
-    /// <param name="portal">
-    /// Optional portal label.
-    /// </param>
     /// <param name="jobId">
-    /// Optional schedule filter.
+    /// Schedule filter.
     /// </param>
     /// <param name="runId">
-    /// Specific run.
+    /// Direct lookup.
+    /// </param>
+    /// <param name="portal">
+    /// Group label.
+    /// </param>
+    /// <param name="from">
+    /// Inclusive timestamp.
+    /// </param>
+    /// <param name="to">
+    /// Exclusive timestamp.
+    /// </param>
+    /// <param name="outcome">
+    /// Result class.
+    /// </param>
+    /// <param name="trigger">
+    /// Manual or scheduled.
+    /// </param>
+    /// <param name="code">
+    /// HTTP status.
+    /// </param>
+    /// <param name="cursor">
+    /// Continuation from previous response.
     /// </param>
     /// <returns>
-    /// Recent retained outcomes.
+    /// Page and next cursor.
     /// </returns>
     [McpServerTool(Name = "history", ReadOnly = true)]
-    [Description("Inspect recent attempts and skipped slots. Filter by jobId or runId.")]
-    public async Task<object> HistoryAsync(Guid? jobId = null, Guid? runId = null, string? portal = null)
+    [Description("Inspect attempts and skips over seven days or a supplied range. Reuse from, to and cursor for the next page.")]
+    public async Task<object> HistoryAsync(Guid? jobId = null, Guid? runId = null,
+        string? portal = null, DateTimeOffset? from = null, DateTimeOffset? to = null,
+        string? outcome = null, string? trigger = null, int? code = null, string? cursor = null)
     {
         var state = _service.Read();
-        var filter = new RunQuery(jobId, null, null, null, null, null, null, portal)
+        var filter = new RunQuery(jobId, from, to, outcome, trigger, code, cursor, portal)
             .Filter(state.Now, "7d", runId);
         var rows = await _history.PageAsync(filter, _http.HttpContext!.RequestAborted);
         return RunQuery.Page(state, filter, rows);
     }
+
+    /// <summary>
+    /// Aggregates a week or a custom range without downloading raw events.
+    /// </summary>
+    /// <param name="jobId">
+    /// Schedule filter.
+    /// </param>
+    /// <param name="portal">
+    /// Group label.
+    /// </param>
+    /// <param name="from">
+    /// Inclusive timestamp.
+    /// </param>
+    /// <param name="to">
+    /// Exclusive timestamp.
+    /// </param>
+    /// <param name="outcome">
+    /// Result class.
+    /// </param>
+    /// <param name="trigger">
+    /// Manual or scheduled.
+    /// </param>
+    /// <param name="code">
+    /// HTTP status.
+    /// </param>
+    /// <returns>
+    /// Coverage, volume and latency.
+    /// </returns>
+    [McpServerTool(Name = "weekly_summary", ReadOnly = true)]
+    [Description("Summarize the last seven days or an explicit UTC range. Check partial coverage before interpreting zeros.")]
+    public async Task<object> SummaryAsync(Guid? jobId = null, string? portal = null,
+        DateTimeOffset? from = null, DateTimeOffset? to = null, string? outcome = null,
+        string? trigger = null, int? code = null)
+    {
+        var state = _service.Read();
+        var filter = new RunQuery(jobId, from, to, outcome, trigger, code, null, portal)
+            .Filter(state.Now, "7d");
+        var report = await _history.ReportAsync(filter, Array.Empty<JobId>(), _http.HttpContext!.RequestAborted);
+        var health = _history.Status;
+        var cutoff = health.Policy.Cutoff(state.Now);
+        var coverage = health.Policy.Coverage > cutoff ? health.Policy.Coverage : cutoff;
+        var t = report.Totals;
+        return new
+        {
+            filter.Period.From, filter.Period.To, portal, jobId, coverage,
+            partial = coverage > filter.Period.From || health.Dropped > 0 || health.WriteFailed,
+            health.Pending, health.Dropped,
+            totals = new { report.Manual, report.Scheduled, t.Success, t.Failed, t.Cancelled,
+                t.Skipped, t.Rate, t.Average, t.P95 }
+        };
+    }
+
+    /// <summary>
+    /// Reads the redacted schedule audit trail.
+    /// </summary>
+    /// <param name="before">
+    /// Previous continuation.
+    /// </param>
+    /// <returns>
+    /// Change page.
+    /// </returns>
+    [McpServerTool(Name = "changes", ReadOnly = true)]
+    [Description("List who changed schedules and when, newest first.")]
+    public async Task<object> ChangesAsync(long? before = null) =>
+        View.Changes(await _service.ChangesAsync(before, _http.HttpContext!.RequestAborted));
 
     /// <summary>
     /// Validates and executes one command for an agent.
@@ -125,6 +211,8 @@ internal sealed class AgentTools
         long? revision = null, Draft? draft = null, string? key = null,
         string? confirmation = null, string? typedName = null, CancellationToken token = default)
     {
+        if (!_http.HttpContext!.User.IsInRole(action == "run" ? "run" : "manage"))
+            return new { code = "forbidden" };
         try
         {
             var change = Commands.Create(_http.HttpContext!, action, id, revision, draft,

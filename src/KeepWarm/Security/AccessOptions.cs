@@ -16,6 +16,11 @@ internal sealed class AccessOptions
     public Dictionary<string, string> Tokens { get; set; } = [];
 
     /// <summary>
+    /// Explicit extra permissions for named tokens. The default is read only.
+    /// </summary>
+    public Dictionary<string, string[]> Permissions { get; set; } = [];
+
+    /// <summary>
     /// Validates every identity before allowing the host to accept traffic.
     /// </summary>
     /// <returns>
@@ -24,7 +29,10 @@ internal sealed class AccessOptions
     internal bool Valid()
     {
         const int digestLength = 64;
-        return Admins.Count > 0 && Admins.All(p => !string.IsNullOrWhiteSpace(p.Key)
+        return Permissions.All(p => Tokens.ContainsKey(p.Key)
+                && p.Value.All(v => v is "read" or "run" or "manage"))
+            && Tokens.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count() == Tokens.Count
+            && Admins.Count > 0 && Admins.All(p => !string.IsNullOrWhiteSpace(p.Key)
             && Credentials.Valid(p.Value))
             && Tokens.All(p => !string.IsNullOrWhiteSpace(p.Key)
                 && p.Value is { Length: digestLength } && p.Value.All(Uri.IsHexDigit));

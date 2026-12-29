@@ -440,6 +440,21 @@ export function mount(doc, root, request, version, logout) {
                 (h.writeFailed ? "Retrying writes" : "Writer active")),
             el("p","Last cleanup · " + (h.lastCleanup ? time(h.lastCleanup) : "Pending") +
                 " · " + h.deleted + " deleted" + (h.cleanupFailed ? " · Cleanup failed" : "")));
+        const changes = el("section","","change-log");
+        const older = button("Show schedule changes",async () => {
+            try {
+                const page = await request("changes" + (older.dataset.before ? "?before=" + older.dataset.before : ""));
+                for (const item of page.items) {
+                    const name = state.jobs.find(j => j.id === item.jobId)?.name || item.jobId;
+                    changes.append(el("small",time(item.changed) + " · " + item.actor),
+                        el("div",item.action + " · " + name + " · revision " + item.revision));
+                }
+                older.hidden = !page.before;
+                older.dataset.before = page.before;
+                older.textContent = "Older changes";
+                if (!page.items.length) changes.append(el("small","No retained schedule changes"));
+            } catch (e) { changes.textContent = e.message; }
+        });
         const alerts = el("section");
         dialog.append(el("h3","Failure and recovery alerts"),alerts);
         request("settings/alerts").then(rule => {
@@ -496,6 +511,7 @@ export function mount(doc, root, request, version, logout) {
             describe();
             dialog.append(portals,status,label,actions);
         }
+        dialog.append(el("h3","Change log"),changes,older);
     };
     get("refresh").onclick = () => refresh();
     get("add").onclick = () => editor();

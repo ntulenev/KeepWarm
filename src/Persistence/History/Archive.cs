@@ -79,6 +79,7 @@ public sealed class Archive : IArchive, IAsyncDisposable
     {
         const int size = 5000;
         await using var expire = _pool.CreateCommand("""
+            DELETE FROM keepwarm_changes WHERE changed<@before;
             UPDATE keepwarm_incidents SET failures=ARRAY(
                 SELECT ts FROM unnest(failures) ts WHERE ts>=@before)
             WHERE failures[array_length(failures,1)]<@before;
