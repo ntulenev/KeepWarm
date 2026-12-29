@@ -201,14 +201,71 @@ public sealed class TimingTests
         Assert.Equal("cancelled", Assert.Single(store.Read().Runs).Outcome);
     }
 
+    [Theory]
+    [InlineData(10, 8)]
+    [InlineData(20, 8)]
+    [InlineData(20, 20)]
+    public async Task AlignedSitesShareCapacityWithoutLosingCadenceAsync(int sites, int workers)
+    {
+        var clock = new Clock();
+        var store = new Registry(clock, Options.Create(new Limits { Workers = workers }));
+        var jobs = Enumerable.Range(0, sites).Select(_ => Add(store, 600).Id).ToArray();
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var served = new HashSet<JobId>();
+        for (var tick = 1; tick <= 3; tick++)
+        {
+            clock.Advance(600);
+            _ = store.Dispatch();
+            _ = store.Dispatch();
+            var state = store.Read();
+            Assert.Equal(workers, state.Jobs.Count(j => j.Active != null));
+            Assert.Equal((sites - workers) * tick, state.Runs.Count(r => r.Skip == "capacity"));
+            Assert.All(state.Jobs, job => Assert.Equal(clock.Now.AddSeconds(600), job.Next));
+            for (var worker = 0; worker < workers; worker++)
+            {
+                var attempt = await store.TakeAsync(limit.Token);
+                Assert.Equal(clock.Now, attempt.Due);
+                _ = served.Add(attempt.Job.Id);
+                store.Finish(attempt, new(200, null, 50));
+            }
+
+            Assert.Equal(Math.Min(sites, workers * tick), served.Count);
+            Assert.Equal(jobs, store.Read().Jobs.Select(j => j.Job.Id));
+        }
+    }
+
+    [Fact]
+    public async Task ManualStartsKeepPriorityAndRemovalRetiresTheSlotAsync()
+    {
+        var clock = new Clock();
+        var store = Create(clock);
+        var first = Add(store);
+        var second = Add(store);
+        _ = store.Dispatch(first.Id);
+        var manual = await store.TakeAsync(CancellationToken.None);
+        _ = Assert.Throws<InvalidOperationException>(() => store.Publish(first.Id, null));
+        store.Finish(manual, new(200, null, 1));
+        clock.Advance(60);
+        _ = store.Dispatch();
+        var scheduled = await store.TakeAsync(CancellationToken.None);
+        Assert.Equal(first.Id, scheduled.Job.Id);
+        store.Finish(scheduled, new(200, null, 1));
+        store.Publish(first.Id, null);
+        store.Finish(scheduled, new(200, null, 1));
+        clock.Advance(60);
+        _ = store.Dispatch();
+        Assert.Equal(second.Id, Assert.Single(store.Read().Jobs).Active!.JobId);
+        Assert.DoesNotContain(store.Read().Runs, run => run.Skip == "capacity" && run.JobId == first.Id);
+    }
+
     private static Registry Create(Clock clock) => new(clock,
         Options.Create(new Limits { Workers = 1, History = 3 }));
 
-    private static Definition Add(Registry registry)
+    private static Definition Add(Registry registry, int seconds = 60)
     {
         var job = new Definition(new(Guid.NewGuid()), new(1),
             new(new("Fixture"), new("Test schedule"), new("https://example.test"),
-                new(60), new(90), true, new("GET", null, null)));
+                new(seconds), new(90), true, new("GET", null, null)));
         registry.Publish(job.Id, job);
         return job;
     }

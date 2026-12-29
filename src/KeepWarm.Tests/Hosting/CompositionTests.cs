@@ -28,7 +28,7 @@ public sealed class CompositionTests
         Assert.Same(services.GetRequiredService<IPolicy>(), services.GetRequiredService<IConnector>());
         Assert.Same(services.GetRequiredService<IHistory>(), services.GetRequiredService<IMetricPipeline>());
         Assert.Same(services.GetRequiredService<IPortalStore>(), services.GetRequiredService<INotificationOutbox>());
-        Assert.Throws<InvalidOperationException>(() => services.GetRequiredService<IExecutor>());
+        _ = Assert.Throws<InvalidOperationException>(services.GetRequiredService<IExecutor>);
         using var first = services.CreateScope();
         using var second = services.CreateScope();
         Assert.Same(first.ServiceProvider.GetRequiredService<IDatabasePool>(),
@@ -50,15 +50,15 @@ public sealed class CompositionTests
         Assert.False(settings.Configured);
         var rejected = await Assert.ThrowsAsync<RejectedException>(() => settings.AlertsAsync(true, 3, token));
         Assert.Equal("webhook_missing", rejected.Code);
-        await Assert.ThrowsAsync<InvalidFieldException>(() => settings.AlertsAsync(false, 0, token));
+        _ = await Assert.ThrowsAsync<InvalidFieldException>(() => settings.AlertsAsync(false, 0, token));
         await settings.AlertsAsync(false, 3, token);
         Assert.False((await settings.AlertsAsync(token)).Enabled);
-        await Assert.ThrowsAsync<RejectedException>(() => settings.MaintainAsync(default, null, end, token));
+        _ = await Assert.ThrowsAsync<RejectedException>(() => settings.MaintainAsync(default, null, end, token));
         var job = new Definition(new(Guid.NewGuid()), new(1),
             new(new("Fixture"), new("Test schedule"), new("https://example.test"),
                 new(600), new(10), true, new("GET", null, null)));
         registry.Publish(job.Id, job);
-        await Assert.ThrowsAsync<InvalidFieldException>(() =>
+        _ = await Assert.ThrowsAsync<InvalidFieldException>(() =>
             settings.MaintainAsync(default, end, end, token));
         await settings.MaintainAsync(default, null, end, token);
         Assert.Equal(end, Assert.Single(registry.Read().Windows).Ends);

@@ -61,7 +61,8 @@ public static class View
             url = spec.Target.Address.OriginalString,
             intervalSeconds = spec.Interval.Seconds,
             timeoutSeconds = spec.Timeout.Seconds,
-            spec.Enabled
+            spec.Enabled,
+            view.Next
         };
     }
 

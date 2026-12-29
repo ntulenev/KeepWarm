@@ -85,6 +85,10 @@ public sealed class ApprovalTests
         var id = jobs[0].GetProperty("id").GetGuid();
         client.DefaultRequestHeaders.IfMatch.ParseAdd("\"1\"");
         _ = (await client.PostAsync($"/api/jobs/{id}/resume", null)).EnsureSuccessStatusCode();
+        var editor = await client.GetFromJsonAsync<JsonElement>($"/api/jobs/{id}");
+        var scheduled = await client.GetFromJsonAsync<JsonElement>("/api/jobs");
+        Assert.Equal(scheduled[0].GetProperty("next").GetDateTimeOffset(),
+            editor.GetProperty("next").GetDateTimeOffset());
         Assert.Equal(HttpStatusCode.PreconditionFailed,
             (await client.PostAsync($"/api/jobs/{id}/pause", null)).StatusCode);
     }
