@@ -42,6 +42,22 @@ public sealed record HistoryFilter(
     PortalName? Portal = null)
 {
     /// <summary>
+    /// Selects live jobs in scope independently of event-level filters.
+    /// </summary>
+    /// <param name="snapshot">
+    /// Current configuration.
+    /// </param>
+    /// <returns>
+    /// Jobs matching the requested portal and identifier.
+    /// </returns>
+    public IEnumerable<JobView> VisibleJobs(Snapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        return snapshot.Jobs.Where(j => (Job == null || j.Job.Id == Job) &&
+            (Portal == null || j.Job.Spec.Portal == Portal));
+    }
+
+    /// <summary>
     /// Validated result class.
     /// </summary>
     public string? Outcome { get; } =

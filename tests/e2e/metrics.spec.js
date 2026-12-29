@@ -44,6 +44,19 @@ test("Durable metrics survive restart and follow shared retention", async ({page
         expect((await get("dashboard?portal=Other")).totals.failed).toBe(0);
         expect(summary.jobs[0].streak).toBe(1);
         expect(summary.history.days).toBe(7);
+        const catalogue = await get("catalogue?window=7d");
+        expect(catalogue.jobs).toEqual(summary.jobs);
+        expect(catalogue.chart).toEqual([]);
+        expect(catalogue.totals).toBeNull();
+        const history = await get("runs?window=7d&includeSummary=true&outcome=success");
+        expect(history.items.map(row => row.id)).toEqual([old]);
+        expect(history.summary.totals).toEqual({manual:1,scheduled:1});
+        expect(history.summary.oldest).toEqual(summary.oldest);
+        expect(history.summary.jobs[0].marks).toEqual([]);
+        expect(history.summary.from).toEqual(history.from);
+        expect(history.summary.to).toEqual(history.to);
+        expect(await get("runs?window=7d")).not.toHaveProperty("summary");
+        expect(JSON.stringify([catalogue,history])).not.toContain("hidden");
         const reader = {Authorization:"Bearer " + app.reader};
         const runner = {Authorization:"Bearer " + app.runner};
         const endpoint = api + "jobs/" + saved.id;
@@ -78,6 +91,27 @@ test("Durable metrics survive restart and follow shared retention", async ({page
         await page.getByLabel("Password",{exact:true}).fill(app.password);
         await page.getByRole("button",{name:"Open dashboard"}).click();
         await page.getByText("Scheduler active").waitFor();
+        const reports = [];
+        page.on("request",request => {
+            const url = new URL(request.url());
+            if (["/api/catalogue","/api/dashboard","/api/runs"].includes(url.pathname))
+                reports.push(url.pathname);
+        });
+        await Promise.all([page.waitForResponse(r => r.url().includes("/api/catalogue?")),
+            page.getByRole("link",{name:"Jobs",exact:true}).click()]);
+        await expect(page.getByText("Catalogue",{exact:true})).toBeVisible();
+        await page.getByRole("link",{name:"Run history"}).click();
+        await expect(page.locator("button.runrow")).toHaveCount(1);
+        await page.getByRole("button",{name:"7d",exact:true}).click();
+        await expect(page.locator("button.runrow")).toHaveCount(2);
+        await page.getByLabel("Any outcome").selectOption("success");
+        await expect(page.locator("button.runrow")).toHaveCount(1);
+        await expect(page.getByText(/1 manual · 1 scheduled/)).toBeVisible();
+        expect(reports).toContain("/api/runs");
+        expect(reports).toContain("/api/catalogue");
+        expect(reports).not.toContain("/api/dashboard");
+        await page.getByRole("link",{name:"Dashboard",exact:true}).click();
+        await expect(page.getByText("0.0%",{exact:true})).toBeVisible();
         await page.getByRole("button",{name:"7d",exact:true}).click();
         await expect(page.getByText("50.0%")).toBeVisible();
         await expect(page.getByText(/1 manual · 1 scheduled/)).toBeVisible();

@@ -157,7 +157,7 @@ internal static class Sessions
         var read = HttpMethods.IsGet(http.Request.Method);
         return route switch
         {
-            "/api/dashboard" or "/api/runs" or "/api/runs/{id:guid}" or "/api/changes" => read,
+            "/api/dashboard" or "/api/catalogue" or "/api/runs" or "/api/runs/{id:guid}" or "/api/changes" => read,
             "/api/jobs" => read || http.User.IsInRole("manage"),
             "/api/jobs/{id:guid}/run" => http.User.IsInRole("run"),
             "/api/jobs/{id:guid}" or "/api/jobs/{id:guid}/resume" or "/api/jobs/{id:guid}/pause"

@@ -148,11 +148,11 @@ internal sealed class AgentTools
         var state = _service.Read();
         var filter = new RunQuery(jobId, from, to, outcome, trigger, code, null, portal)
             .Filter(state.Now, "7d");
-        var report = await _history.ReportAsync(filter, [], _http.HttpContext!.RequestAborted);
+        var report = await _history.TotalsAsync(filter, _http.HttpContext!.RequestAborted);
         var health = _history.Status;
         var cutoff = health.Policy.Cutoff(state.Now);
         var coverage = health.Policy.Coverage > cutoff ? health.Policy.Coverage : cutoff;
-        var t = report.Totals;
+        var t = report.Statistics;
         return new
         {
             filter.Period.From,

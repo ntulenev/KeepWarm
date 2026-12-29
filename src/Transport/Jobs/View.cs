@@ -130,7 +130,7 @@ public static class View
             url = spec.Target.Safe,
             intervalSeconds = spec.Interval.Seconds,
             timeoutSeconds = spec.Timeout.Seconds,
-            marks = events.Take(MARKS).Select(r => Event(r)),
+            marks = events.Take(JobActivity.LIMIT).Select(r => Event(r)),
             spec.Enabled,
             view.Next,
             active = Event(view.Active),
@@ -167,9 +167,6 @@ public static class View
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(status);
         var period = filter.Period;
-        var jobs = snapshot.Jobs.Where(j => (filter.Job == null || j.Job.Id == filter.Job)
-            && (filter.Portal == null || j.Job.Spec.Portal == filter.Portal)).ToArray();
-        var byJob = report.Marks.ToLookup(r => r.JobId);
         var byBucket = report.Buckets.ToDictionary(b => b.Key);
         var chart = new List<object>();
         for (var start = period.From; start < period.To;)
@@ -183,7 +180,90 @@ public static class View
             chart.Add(new { start, end, stats.Success, stats.Failed, stats.Skipped });
             start = end;
         }
-        var totals = report.Totals;
+        var totals = report.Summary.Statistics;
+        var counts = new
+        {
+            report.Summary.Manual,
+            report.Summary.Scheduled,
+            totals.Success,
+            totals.Failed,
+            totals.Skipped,
+            totals.Cancelled,
+            totals.Rate,
+            totals.Average,
+            totals.P95,
+            running = filter.VisibleJobs(snapshot).Count(j => j.Active != null)
+        };
+        return Frame(snapshot, filter, status, report.Activity, counts, report.Oldest, chart);
+    }
+
+    /// <summary>
+    /// Renders just the job catalogue and its recent activity.
+    /// </summary>
+    /// <param name="snapshot">
+    /// Current server state.
+    /// </param>
+    /// <param name="filter">
+    /// Selected range and jobs.
+    /// </param>
+    /// <param name="activity">
+    /// Recent marks and retained streaks.
+    /// </param>
+    /// <param name="status">
+    /// History diagnostics.
+    /// </param>
+    /// <returns>
+    /// Job list and common navigation context.
+    /// </returns>
+    public static object Catalogue(Snapshot snapshot, HistoryFilter filter, JobActivity activity, HistoryStatus status)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(filter);
+        ArgumentNullException.ThrowIfNull(activity);
+        return Frame(snapshot, filter, status, activity);
+    }
+
+    /// <summary>
+    /// Supplies navigation and range counts for a run history page.
+    /// </summary>
+    /// <param name="snapshot">
+    /// Current server state.
+    /// </param>
+    /// <param name="filter">
+    /// Selected events.
+    /// </param>
+    /// <param name="page">
+    /// Counts and events from a single read.
+    /// </param>
+    /// <param name="status">
+    /// History diagnostics.
+    /// </param>
+    /// <returns>
+    /// Range information and available jobs.
+    /// </returns>
+    public static object History(Snapshot snapshot, HistoryFilter filter, HistoryPage page, HistoryStatus status)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(filter);
+        ArgumentNullException.ThrowIfNull(page);
+        var range = filter with { Job = null };
+        return Frame(snapshot, range, status, totals: new { page.Manual, page.Scheduled }, oldest: page.Oldest);
+    }
+
+    private static object Frame(Snapshot snapshot, HistoryFilter filter, HistoryStatus status,
+        JobActivity? activity = null, object? totals = null, DateTimeOffset? oldest = null,
+        List<object>? chart = null)
+    {
+        ArgumentNullException.ThrowIfNull(status);
+        var period = filter.Period;
+        var marks = activity?.Marks ?? [];
+        var byJob = marks.ToLookup(r => r.JobId);
+        int Streak(JobView job)
+        {
+            return status.Pending == 0 &&
+            activity?.Streaks.TryGetValue(job.Job.Id, out var retained) == true ? retained : job.Streak;
+        }
+
         var cutoff = status.Policy.Cutoff(snapshot.Now);
         var coverage = status.Policy.Coverage > cutoff ? status.Policy.Coverage : cutoff;
         return new
@@ -208,35 +288,22 @@ public static class View
                 status.LastCleanup,
                 status.Deleted
             },
-            report.Oldest,
-            totals = new
-            {
-                report.Manual,
-                report.Scheduled,
-                totals.Success,
-                totals.Failed,
-                totals.Skipped,
-                totals.Cancelled,
-                totals.Rate,
-                totals.Average,
-                totals.P95,
-                running = jobs.Count(j => j.Active != null)
-            },
-            chart,
+            oldest,
+            totals,
+            chart = chart ?? [],
             portals = snapshot.Jobs.GroupBy(j => j.Job.Spec.Portal).OrderBy(g => g.Key.Value, StringComparer.Ordinal)
                 .Select(g => new
                 {
                     name = g.Key.Value,
                     jobs = g.Count(),
                     enabled = g.Count(j => j.Job.Spec.Enabled),
-                    failing = g.Count(j => j.Streak > 0),
+                    failing = g.Count(j => Streak(j) > 0),
                     maintenance = snapshot.Windows.Where(w => w.Portal == g.Key && w.Ends > snapshot.Now)
                         .Select(w => new { w.Starts, w.Ends, active = w.Includes(snapshot.Now) }).FirstOrDefault()
                 }),
-            jobs = jobs.Select(j => Row(status.Pending == 0 &&
-                report.Streaks?.TryGetValue(j.Job.Id, out var retained) == true
-                    ? j with { Streak = retained } : j, byJob[j.Job.Id])),
-            filters = report.Marks.DistinctBy(r => r.JobId)
+            jobs = filter.VisibleJobs(snapshot).Select(j =>
+                Row(j with { Streak = Streak(j) }, byJob[j.Job.Id])),
+            filters = marks.DistinctBy(r => r.JobId)
                 .Select(r => new { id = r.JobId.Value, r.Name })
         };
     }
@@ -267,6 +334,4 @@ public static class View
             before = changes.Count == HistoryFilter.LIMIT ? changes[^1].Sequence : (long?)null
         };
     }
-
-    private const int MARKS = 20;
 }

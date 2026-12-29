@@ -58,6 +58,15 @@ request aggregates matching events in a repeatable-read transaction. The server 
 time buckets and fetches at most 20 marks per current job. Direct links also consult the
 active requests and a bounded tail of up to 256 recent events.
 
+The dashboard sends two SQL statements together. The first totals UTC bucket counts and
+computes the exact nearest-rank p95 once over the entire range. The second retrieves recent
+marks and computes streaks over retained history, even for jobs with no marks in that range.
+The Jobs screen needs only this second statement. The MCP weekly summary needs only a
+single aggregate query. The history screen reads its page and portal-wide counts together,
+including when a filter leaves the page empty. Older pages reuse the original time bounds
+and the event timestamp plus ID cursor. Each request reads committed events without a cache
+or precomputed summaries.
+
 At startup the host reloads the latest completed attempt, success and failure timestamps and
 failure streak for each retained job. The scheduler starts fresh intervals and never replays
 missed HTTP calls. Increasing the shared retention window preserves a persistent lower

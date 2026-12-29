@@ -86,6 +86,7 @@ export function mount(doc, root, request, version, logout) {
         if (!kind || changed) dialog.close();
         if (!kind && dialog.childElementCount) dialog.replaceChildren();
         if (changed) {
+            state = undefined;
             events = [];
             cursor = loadedPage = undefined;
             get("list").replaceChildren();
@@ -104,7 +105,7 @@ export function mount(doc, root, request, version, logout) {
         if (value) params.set(key,value); else params.delete(key);
         cursor = loadedPage = undefined;
         history.replaceState(null,"","#" + section + "?" + params);
-        if (key === "portal") return;
+        if (key === "portal" || key === "window") return;
         if (section !== "history" && state) render(new Set());
         else refresh();
     }
@@ -319,8 +320,23 @@ export function mount(doc, root, request, version, logout) {
             if (reading && token === serial && !closed) get("updated").textContent = "Loading history…";
         },1000);
         try {
+            const query = summaryQuery();
+            const browsing = section === "history";
+            if (browsing) {
+                for (const k of ["jobId","outcome","trigger","code"])
+                    if (params.get(k)) query.set(k,params.get(k));
+                query.set("includeSummary","true");
+            }
+            const page = query.toString();
+            if (more && cursor && state && page === loadedPage) {
+                query.set("cursor",cursor);
+                query.set("from",state.from);
+                query.set("to",state.to);
+            }
+            const endpoint = browsing ? "runs" : section === "jobs" ? "catalogue" : "dashboard";
+            const result = await request(endpoint + "?" + query);
             /** @type {State} */
-            const data = await request("dashboard?" + summaryQuery());
+            const data = browsing ? result.summary : result;
             if (closed || token !== serial) return;
             if (state && data.instance !== state.instance) {
                 dialog.close(); editing = false; events = []; loadedPage = undefined;
@@ -329,24 +345,14 @@ export function mount(doc, root, request, version, logout) {
             const arrivals = new Set(data.jobs.filter(j => state && j.marks.length &&
                 state.jobs.find(old => old.id === j.id)?.marks[0]?.id !== j.marks[0].id)
                 .map(j => j.marks[0].id));
-            if (section === "history") {
-                const query = new URLSearchParams();
-                for (const k of ["portal","jobId","outcome","trigger","code","from","to"])
-                    if (params.get(k)) query.set(k,params.get(k));
-                query.set("window",range);
-                const page = query.toString();
-                if (!query.has("from")) query.set("from",data.from);
-                if (!query.has("to")) query.set("to",data.to);
-                if (more && cursor) query.set("cursor",cursor);
-                const history = await request("runs?" + query);
-                if (closed || token !== serial) return;
-                if (more) events.push(...history.items);
+            if (browsing) {
+                if (more && loadedPage === page) events.push(...result.items);
                 else if (loadedPage === page && events.length > 100) {
-                    const ids = new Set(history.items.map((/** @type {Run} */ r) => r.id));
-                    events = [...history.items,...events.filter(r =>
-                        !ids.has(r.id) && Date.parse(r.time) >= Math.max(Date.parse(data.history.cutoff),Date.parse(query.get("from"))))];
-                } else events = history.items;
-                if (more || loadedPage !== page || events.length <= 100) cursor = history.cursor;
+                    const ids = new Set(result.items.map((/** @type {Run} */ r) => r.id));
+                    events = [...result.items,...events.filter(r =>
+                        !ids.has(r.id) && Date.parse(r.time) >= Math.max(Date.parse(data.history.cutoff),Date.parse(data.from)))];
+                } else events = result.items;
+                if (more || loadedPage !== page || events.length <= 100) cursor = result.cursor;
                 loadedPage = page;
             }
             state = data;

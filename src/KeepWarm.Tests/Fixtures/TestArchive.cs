@@ -34,13 +34,35 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
     public Task<ImmutableArray<Run>> PageAsync(HistoryFilter filter, CancellationToken token) =>
         Task.FromResult(Select(filter).ToImmutableArray());
 
+    public Task<RunTotals> TotalsAsync(HistoryFilter filter, CancellationToken token)
+    {
+        var rows = Select(filter).ToArray();
+        return Task.FromResult(new RunTotals(Statistics.Measure(rows),
+            rows.Count(r => r.Due == null), rows.Count(r => r.Due != null && r.Skip == null)));
+    }
+
+    public Task<JobActivity> ActivityAsync(HistoryFilter filter, DateTimeOffset cutoff,
+        IReadOnlyList<JobId> jobs, CancellationToken token) =>
+        Task.FromResult(new JobActivity([.. Select(filter).Where(r => jobs.Contains(r.JobId))],
+            []));
+
+    public Task<HistoryPage> BrowseAsync(HistoryFilter filter, DateTimeOffset cutoff, CancellationToken token)
+    {
+        var rows = registry.Read().Runs.Where(filter.Period.Includes)
+            .Where(r => filter.Portal == null || r.Portal == filter.Portal).ToArray();
+        return Task.FromResult(new HistoryPage([.. Select(filter)],
+            rows.Count(r => r.Due == null), rows.Count(r => r.Due != null && r.Skip == null),
+            registry.Read().Runs.FirstOrDefault(r => r.Time >= cutoff)?.Time));
+    }
+
     public Task<Report> MeasureAsync(HistoryFilter filter, DateTimeOffset cutoff,
         IReadOnlyList<JobId> jobs, CancellationToken token)
     {
         var rows = Select(filter).ToImmutableArray();
-        return Task.FromResult(new Report(Statistics.Measure(rows),
-            rows.Count(r => r.Due == null), rows.Count(r => r.Due != null && r.Skip == null),
-            rows.LastOrDefault()?.Time, [], rows));
+        var summary = new RunTotals(Statistics.Measure(rows),
+            rows.Count(r => r.Due == null), rows.Count(r => r.Due != null && r.Skip == null));
+        return Task.FromResult(new Report(summary, rows.LastOrDefault()?.Time, [],
+            new(rows, [])));
     }
 
     public Task<ImmutableArray<Health>> RestoreAsync(DateTimeOffset cutoff, CancellationToken token) =>
@@ -49,7 +71,12 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
     private IEnumerable<Run> Select(HistoryFilter f) => registry.Read().Runs.Reverse()
         .Where(f.Period.Includes).Where(r => f.Job == null || r.JobId == f.Job)
         .Where(r => f.Run == null || r.Id == f.Run)
-        .Where(r => f.Outcome == null || r.Outcome == f.Outcome);
+        .Where(r => f.Outcome == null || r.Outcome == f.Outcome)
+        .Where(r => f.Portal == null || r.Portal == f.Portal)
+        .Where(r => f.Code == null || r.Result?.Code == f.Code)
+        .Where(r => f.Trigger == null || f.Trigger == "manual" == (r.Due == null))
+        .Where(r => f.Before == null || r.Time < f.Before ||
+            (r.Time == f.Before && r.Id.Value.CompareTo(f.Tie!.Value) < 0));
 
     public Task<ImmutableArray<Maintenance>> WindowsAsync(CancellationToken token) =>
         Task.FromResult(ImmutableArray<Maintenance>.Empty);

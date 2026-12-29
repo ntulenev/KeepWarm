@@ -178,6 +178,30 @@ public sealed class History : IHistory, IMetricPipeline, IDisposable
     }
 
     /// <inheritdoc/>
+    public Task<RunTotals> TotalsAsync(HistoryFilter filter, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        return _archive.TotalsAsync(Restrict(filter, _policy.Cutoff(_clock.GetUtcNow())), token);
+    }
+
+    /// <inheritdoc/>
+    public Task<JobActivity> ActivityAsync(HistoryFilter filter, IReadOnlyList<JobId> jobs,
+        CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        var cutoff = _policy.Cutoff(_clock.GetUtcNow());
+        return _archive.ActivityAsync(Restrict(filter, cutoff), cutoff, jobs, token);
+    }
+
+    /// <inheritdoc/>
+    public Task<HistoryPage> BrowseAsync(HistoryFilter filter, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        var cutoff = _policy.Cutoff(_clock.GetUtcNow());
+        return _archive.BrowseAsync(Restrict(filter, cutoff), cutoff, token);
+    }
+
+    /// <inheritdoc/>
     public Task<Report> ReportAsync(HistoryFilter filter, IReadOnlyList<JobId> jobs,
         CancellationToken token)
     {
