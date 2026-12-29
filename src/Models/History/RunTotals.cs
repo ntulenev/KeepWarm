@@ -15,4 +15,10 @@ namespace KeepWarm.Models;
 public sealed record RunTotals(
     Statistics Statistics,
     int Manual,
-    int Scheduled);
+    int Scheduled)
+{
+    /// <summary>
+    /// Recorded scheduled outcomes in this same reporting window.
+    /// </summary>
+    public ScheduleTotals Schedule { get; init; } = new(Scheduled, 0, 0);
+}

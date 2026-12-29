@@ -203,7 +203,8 @@ public static class View
             totals.P95,
             running = filter.VisibleJobs(snapshot).Count(j => j.Active != null)
         };
-        return Frame(snapshot, filter, status, report.Activity, counts, report.Oldest, chart);
+        return Frame(snapshot, filter, status, report.Activity, counts, report.Oldest, chart,
+            schedule: report.Summary.Schedule);
     }
 
     /// <summary>
@@ -260,9 +261,79 @@ public static class View
             choices: page.Choices);
     }
 
+    /// <summary>
+    /// Maps live health separately from measurements for the selected time range.
+    /// </summary>
+    /// <param name="snapshot">
+    /// Current jobs and maintenance windows.
+    /// </param>
+    /// <param name="filter">
+    /// Selected time range and job scope.
+    /// </param>
+    /// <param name="activity">
+    /// Current scheduled results from the retained history.
+    /// </param>
+    /// <param name="status">
+    /// Writer and retention diagnostics.
+    /// </param>
+    /// <param name="schedule">
+    /// Eligible window totals, omitted on the catalogue.
+    /// </param>
+    public static object Warming(Snapshot snapshot, HistoryFilter filter, JobActivity activity,
+        HistoryStatus status, ScheduleTotals? schedule)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(filter);
+        ArgumentNullException.ThrowIfNull(activity);
+        ArgumentNullException.ThrowIfNull(status);
+        var jobs = filter.VisibleJobs(snapshot).Select(job =>
+        {
+            var health = WarmingStatus.Inspect(job, snapshot,
+                activity.Schedules.GetValueOrDefault(job.Job.Id), status.WriterHealthy);
+            var evidence = health.Evidence;
+            return new
+            {
+                id = job.Job.Id.Value,
+                name = job.Job.Spec.Name.Value,
+                portal = job.Job.Spec.Portal.Value,
+                health.State,
+                health.Reason,
+                health.Attention,
+                job.Next,
+                runId = evidence?.Id.Value,
+                due = evidence?.Due,
+                lastAttempt = evidence?.Attempt,
+                lastSuccess = evidence?.Success,
+                missed = evidence?.Missed ?? 0
+            };
+        }).ToArray();
+
+        return new
+        {
+            snapshot.Now,
+            filter.Period.From,
+            filter.Period.To,
+            partial = status.Policy.Cutoff(snapshot.Now) > filter.Period.From ||
+                status.Policy.Coverage > filter.Period.From || !status.WriterHealthy || status.Pending > 0,
+            slots = schedule == null ? null : new
+            {
+                schedule.Eligible,
+                schedule.Attempted,
+                schedule.Succeeded,
+                schedule.Missed,
+                schedule.SuccessRate,
+                schedule.ExecutionRate
+            },
+            jobs,
+            portals = jobs.GroupBy(j => j.portal).OrderBy(g => g.Key, StringComparer.Ordinal)
+                .Select(g => new { name = g.Key, attention = g.Count(j => j.Attention) })
+        };
+    }
+
     private static object Frame(Snapshot snapshot, HistoryFilter filter, HistoryStatus status,
         JobActivity? activity = null, object? totals = null, DateTimeOffset? oldest = null,
-        List<object>? chart = null, IReadOnlyList<HistoryChoice>? choices = null)
+        List<object>? chart = null, IReadOnlyList<HistoryChoice>? choices = null,
+        ScheduleTotals? schedule = null)
     {
         ArgumentNullException.ThrowIfNull(status);
         var period = filter.Period;
@@ -279,6 +350,7 @@ public static class View
         {
             snapshot.Instance,
             snapshot.Started,
+            warming = activity == null ? null : Warming(snapshot, filter, activity, status, schedule),
             snapshot.Now,
             snapshot.Heartbeat,
             scheduler = new

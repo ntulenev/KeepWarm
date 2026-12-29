@@ -51,12 +51,21 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
     public Task<RunTotals> TotalsAsync(HistoryFilter filter, CancellationToken token)
     {
         var rows = Select(filter).ToArray();
-        return Task.FromResult(new RunTotals(Statistics.Measure(rows),
-            rows.Count(r => r.Due == null), rows.Count(r => r.Due != null && r.Skip == null)));
+        return Task.FromResult(Totals(rows));
+    }
+
+    private static RunTotals Totals(IReadOnlyCollection<Run> rows)
+    {
+        var scheduled = rows.Count(r => r.Due != null && r.Skip == null);
+        return new(Statistics.Measure(rows), rows.Count(r => r.Due == null), scheduled)
+        {
+            Schedule = new(scheduled, rows.Count(r => r.Due != null && r.Outcome == "success"),
+                rows.Count(r => r.Skip is "busy" or "capacity" or "delayed"))
+        };
     }
 
     public Task<JobActivity> ActivityAsync(HistoryFilter filter,
-        IReadOnlyList<JobId> jobs, CancellationToken token) =>
+        IReadOnlyList<JobId> jobs, CancellationToken token, DateTimeOffset? cutoff = null) =>
         Task.FromResult(new JobActivity([.. Select(filter).Where(r => jobs.Contains(r.JobId))]));
 
     public Task<HistoryPage> BrowseAsync(HistoryFilter filter, DateTimeOffset cutoff, CancellationToken token)
@@ -75,8 +84,7 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
         IReadOnlyList<JobId> jobs, CancellationToken token)
     {
         var rows = Select(filter).ToImmutableArray();
-        var summary = new RunTotals(Statistics.Measure(rows),
-            rows.Count(r => r.Due == null), rows.Count(r => r.Due != null && r.Skip == null));
+        var summary = Totals(rows);
         return Task.FromResult(new Report(summary, rows.LastOrDefault()?.Time, [],
             new(rows)));
     }
