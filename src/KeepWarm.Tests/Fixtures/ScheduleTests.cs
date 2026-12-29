@@ -27,6 +27,11 @@ public sealed class ScheduleTests
             timeoutSeconds = 5,
             expectedCode = 204
         };
+        var preview = await client.PostAsJsonAsync("/api/jobs/preview", new { draft = job });
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        var json = await preview.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("private-value", json);
+        Assert.Equal(1, JsonSerializer.Deserialize<JsonElement>(json).GetProperty("peak").GetInt32());
         var result = await client.PostAsJsonAsync("/api/configuration", new { format = 1, jobs = new[] { job } });
         Assert.Equal(HttpStatusCode.OK, result.StatusCode);
         var file = await client.GetFromJsonAsync<JsonElement>("/api/configuration");

@@ -31,10 +31,22 @@ test("Admin transfer, bulk actions, audit entries, observer permissions and toke
         await page.getByLabel("Schedule file").setInputFiles({
             name:"jobs.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(data))
         });
-        page.on("dialog", dialog => dialog.accept());
+        const prompts = [];
+        let cancelResume = true;
+        page.on("dialog", dialog => {
+            prompts.push(dialog.message());
+            if (cancelResume && dialog.message().includes("Resume 2")) {
+                cancelResume = false;
+                return dialog.dismiss();
+            }
+            return dialog.accept();
+        });
         await page.getByRole("button",{name:"Import paused"}).click();
         await expect(page.getByText(/2 paused jobs imported/)).toBeVisible();
         expect((await jobs()).every(j=>!j.enabled)).toBe(true);
+        const [download] = await Promise.all([page.waitForEvent("download"),
+            page.getByRole("button",{name:"Export all jobs"}).click()]);
+        expect(download.suggestedFilename()).toMatch(/\.json$/);
         const exported = await (await page.request.get(api+"configuration")).json();
         expect(exported.jobs).toHaveLength(2);
         expect(exported.jobs[0]).toMatchObject({expectedCode:201,retries:1,contains:"ready",slowMs:500});
@@ -44,7 +56,12 @@ test("Admin transfer, bulk actions, audit entries, observer permissions and toke
         await page.getByRole("button",{name:"Manage jobs"}).click();
         await page.getByText("Select all",{exact:true}).click();
         await page.getByText("Resume selected").click();
+        await expect(page.getByText("No changes made.",{exact:true})).toBeVisible();
+        expect((await jobs()).every(j=>!j.enabled)).toBe(true);
+        await page.getByText("Resume selected").click();
         await expect.poll(async () => (await jobs()).filter(j=>j.enabled).length).toBe(2);
+        expect(prompts.at(-1)).toContain("Peak 2 due together");
+        expect(prompts.at(-1)).toContain("Resume 2 selected jobs?");
         const windowLength = () => app.sql(
             "SELECT extract(epoch FROM ends-starts)::int FROM keepwarm_maintenance");
         await page.getByLabel("Maintenance minutes").fill("3");
@@ -57,6 +74,8 @@ test("Admin transfer, bulk actions, audit entries, observer permissions and toke
         await expect(page.getByText("1 updated.",{exact:true})).toBeVisible();
         await page.keyboard.press("Escape");
         await page.getByRole("button",{name:"Settings"}).click();
+        await page.getByRole("button",{name:"Show configuration changes"}).click();
+        await expect(page.locator(".change-log")).toContainText("admin:operator");
         await page.getByLabel("Minutes from now").fill("1");
         await page.getByText("Start maintenance",{exact:true}).click();
         await expect.poll(windowLength).toBe("60");
@@ -79,6 +98,8 @@ test("Admin transfer, bulk actions, audit entries, observer permissions and toke
         expect((await page.request.get(api+"configuration")).status()).toBe(403);
         expect((await page.request.get(api+"jobs/"+exported.jobs[0].id)).status()).toBe(403);
         expect((await page.request.post(api+"jobs",{headers:observer,data:draft(3)})).status()).toBe(403);
+        expect((await page.request.post(api+"jobs/preview",{headers:observer,data:{draft:draft(3)}}))
+            .status()).toBe(403);
         expect((await page.request.get(api+"runs.csv")).status()).toBe(200);
         const rotated = await app.rotate();
         const status = async key => (await page.request.get(api+"jobs",{headers:{Authorization:"Bearer "+key}})).status();

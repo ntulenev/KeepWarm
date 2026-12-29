@@ -253,7 +253,7 @@ export function mount(doc, root, request, version, readOnly, logout) {
                 dialog.close();
                 if (example && !saved.enabled) open("job",saved.id);
                 else refresh();
-            },state?.now || new Date().toISOString(),example);
+            },request,example);
         } catch { editing = false; expired(); }
     }
     /** @param {Job} job @param {string} verb */
