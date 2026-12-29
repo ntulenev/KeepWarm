@@ -1,12 +1,72 @@
 # KeepWarm
 
-Self-hosted HTTP scheduler and backoffice for keeping services warm and triggering recurring work.
-Schedule a specific URL with GET, POST, PUT or DELETE. Inspect the response code, duration, failures
-and recovery from a browser or an MCP client. The UI shows the release version from the host assembly.
+KeepWarm calls HTTP endpoints on a schedule and shows operators which calls failed, why,
+and when they recovered. Run the .NET 10 host alongside PostgreSQL on an always-on server.
+The backoffice, REST clients and MCP agents share the same schedules and retained results.
+
+![KeepWarm dashboard showing six jobs, hourly request activity and recent results](docs/screenshots/dashboard.png)
+
+## Investigate a failure
+
+1. Select **7d** or **Custom**, then choose the portal. Check the coverage notice before interpreting a quiet period.
+2. Select a failed bar or open **Run history**. Filter by job, outcome, trigger or HTTP status.
+3. Open a run for its UTC timestamps and diagnostic. Open the job to check its failure streak, recent durations and next due time.
+4. Before planned work, open **Settings → Portal maintenance** and enter a duration. Scheduled slots are recorded as skips until the window ends.
+
+| Recent failures | Job details |
+| --- | --- |
+| [![Run history filtered to failed calls](docs/screenshots/history.png)](docs/screenshots/history.png) | [![Job details with failure streak and recent latency](docs/screenshots/job.png)](docs/screenshots/job.png) |
+
+These screenshots use synthetic data in the published backoffice. Select a screenshot to enlarge it.
+
+## How it works
+
+```mermaid
+flowchart LR
+    Browser[Backoffice] -->|HTTPS session| Host[KeepWarm]
+    Agent[Chat agent] -->|Bearer token via MCP or REST| Host
+    Host -->|Save schedules and settings| DB[(PostgreSQL)]
+    DB -->|Restore jobs and health| Timer[Scheduler]
+    Host -->|Manual run| Timer
+    Timer -->|Due slot| Pool[Bounded workers]
+    Pool -->|HTTP request| Service[Portal endpoint]
+    Pool -->|Outcome| Writer[Metric writer]
+    Timer -->|Skipped slot| Writer
+    Writer -->|Redacted batches| DB
+    DB -->|Aggregates and history| Host
+    DB -->|Incident transition| Sender[Webhook worker]
+    Sender -->|Opening or recovery| Receiver[Alert receiver]
+    Cleanup[Cleanup worker] -->|Expire old rows| DB
+```
+
+```mermaid
+sequenceDiagram
+    participant S as Scheduler
+    participant W as Worker
+    participant P as Portal
+    participant D as PostgreSQL
+    participant A as Alert receiver
+    S->>S: Advance next due time
+    alt Maintenance, overlap or no capacity
+        S-->>D: Queue a skipped slot and reason
+    else Worker available
+        S->>W: Reserve the job and freeze its revision
+        W->>P: Send one request with a deadline
+        P-->>W: HTTP response or timeout
+        W-->>D: Queue a redacted result keyed by run ID
+        opt Alerts enabled outside maintenance
+            alt Failure threshold reached
+                D-->>A: Webhook worker sends opening
+            else First success after an open incident
+                D-->>A: Webhook worker sends recovery
+            end
+        end
+    end
+```
 
 ## Run locally
 
-Install .NET SDK 10, Node.js 24 with npm, PowerShell 7 and PostgreSQL. Use a dedicated empty database
+Install .NET SDK 10, Node.js 24 with npm, PowerShell 7 and PostgreSQL 15 or newer. Use a dedicated empty database
 owned by the application role. The role needs permission to create and alter its own tables and indexes.
 Run a single instance. No default administrator, token or jobs are provided.
 
@@ -29,6 +89,9 @@ Edit the ignored `src/KeepWarm/appsettings.json` before starting the host.
 - Under `Access.Admins`, add one property per login with the Identity v3 password hash as its value.
 - Under `Access.Tokens`, add one property per agent name with the **token hash** as its value.
   Keep the raw bearer token in the agent's secret store. Leave this object empty to disable agent access.
+- Every named token has read access. Add privileges per name under `Access.Permissions`.
+  For example, `{"dispatcher":["read","run"],"editor":["read","manage"]}` grants two different roles.
+  Tokens carried over from v0.1.0 default to read-only until assigned permissions.
 - Set `Database.ConnectionString` to an Npgsql connection string containing Host, Database, Username
   and the local connection credentials. Restrict file access to the service account.
 - Set `Network.SelfHosts` to every hostname that routes to this deployment. The default allows
@@ -48,17 +111,53 @@ Use the isolated test suite below to see a real loopback exchange. Only enable l
 destinations and operations you are authorized to use. Host KeepWarm separately from services
 that can sleep. Regular HTTP traffic cannot prevent a deployment, shutdown or forced recycle.
 
+## History and alerts
+
+![Shared history, storage health and alert controls](docs/screenshots/settings.png)
+
+**Settings → History** controls one retention window across all portals. The default is **7 days**.
+Choose 1–365 whole days and review the cutoff and estimated rows affected before confirming.
+A reduction immediately hides older rows, including direct links. Increasing the window later
+cannot recover expired data. PostgreSQL stores the policy and applies the same window to the
+schedule change log. Cleanup runs at startup and hourly, deleting metrics in 5,000-row batches.
+Failed cleanup retries after one minute. Records exactly at the cutoff remain visible.
+
+- Completion time determines when an attempt counts. A skipped slot uses its scheduled time.
+  The selected range includes its start and excludes its end. Times are stored in UTC.
+- Manual and scheduled counts include cancellations. Skips are separate. Success percentage,
+  mean latency and nearest-rank p95 include only successful and failed attempts.
+- Dashboards for ranges over a day automatically refresh every five minutes. Use the
+  refresh button for a current reading. Large weekly reports can take tens of seconds.
+  See [measured limits](docs/verification.md#weekly-volume-rehearsal).
+- A partial history notice indicates limited coverage or missing writes. Check queued and
+  dropped rows and the last cleanup in **Settings**. A new database starts with empty history.
+- Set `Webhook.Endpoint` in private host settings to an HTTPS receiver and optionally set
+  `Webhook.ConsoleOrigin` to the HTTPS origin of the console. Restart, open **Settings** and
+  enable delivery. The default threshold is three consecutive failures. Valid values are 1–100.
+  Skips and cancellations have no effect. During maintenance the incident rule ignores
+  observations for the affected portal. Ending maintenance resumes scheduled calls on cadence.
+- A notification is a JSON POST with `eventId`, `jobId`, `portal`, `kind` (`opened` or `recovered`),
+  `time` and `history`. The history link is relative when the console origin is unset.
+  The event ID is also the `Idempotency-Key`. A committed reservation precedes each send.
+  Delivery is at most once. A crash or failed request can leave an unconfirmed notification.
+  Disabling the rule clears active incident state and unsent alerts.
+
 ## State and limits
 
-PostgreSQL stores job names, descriptions, exact request definitions, enabled state and revisions.
-The host loads them at startup. Enabled schedules start one full interval after loading.
-Only the editable job response contains query values and request bodies. Keep credentials out of
-all job fields. Back up the database and protect access to its contents.
+PostgreSQL stores job definitions, revisions, portal assignments, maintenance windows, history,
+incident state, the schedule change log and shared settings. The host restores jobs and retained
+health at startup. Enabled schedules start one full interval after loading. Existing jobs start
+under **Ungrouped**. Portal names are case-sensitive. Rename or move a job in the editor.
+A historical record keeps the name, portal and revision at dispatch.
 
-- Sessions expire after eight hours. Restart clears sessions, approvals, retry keys, counters,
-  charts and history. No application log files are written.
-- Defaults are 100 jobs, eight concurrent calls, a one-second tick, 8 MiB responses and up to
-  50,000 finished attempts and skips for at most 24 hours. Adjust the four bounds in `Limits`.
+- Only the editable job response contains query values and request bodies. Keep credentials
+  out of every job field, including descriptions and URL paths. Protect the database and backups.
+- Sessions expire after eight hours. Restart clears sessions, approvals and manual retry keys.
+  The host keeps a short in-memory tail for immediate lookups. A bounded queue retries failed
+  metric writes every two seconds. An abrupt shutdown can lose unflushed results and an extended
+  outage can overflow the queue. Neither case causes an HTTP request to be replayed.
+- `Limits` defaults to 100 jobs, eight concurrent calls, 8 MiB responses and 50,000 queued
+  records. The scheduler checks due slots once per second.
 - Intervals range from 10 seconds to 24 hours. Deadlines range from 1 to 120 seconds.
   POST and PUT accept up to 64 KiB of UTF-8 JSON or plain text. Browsing linked assets,
   JavaScript execution, outbound credentials, redirects and automatic retries are unsupported.
@@ -70,34 +169,55 @@ all job fields. Back up the database and protect access to its contents.
 ## REST and MCP
 
 Send `Authorization: Bearer <raw-token>` over HTTPS. Agents need no admin login or cookie.
-An agent can read exact jobs and perform the same job operations as an operator. Use a separate
+Use a separate
 high-entropy key per agent. Browser clients use the HTTP-only session cookie and `X-CSRF`
 returned by `GET /api/session`. Sign in with `POST /api/session` using `loginName` and `password`,
 then bootstrap again. Sign out with `DELETE /api/session`.
 
 Point a Streamable HTTP MCP client supporting a static Authorization header at
 `https://localhost:7443/mcp`. Use a reachable HTTPS URL when the agent runs elsewhere.
-The tools are `jobs`, `history` and `command`. Use `jobs` without arguments for status or provide
-`jobId` for editable settings. Use `history` with optional `jobId` or `runId` to read recent results.
+
+| Permission | MCP tools and REST access |
+| --- | --- |
+| read | `jobs` without an ID, `weekly_summary`, `history`, `changes` and corresponding redacted GET routes |
+| run | `command` with action `run`, including confirmed manual writes |
+| manage | `jobs` with a job ID for editable fields, and create, edit, pause, resume or remove commands. This includes enabling scheduled writes. |
+| Browser administrator | All operations, including shared retention, maintenance and alerts |
+
+The run and manage grants are independent. Keep agent credentials separate.
+Use `weekly_summary` for counts, rate and latency over the last seven days. It accepts
+`portal`, `jobId`, `from`, `to`, `outcome`, `trigger` and `code`. The `history` tool accepts the
+same filters plus `runId` and `cursor`. A history page returns at most 100 records.
+Reuse its `from`, `to`, filters and `cursor` to read the next page. Use ISO 8601 timestamps
+with a UTC offset. The change log covers committed schedule edits, including creation,
+pause, resume and deletion. It excludes payloads, session identifiers and manually triggered runs.
+
 The command actions are `create`, `edit`, `pause`, `resume`, `run` and `remove`. Supply `id` and
 `revision` on existing jobs, a unique `key` on run, and a complete `draft` on create and edit.
 
 | REST endpoint | Operation |
 | --- | --- |
-| GET /api/dashboard | Window of 1h, 6h or 24h via `window`. Optional `jobId` |
-| GET /api/jobs | Filter by `search`, `method`, `enabled`, `outcome` |
+| GET /api/dashboard | 1h (default), 6h, 24h or 7d via `window`, or `from` and `to`. Accepts the history filters |
+| GET /api/jobs | Filter by `portal`, `search`, `method`, `enabled`, `outcome` |
 | GET /api/jobs/{id} | Read editable job and ETag |
 | POST /api/jobs, PUT /api/jobs/{id} | Create or replace a job |
 | POST /api/jobs/{id}/pause, /resume, /run | Change state or request immediate execution |
 | DELETE /api/jobs/{id} | Remove the local schedule |
-| GET /api/runs | Filter by `jobId`, `from`, `to`, `outcome`, `trigger`, `code` and `cursor` |
+| GET /api/runs | Default last hour. Filter by `portal`, `jobId`, `from`, `to`, `outcome`, `trigger`, `code` and `cursor` |
 | GET /api/runs/{id} | Inspect a redacted run or skip |
+| GET /api/changes | Return up to 100 changes. Supply the returned `before` for older entries |
+| GET /api/settings/history?days=2 | Preview a reduction with `expected`, `cutoff` and `count` |
+| PUT /api/settings/history | Send integer `days`, previous `expected` and `confirmed` after reviewing the reduction |
+| PUT /api/settings/maintenance | Send `portal`, optional `starts` and `ends`. A null end clears the window |
+| GET or PUT /api/settings/alerts | Read delivery state or set `enabled` and `threshold` |
+| GET /health, GET /ready | Public HTTPS liveness with version and dependency readiness |
 
 Example paused draft
 
 ```json
 {
-  "name": "Storefront",
+  "name": "Catalog search",
+  "portal": "Storefront",
   "description": "Warm the catalogue before visitors arrive.",
   "method": "GET",
   "url": "https://shop.example.test/catalog",
@@ -153,5 +273,10 @@ For a published deployment place a separately provisioned `appsettings.json` bes
 `KeepWarm.dll`. Configure an HTTPS certificate for the deployment hostname. Change to the
 publish directory and run `dotnet KeepWarm.dll`. The app creates its schema on first startup.
 No GitHub Actions are used.
+
+Before upgrading an existing deployment, follow [backup and recovery](docs/recovery.md).
+Run `node tests/e2e/screenshots.js` after publishing to refresh the illustrated examples.
+The separate `node tests/e2e/benchmark.js` exercise provisions a disposable six-million-row
+database. Reserve several GiB of free space and allow time for index creation.
 
 See [architecture](docs/architecture.md) and [release verification](docs/verification.md).

@@ -19,7 +19,6 @@ export function mount(doc, root, request, version, logout) {
         <a href="#history"><svg viewBox="0 0 20 20"><path d="M2 3v5h5M2 8a8 8 0 1 1 1 7M10 5v6l4 2"/></svg>Run history</a>
       </nav>
       <footer><b id="instance"></b><small id="release"></small>
-        <small>Schedules and history are stored in PostgreSQL.</small>
         <button id="logout">Sign out</button></footer>
     </aside>
     <main id="workspace">
@@ -40,7 +39,9 @@ export function mount(doc, root, request, version, logout) {
     get("logout").onclick = logout;
     /** @type {State} */
     let state;
-    let reading = false;
+    let reading = false, lastRead = 0;
+    const dayMs = 24 * 60 * 60 * 1000;
+    const longReportRefreshMs = 5 * 60 * 1000;
     let serial = 0, closed = false, editing = false, pending = false;
     let section = "", range = "1h", selected = "", kind = "";
     let params = new URLSearchParams();
@@ -283,6 +284,7 @@ export function mount(doc, root, request, version, logout) {
             "Check history in Settings · " + h.pending + " queued · " + h.dropped + " dropped" : "";
         if (section === "dashboard") report.append(views.metrics(state),views.timeline(state));
         if (section !== "jobs") report.append(el("small",
+            (params.has("from") ? time(state.from) + " – " + time(state.to) + " · " : "") +
             (state.totals.manual ?? 0) + " manual · " + (state.totals.scheduled ?? 0) + " scheduled · " +
             (state.partial ? "Partial history · Coverage from " + time(state.coverage) + " · " : "") +
             (state.oldest ? "Oldest record " + time(state.oldest) : "No retained records"),"coverage"));
@@ -313,6 +315,9 @@ export function mount(doc, root, request, version, logout) {
     async function refresh(more = false) {
         reading = true;
         const token = ++serial;
+        const loading = setTimeout(() => {
+            if (reading && token === serial && !closed) get("updated").textContent = "Loading history…";
+        },1000);
         try {
             /** @type {State} */
             const data = await request("dashboard?" + summaryQuery());
@@ -345,6 +350,7 @@ export function mount(doc, root, request, version, logout) {
                 loadedPage = page;
             }
             state = data;
+            lastRead = Date.now();
             const focus = /** @type {HTMLElement} */(doc.activeElement)?.dataset?.focus;
             render(arrivals);
             if (focus) /** @type {HTMLElement} */(root.querySelector('[data-focus="' + focus + '"]'))
@@ -368,7 +374,7 @@ export function mount(doc, root, request, version, logout) {
             if (reason.code === "missing") return expired();
             get("updated").textContent = "Stale · " + (state ? time(state.now) : "Retrying");
             get("updated").className = "failure";
-        } finally { if (token === serial) reading = false; }
+        } finally { clearTimeout(loading); if (token === serial) reading = false; }
     }
     function summaryQuery() {
         const query = new URLSearchParams({window:range});
@@ -427,7 +433,7 @@ export function mount(doc, root, request, version, logout) {
                 const preview = await request("settings/history?days=" + value);
                 if (preview.expected !== h.days) throw new Error("Settings changed. Reopen this panel.");
                 const prompt = "Keep " + value + " days for all portals. Cutoff " +
-                    time(preview.cutoff) + ". About " + preview.count + " older records will expire permanently.";
+                    time(preview.cutoff) + ". About " + preview.count + " older run records will expire permanently. Schedule changes follow the same cutoff.";
                 info.textContent = prompt;
                 if (!confirm(prompt)) return;
                 await request("settings/history","PUT",{days:value,expected:h.days,confirmed:true});
@@ -437,7 +443,7 @@ export function mount(doc, root, request, version, logout) {
         },"primary");
         dialog.append(el("h2","Settings"),el("h3","History"),
             el("p","One window for all portals. Expired records cannot be restored."),label,info,save,
-            el("h3","Storage health"),el("p",h.pending + " queued · " + Math.ceil(h.lagSeconds) + " s lag · " + h.dropped + " dropped · " +
+            el("h3","History status"),el("p",h.pending + " queued · " + Math.ceil(h.lagSeconds) + " s lag · " + h.dropped + " dropped · " +
                 (h.writeFailed ? "Retrying writes" : "Writer active")),
             el("p","Last cleanup · " + (h.lastCleanup ? time(h.lastCleanup) : "Pending") +
                 " · " + h.deleted + " deleted" + (h.cleanupFailed ? " · Cleanup failed" : "")));
@@ -516,7 +522,11 @@ export function mount(doc, root, request, version, logout) {
     };
     get("refresh").onclick = () => refresh();
     get("add").onclick = () => editor();
-    function visible() { if (!doc.hidden && !reading) refresh(); }
+    function visible() {
+        if (doc.hidden || reading) return;
+        const wide = state && Date.parse(state.to)-Date.parse(state.from) > dayMs;
+        if (!wide || kind || Date.now()-lastRead >= longReportRefreshMs) refresh();
+    }
     const timer = setInterval(visible,5000);
     doc.addEventListener("visibilitychange", visible);
     window.addEventListener("popstate",navigate);

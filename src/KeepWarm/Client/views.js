@@ -75,7 +75,9 @@ export function createViews(doc, open, history) {
             const summary = el("div");
             const name = button(j.name,() => open("job",j.id),"link");
             name.dataset.focus = j.id;
-            summary.append(name,el("small"," · " + j.portal));
+            const heading = el("div","","job-heading");
+            heading.append(name,el("small",j.portal));
+            summary.append(heading);
             const target = el("div","","target");
             target.append(el("b",j.method),el("code",j.url));
             target.title = j.url;

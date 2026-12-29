@@ -26,7 +26,6 @@ export function edit(doc, dialog, job, command, saved, now) {
         <label>Timeout (s)<input name="timeoutSeconds" type="number" min="1" max="120" required></label></div>
       <small>10 seconds to 24 hours. Slots are skipped if a request is still running.</small>
       <output></output><p role="alert"></p>
-      <small>Schedules and redacted history are stored in PostgreSQL.</small>
       <div class="actions"><button value="paused">Save paused</button>
         <button class="primary" value="enabled">Save and enable</button></div>`;
     form.querySelector("h2").textContent = job ? "Edit job" : "Add job";

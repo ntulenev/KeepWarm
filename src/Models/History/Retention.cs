@@ -47,5 +47,5 @@ public sealed record Retention(
     /// <summary>
     /// Initial retention period in days.
     /// </summary>
-    public const int DefaultDays = 7;
+    public const int WEEK = 7;
 }

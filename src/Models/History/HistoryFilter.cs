@@ -44,5 +44,5 @@ public sealed record HistoryFilter(
     /// <summary>
     /// Maximum number of returned events per request.
     /// </summary>
-    public const int PageSize = 100;
+    public const int LIMIT = 100;
 }

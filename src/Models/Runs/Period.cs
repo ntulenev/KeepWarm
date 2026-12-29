@@ -37,7 +37,7 @@ public sealed record Period(
             null or "1h" => (1, 1),
             "6h" => (mediumHours, mediumStep),
             "24h" => (day, dayStep),
-            "7d" => (day * Retention.DefaultDays, (int)TimeSpan.FromHours(1).TotalMinutes),
+            "7d" => (day * Retention.WEEK, (int)TimeSpan.FromHours(1).TotalMinutes),
             _ => throw new InvalidFieldException("window", "Use 1h, 6h, 24h or 7d.")
         };
         return new(now.AddHours(-hours), now, TimeSpan.FromMinutes(step));
