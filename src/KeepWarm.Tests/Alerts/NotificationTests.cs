@@ -25,7 +25,7 @@ public sealed class NotificationTests
         using var host = new Portal();
         using var target = new ChannelFixture();
         var webhook = new WebhookOptions { Endpoint = new Uri("https://hook.example.test/") };
-        var channels = new Delivery(target, Options.Create(webhook), Options.Create(new MessagingOptions()));
+        var channels = new Delivery(target, Options.Create(webhook), Options.Create(new MessagingOptions()), store);
         var clock = new Clock { Now = DateTimeOffset.UtcNow.AddDays(10) };
         using var worker = new Digests(store, host.Services.GetRequiredService<IHistory>(), channels, clock);
         await worker.SendAsync(false, token);
@@ -35,6 +35,33 @@ public sealed class NotificationTests
         Assert.Collection(target.Requests,
             daily => Assert.Contains("daily", daily.Payload),
             weekly => Assert.Contains("weekly", weekly.Payload));
+        await using var results = pool.DataSource.CreateCommand(
+            "SELECT count(*) FROM keepwarm_receipts WHERE channel='webhook' AND outcome='accepted'");
+        Assert.Equal(2L, await results.ExecuteScalarAsync(token));
+    }
+
+    [PostgresFact]
+    public async Task ReservationsSurviveInterruptionsAndExpireWithHistoryAsync()
+    {
+        var token = CancellationToken.None;
+        await using var pool = await LocalDatabase.CreatePoolAsync();
+        _ = await new Postgres(pool).LoadAsync(token);
+        var store = new PortalStore(pool);
+        var now = DateTimeOffset.UtcNow;
+        var item = new DeliveryEvent(Guid.NewGuid().ToString(), "opened", now);
+        await store.ReserveAsync(item, ["webhook", "smtp"], token);
+        await store.CompleteAsync(item.Key, "webhook", "accepted", token);
+        await store.CompleteAsync(item.Key, "webhook", "rejected", token);
+        var restarted = new PortalStore(pool);
+        _ = await Assert.ThrowsAsync<Npgsql.PostgresException>(() =>
+            restarted.ReserveAsync(item, ["webhook", "smtp"], token));
+        await using var query = pool.DataSource.CreateCommand("""
+            SELECT string_agg(channel || '=' || outcome, ',' ORDER BY channel)
+            FROM keepwarm_receipts
+            """);
+        Assert.Equal("smtp=unknown,webhook=accepted", await query.ExecuteScalarAsync(token));
+        _ = await new Archive(pool).PurgeAsync(now.AddMinutes(1), token);
+        Assert.Equal(DBNull.Value, await query.ExecuteScalarAsync(token));
     }
 
     [Fact]
@@ -76,8 +103,8 @@ public sealed class NotificationTests
             To = "operator@example.test"
         }.Valid());
         var webhook = new WebhookOptions { Endpoint = new Uri("https://hook.example.test/") };
-        var channels = new Delivery(target, Options.Create(webhook), Options.Create(messaging));
-        Assert.True(await channels.SendAsync("opening", new { kind = "opened" }, "test",
+        var channels = new Delivery(target, Options.Create(webhook), Options.Create(messaging), new ReceiptLog());
+        Assert.True(await channels.SendAsync("opening", new { kind = "opened" }, new("test", "opened", DateTimeOffset.UtcNow),
             CancellationToken.None));
         Assert.Equal(2, target.Requests.Count);
         Assert.All(target.Requests, r => Assert.DoesNotContain(token, r.Payload));
@@ -98,7 +125,7 @@ public sealed class NotificationTests
         var options = new WebhookOptions { Endpoint = new Uri(target.Url) };
         using var delivery = new Notifier(services.GetRequiredService<INotificationOutbox>(),
             new Delivery(services.GetRequiredService<IHttpClientFactory>(), Options.Create(options),
-                Options.Create(new MessagingOptions())), Options.Create(options));
+                Options.Create(new MessagingOptions()), new ReceiptLog()), Options.Create(options));
         var notice = new Notice(new(Guid.NewGuid()), new(Guid.NewGuid()), new("Shop"), "recovered", DateTimeOffset.UtcNow);
         Assert.True(await delivery.SendAsync(notice, CancellationToken.None));
         var envelope = await received.Task;

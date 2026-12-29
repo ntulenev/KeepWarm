@@ -10,7 +10,7 @@ namespace KeepWarm.Persistence;
 /// <summary>
 /// Persists operational settings and the durable notification queue.
 /// </summary>
-public sealed class PortalStore : IPortalStore, INotificationOutbox
+public sealed class PortalStore : IPortalStore, INotificationOutbox, IReceipts
 {
     /// <summary>
     /// Accesses the shared connection pool.
@@ -68,7 +68,7 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox
     public async Task<AlertRule> AlertsAsync(CancellationToken token)
     {
         await using var query = _pool.CreateCommand("""
-            SELECT alerts_enabled, failure_threshold, daily_since, weekly_since,
+            SELECT alerts_enabled, failure_threshold, daily_since, weekly_since, notify_missed,
                 (SELECT count(*) FROM keepwarm_notifications n JOIN keepwarm_metrics m USING (event_id)
                     JOIN keepwarm_jobs j ON j.id=m.job_id AND m.revision>=j.health_revision
                     WHERE attempted IS NULL) AS pending,
@@ -81,15 +81,17 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox
         _ = await reader.ReadAsync(token);
         return new((bool)reader["alerts_enabled"], (int)reader["failure_threshold"],
             (long)reader["pending"], (long)reader["failed"],
-            reader["daily_since"] is DateTime, reader["weekly_since"] is DateTime);
+            reader["daily_since"] is DateTime, reader["weekly_since"] is DateTime,
+            (bool)reader["notify_missed"]);
     }
 
     /// <inheritdoc/>
     public async Task AlertsAsync(bool enabled, int threshold, CancellationToken token,
-        bool? daily = null, bool? weekly = null, string actor = "system")
+        bool? daily = null, bool? weekly = null, string actor = "system", bool? missed = null)
     {
         await using var query = _pool.CreateCommand("""
             UPDATE keepwarm_settings SET alerts_enabled=@enabled, failure_threshold=@threshold,
+                notify_missed=coalesce(@missed,notify_missed),
                 daily_since=CASE WHEN @daily THEN coalesce(daily_since,now())
                     WHEN NOT @daily THEN NULL ELSE daily_since END,
                 weekly_since=CASE WHEN @weekly THEN coalesce(weekly_since,now())
@@ -98,12 +100,14 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox
             DELETE FROM keepwarm_notifications WHERE NOT @enabled AND attempted IS NULL;
             INSERT INTO keepwarm_changes(actor,action,detail)
             SELECT @actor,'notifications',concat('enabled=',alerts_enabled,', threshold=',failure_threshold,
-                ', daily=',daily_since IS NOT NULL,', weekly=',weekly_since IS NOT NULL) FROM keepwarm_settings
+                ', daily=',daily_since IS NOT NULL,', weekly=',weekly_since IS NOT NULL,
+                ', missed=',notify_missed) FROM keepwarm_settings
             """);
         _ = query.Parameters.AddWithValue("actor", actor);
         _ = query.Parameters.AddWithValue("enabled", enabled);
         _ = query.Parameters.AddWithValue("threshold", threshold);
         _ = query.Parameters.AddWithValue("daily", NpgsqlTypes.NpgsqlDbType.Boolean, (object?)daily ?? DBNull.Value);
+        _ = query.Parameters.AddWithValue("missed", NpgsqlTypes.NpgsqlDbType.Boolean, (object?)missed ?? DBNull.Value);
         _ = query.Parameters.AddWithValue("weekly", NpgsqlTypes.NpgsqlDbType.Boolean, (object?)weekly ?? DBNull.Value);
         _ = await query.ExecuteNonQueryAsync(token);
     }
@@ -173,6 +177,34 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox
         _ = query.Parameters.AddWithValue("cadence", weekly ? "weekly" : "daily");
         _ = query.Parameters.AddWithValue("end", until);
         _ = query.Parameters.AddWithValue("success", success);
+        _ = await query.ExecuteNonQueryAsync(token);
+    }
+
+    /// <inheritdoc/>
+    public async Task ReserveAsync(DeliveryEvent item, string[] channels, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        await using var query = _pool.CreateCommand("""
+            INSERT INTO keepwarm_receipts(delivery_key,kind,event_time,channel)
+            SELECT @key,@kind,@time,unnest(@channels)
+            """);
+        _ = query.Parameters.AddWithValue("key", item.Key);
+        _ = query.Parameters.AddWithValue("kind", item.Kind);
+        _ = query.Parameters.AddWithValue("time", item.Time);
+        _ = query.Parameters.AddWithValue("channels", channels);
+        _ = await query.ExecuteNonQueryAsync(token);
+    }
+
+    /// <inheritdoc/>
+    public async Task CompleteAsync(string key, string channel, string outcome, CancellationToken token)
+    {
+        await using var query = _pool.CreateCommand("""
+            UPDATE keepwarm_receipts SET outcome=@outcome, completed=now()
+            WHERE delivery_key=@key AND channel=@channel AND completed IS NULL
+            """);
+        _ = query.Parameters.AddWithValue("key", key);
+        _ = query.Parameters.AddWithValue("channel", channel);
+        _ = query.Parameters.AddWithValue("outcome", outcome);
         _ = await query.ExecuteNonQueryAsync(token);
     }
 

@@ -21,10 +21,14 @@ namespace KeepWarm.Models;
 /// <param name="Weekly">
 /// Weekly summary preference.
 /// </param>
+/// <param name="Missed">
+/// Notify on sustained unexpected skips.
+/// </param>
 public sealed record AlertRule(
     bool Enabled,
     int Threshold,
     long Pending,
     long Failed,
     bool Daily = false,
-    bool Weekly = false);
+    bool Weekly = false,
+    bool Missed = false);

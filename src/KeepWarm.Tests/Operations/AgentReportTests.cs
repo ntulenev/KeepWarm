@@ -76,6 +76,9 @@ public sealed class AgentReportTests
         var totals = summary.GetProperty("totals");
         Assert.Equal(102, totals.GetProperty("failed").GetInt32());
         Assert.Equal(1, totals.GetProperty("success").GetInt32());
+        var timeline = await CallAsync(client, "incident_timeline", filter);
+        Assert.Equal(0, timeline.GetProperty("total").GetInt64());
+        Assert.Empty(timeline.GetProperty("items").EnumerateArray());
         var incidents = await CallAsync(client, "incident_summary", filter);
         Assert.Equal(1, incidents.GetProperty("affectedJobs").GetInt32());
         Assert.Equal(102, incidents.GetProperty("failures").GetInt32());

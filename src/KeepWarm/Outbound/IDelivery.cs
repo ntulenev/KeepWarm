@@ -1,9 +1,12 @@
+using KeepWarm.Abstractions.Application;
+using KeepWarm.Models;
+
 namespace KeepWarm.Outbound;
 
 /// <summary>
 /// Delivery contract shared by incident and summary workers.
 /// </summary>
-internal interface IDelivery
+internal interface IDelivery : IChannelDiagnostics
 {
     /// <summary>
     /// Whether a channel has been configured.
@@ -19,7 +22,7 @@ internal interface IDelivery
     /// <param name="payload">
     /// Webhook envelope.
     /// </param>
-    /// <param name="key">
+    /// <param name="item">
     /// Unique message key.
     /// </param>
     /// <param name="token">
@@ -28,5 +31,5 @@ internal interface IDelivery
     /// <returns>
     /// Success for every selected channel.
     /// </returns>
-    Task<bool> SendAsync(string text, object payload, string key, CancellationToken token);
+    Task<bool> SendAsync(string text, object payload, DeliveryEvent item, CancellationToken token);
 }

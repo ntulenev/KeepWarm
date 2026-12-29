@@ -19,7 +19,7 @@ try {
         ('Inventory sync','Monitor the warehouse integration.','stock','ready',600,true,'Operations'),
         ('Daily reports','Prepare reports for the operations team.','reports','health',3600,false,'Analytics')
         ) AS sample(title,purpose,host,path,cadence,active,portal);
-        UPDATE keepwarm_settings SET coverage_start=now()-interval '10 days';
+        UPDATE keepwarm_settings SET coverage_start=now()-interval '10 days',alerts_enabled=true,failure_threshold=2;
         WITH sample AS (
             SELECT j.*,slot,now()-slot*interval '1 minute'-offset_s*interval '1 second' AS t,
                 (slot*17+offset_s*7)%180+18 AS duration,
@@ -39,7 +39,15 @@ try {
             t,CASE WHEN failed THEN 'failure' ELSE 'success' END,CASE WHEN failed THEN 503 ELSE 200 END,
             duration,CASE WHEN failed THEN 'http' END,
             (name='Catalog search' AND slot=16 OR name='Inventory sync' AND slot=4),
-            name,description,method,url,timeout_seconds,portal FROM sample;`);
+            name,description,method,url,timeout_seconds,portal FROM sample ORDER BY t;
+        UPDATE keepwarm_notifications n SET attempted=m.event_time,delivered=n.kind='recovered'
+        FROM keepwarm_metrics m WHERE m.event_id=n.event_id;
+        INSERT INTO keepwarm_receipts(delivery_key,kind,event_time,attempted,channel,outcome,completed)
+        SELECT n.event_id::text,n.kind,m.event_time,m.event_time,channel,
+            CASE WHEN name='Checkout' AND channel='smtp' THEN 'unknown' ELSE 'accepted' END,
+            m.event_time+interval '2 seconds'
+        FROM keepwarm_notifications n JOIN keepwarm_metrics m USING(event_id)
+        CROSS JOIN unnest(ARRAY['webhook','smtp']) AS c(channel);`);
     await app.start();
     const page = await browser.newPage({ignoreHTTPSErrors:true,viewport:{width:1440,height:1330},
         reducedMotion:"reduce",timezoneId:"UTC",locale:"en-GB"});
@@ -74,6 +82,10 @@ try {
     await page.getByRole("button",{name:"Close",exact:true}).click();
     await page.locator("#console > #pip").waitFor();
     await save("dashboard");
+    await page.getByRole("button",{name:"Incidents",exact:true}).click();
+    await page.locator(".incidents .provider").first().waitFor();
+    await save("incidents");
+    await page.keyboard.press("Escape");
     await page.getByRole("button",{name:"Checkout",exact:true}).click();
     await page.getByText("Failure streak").waitFor();
     await save("job");

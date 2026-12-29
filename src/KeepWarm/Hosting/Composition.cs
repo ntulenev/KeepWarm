@@ -66,7 +66,9 @@ internal static class Composition
         _ = services.AddSingleton<INotificationOutbox>(sp => sp.GetRequiredService<PortalStore>());
         _ = services.AddOptions<MessagingOptions>().BindConfiguration("Messaging")
             .Validate(x => x.Valid(), "Check Telegram and SMTP channel configuration.").ValidateOnStart();
+        _ = services.AddSingleton<IReceipts>(sp => sp.GetRequiredService<PortalStore>());
         _ = services.AddSingleton<IDelivery, Delivery>();
+        _ = services.AddSingleton<IChannelDiagnostics>(sp => sp.GetRequiredService<IDelivery>());
         _ = services.AddOptions<AlertDelivery>()
             .Configure<IDelivery>((options, delivery) => options.Configured = delivery.Configured);
         _ = services.AddSingleton<IPortalSettings, PortalSettings>();
@@ -97,6 +99,8 @@ internal static class Composition
         _ = services.AddHostedService<Worker>();
         _ = services.AddHostedService<Notifier>();
         _ = services.AddHostedService<Digests>();
+        _ = services.AddSingleton<IMissedAlertsStore, MissedAlertsStore>();
+        _ = services.AddHostedService<MissedAlerts>();
         _ = services.AddHostedService<Watchdog>();
         _ = services.AddDataProtection().UseEphemeralDataProtectionProvider();
         _ = services.AddAntiforgery(options =>

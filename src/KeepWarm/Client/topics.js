@@ -79,7 +79,7 @@ export function topics(readOnly,example) {
             step("Keep history","[data-help=retention]",
                 "One window applies to every portal. The default is seven days. Shortening it permanently expires older records after confirmation."),
             step("Check delivery","[data-help=alerts]",
-                "Choose when to send failure and recovery alerts or daily and weekly summaries. Delivery channels must be configured on the host."),
+                "Configure alerts and summaries. Select a channel and confirm a test to check delivery without changing job health."),
             step("Review configuration changes","[data-help=audit]",
                 "See who changed schedules, maintenance, alerts or retention. Use older changes to page through retained entries.")
         ],
@@ -89,6 +89,8 @@ export function topics(readOnly,example) {
             step("Transfer jobs","input[type=file]",
                 "Import creates paused jobs with new IDs. Export includes full URLs and request bodies for every job, so keep that file private.")
         ],
+        incidents:[step("Trace delivery","h2",
+            "Follow an opening to the last failure and recovery. Each channel shows the provider’s response. Unknown results are never retried.")],
         report:[step("Compare results","h2","Availability counts completed checks. Compare the mean with p95 to spot occasional slow responses.")],
         range:[step("Choose local dates","h2","Set the start and end in local time. The end is excluded and the start must fall within retained history.")],
         missing:[step("Unavailable details","h2","The record may have expired or the job may have been removed. Close this panel to return to the list.")]

@@ -25,6 +25,7 @@ export interface State {
     warming:Warming;
     instance:string; started:string; now:string; heartbeat:string; from:string; to:string;
     scheduler:{responsive:boolean;active:number;overdue:number;stalled:number;missed:number;peakDelayMs:number};
+    completeness:{limited:boolean;pending:number;missing:boolean;delayed:boolean};
     partial:boolean; coverage:string; oldest:string; jobs:Job[]; chart:Bucket[];
     filters:{id:string,name:string,removed:boolean}[];
     historyPortals:string[];

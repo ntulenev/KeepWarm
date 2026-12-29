@@ -77,8 +77,7 @@ internal sealed class Digests(INotificationOutbox archive, IHistory history,
         var report = await history.TotalsAsync(new(period, null, null, null, null, null, null, null), token);
         var counts = report.Statistics;
         var state = history.Status;
-        var partial = state.Policy.Cutoff(now) > period.From || state.Policy.Coverage > period.From
-            || state.Dropped > 0 || state.WriteFailed || state.Pending > 0;
+        var partial = state.Coverage(now, period.From).Partial;
         var kind = weekly ? "weekly" : "daily";
         var text = $"KeepWarm {kind} to {end:u} · {counts.Success} passed · {counts.Failed} failed · " +
             $"{counts.Skipped} skipped · {counts.Cancelled} cancelled" + (partial ? " · partial coverage" : "");
@@ -95,7 +94,7 @@ internal sealed class Digests(INotificationOutbox archive, IHistory history,
             counts.Rate,
             counts.Average,
             counts.P95
-        }, $"{kind}-{end:yyyyMMdd}", token);
+        }, new($"{kind}-{end:yyyyMMdd}", kind, end), token);
         await archive.RecordAsync(weekly, end, sent, token);
     }
 }

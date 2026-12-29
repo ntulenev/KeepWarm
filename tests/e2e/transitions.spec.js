@@ -19,9 +19,19 @@ test("A skipped slot preserves failures and a changed schedule gets a new deadli
         const abandoned = await add(draft("Abandoned",600,false));
         const changed = await add(draft("Changed"));
         const older = await add(draft("Older"));
-        const seed=(job,offset,outcome,manual=false)=>app.sql(`INSERT INTO keepwarm_metrics(event_id,job_id,revision,event_time,due,started,finished,outcome,code,duration_ms,reason,recovery,name,description,method,safe_url,timeout_seconds,portal)
-    SELECT gen_random_uuid(),id,revision,t,${manual?"NULL":"t"},${outcome==="skipped"?"NULL,NULL,'skipped',NULL,NULL,'capacity'":outcome==="success"?"t,t,'success',200,0,NULL":"t,t,'failure',503,0,'http'"},false,name,description,method,url,timeout_seconds,portal
-    FROM keepwarm_jobs CROSS JOIN (SELECT now()- interval '${offset} seconds' AS t) d WHERE id='${job}'`);
+        const seed = (job,offset,outcome,manual=false) => {
+            const result = {
+                skipped:"NULL,NULL,'skipped',NULL,NULL,'capacity'",
+                success:"t,t,'success',200,0,NULL",
+                failure:"t,t,'failure',503,0,'http'"
+            };
+            app.sql(`INSERT INTO keepwarm_metrics(event_id,job_id,revision,event_time,due,started,finished,
+                outcome,code,duration_ms,reason,recovery,name,description,method,safe_url,timeout_seconds,portal)
+                SELECT gen_random_uuid(),id,revision,t,${manual?"NULL":"t"},${result[outcome]},false,
+                    name,description,method,url,timeout_seconds,portal
+                FROM keepwarm_jobs CROSS JOIN (SELECT now()- interval '${offset} seconds' AS t) d
+                WHERE id='${job}'`);
+        };
         for (const n of [1830,1230,630]) seed(failed,n,"failure");
         seed(failed,30,"skipped");
         seed(failed,10,"success",true);
@@ -29,6 +39,7 @@ test("A skipped slot preserves failures and a changed schedule gets a new deadli
         seed(paused,3600,"success");
         app.sql("UPDATE keepwarm_settings SET metrics_retention_days=30,coverage_start=now()-interval '31 days'");
         seed(older,8*86400,"failure");
+        app.sql("UPDATE keepwarm_settings SET alerts_enabled=true,failure_threshold=1");
         seed(changed,300,"failure");
         const match = {...headers,"If-Match":'"1"'};
         expect((await page.request.put(api+"jobs/"+slow,{headers:match,data:draft("Slow")})).ok()).toBeTruthy();
@@ -58,6 +69,34 @@ test("A skipped slot preserves failures and a changed schedule gets a new deadli
             headers:{"X-CSRF":csrf},data:{ids:[],draft:replacement}
         });
         expect(duplicate.status()).toBe(400);
+        await page.route("**/api/settings/alerts",async route => {
+            const response = await route.fetch();
+            const rules = await response.json();
+            expect(rules.missed).toBe(false);
+            await route.fulfill({response,json:{...rules,configured:true,channels:["webhook","smtp"]}});
+        },{times:1});
+        const sends = [];
+        await page.route("**/api/settings/notifications/test",async route => {
+            sends.push(route.request().postDataJSON());
+            await route.fulfill({json:{channel:"smtp",outcome:"unknown"}});
+        });
+        await button("Settings").click();
+        await expect(button("Send test")).toBeDisabled();
+        await page.getByLabel("Notification channel").selectOption("smtp");
+        page.once("dialog", dialog => dialog.dismiss());
+        await button("Send test").click();
+        expect(sends).toHaveLength(0);
+        page.once("dialog", dialog => dialog.accept());
+        await button("Send test").click();
+        await expect(page.locator("dialog")).toContainText("SMTP · unknown");
+        expect(sends).toEqual([{channel:"smtp",confirmed:true}]);
+        await button("Close").click();
+        await button("Incidents").click();
+        await expect(page.locator("dialog")).toContainText("Superseded · Target or check criteria changed");
+        await button("Opening run").click();
+        await expect(page.locator("dialog[data-guide=run]")).toBeVisible();
+        await button("Close").click();
+        await expect(page.locator("dialog")).toBeHidden();
         await button("Abandoned").click();
         let prompt;
         page.once("dialog", async dialog => {
@@ -76,10 +115,12 @@ test("A skipped slot preserves failures and a changed schedule gets a new deadli
         },{times:1});
         await button("Save and enable").click();
         await pending.promise;
+        const preview = page.waitForResponse("**/api/jobs/preview");
         try {
             await page.keyboard.press("Escape");
             await expect(page.locator(".editor")).toHaveCount(0);
         } finally { gate.resolve(); }
+        await (await preview).finished();
         await page.waitForLoadState("networkidle");
         const saved = await (await page.request.get(api+"jobs/"+abandoned,{headers})).json();
         expect(saved).toMatchObject({revision:1,enabled:false});

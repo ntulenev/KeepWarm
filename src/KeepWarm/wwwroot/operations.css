@@ -223,3 +223,8 @@ dialog input[type=file] { margin:12px 0 }
 .editor details { padding-block:8px }
 .editor summary { color:#bcd3f2; cursor:pointer }
 #settings[hidden] { display:none }
+.incidents article { border-top:1px solid #293952; padding:16px 0; margin-top:14px; overflow-wrap:anywhere }
+.incidents article h3 { margin:5px 0 }
+.incidents .provider { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:baseline; margin:6px 0 }
+.incidents .provider small { margin-left:auto }
+.incidents .actions:empty { display:none }

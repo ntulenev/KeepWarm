@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Mail;
 
+using KeepWarm.Abstractions.Ports;
+using KeepWarm.Models;
+
 using Microsoft.Extensions.Options;
 
 namespace KeepWarm.Outbound;
@@ -17,67 +20,83 @@ namespace KeepWarm.Outbound;
 /// <param name="messaging">
 /// Private Telegram and email settings.
 /// </param>
+/// <param name="receipts">
+/// Durable channel reservations.
+/// </param>
 internal sealed class Delivery(IHttpClientFactory clients, IOptions<WebhookOptions> webhook,
-    IOptions<MessagingOptions> messaging) : IDelivery
+    IOptions<MessagingOptions> messaging, IReceipts receipts) : IDelivery
 {
-    /// <summary>
-    /// Whether there is at least one recipient.
-    /// </summary>
-    public bool Configured => webhook.Value.Endpoint != null || messaging.Value.Configured;
+    /// <inheritdoc/>
+    public bool Configured => Channels.Length != 0;
 
-    /// <summary>
-    /// Sends one redacted message and aggregates channel acknowledgements.
-    /// </summary>
-    /// <param name="text">
-    /// Plain text for human recipients.
-    /// </param>
-    /// <param name="payload">
-    /// Webhook envelope.
-    /// </param>
-    /// <param name="key">
-    /// Stable event or reporting period key.
-    /// </param>
-    /// <param name="token">
-    /// Host cancellation.
-    /// </param>
-    /// <returns>
-    /// Whether every configured channel succeeded.
-    /// </returns>
-    public async Task<bool> SendAsync(string text, object payload, string key, CancellationToken token)
+    /// <inheritdoc/>
+    public string[] Channels =>
+    [
+        .. webhook.Value.Endpoint == null ? Array.Empty<string>() : [WEBHOOK],
+        .. messaging.Value.TelegramToken == null ? Array.Empty<string>() : [TELEGRAM],
+        .. messaging.Value.SmtpHost == null ? Array.Empty<string>() : [SMTP]
+    ];
+
+    /// <inheritdoc/>
+    public async Task<string> TestAsync(string channel, CancellationToken token)
     {
-        var settings = messaging.Value;
-        var sends = new List<Task<bool>>();
-        if (webhook.Value.Endpoint is { } endpoint)
+        if (!Channels.Contains(channel, StringComparer.Ordinal))
         {
-            sends.Add(TryAsync(ct => PostAsync(endpoint, payload, key, ct), token));
+            throw new InvalidFieldException("channel", "Choose a configured channel.");
         }
 
-        if (settings.TelegramToken != null)
-        {
-            var url = new Uri($"https://api.telegram.org/bot{settings.TelegramToken}/sendMessage");
-            sends.Add(TryAsync(ct => PostAsync(url, new { chat_id = settings.ChatId, text }, null, ct), token));
-        }
-
-        if (settings.SmtpHost != null)
-        {
-            sends.Add(TryAsync(ct => EmailAsync(settings, text, ct), token));
-        }
-
-        return sends.Count > 0 && (await Task.WhenAll(sends)).All(sent => sent);
+        var item = new DeliveryEvent(Guid.NewGuid().ToString(), "test", DateTimeOffset.UtcNow);
+        await receipts.ReserveAsync(item, [channel], token);
+        const string message = "KeepWarm channel test. No incident or job was changed.";
+        return await DeliverAsync(channel, item.Key, message,
+            new { kind = item.Kind, message, eventId = item.Key, item.Time }, token);
     }
 
-    private static async Task<bool> TryAsync(Func<CancellationToken, Task<bool>> send, CancellationToken token)
+    /// <inheritdoc/>
+    public async Task<bool> SendAsync(string text, object payload, DeliveryEvent item, CancellationToken token)
     {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(_deadline);
-        try
-        {
-            return await send(limit.Token);
-        }
-        catch (Exception) when (!token.IsCancellationRequested)
+        var channels = Channels;
+        if (channels.Length == 0)
         {
             return false;
         }
+
+        await receipts.ReserveAsync(item, channels, token);
+        var sends = channels.Select(channel => DeliverAsync(channel, item.Key, text, payload, token));
+        return (await Task.WhenAll(sends)).All(outcome => outcome == ACCEPTED);
+    }
+
+    private async Task<string> DeliverAsync(string channel, string key, string text,
+        object payload, CancellationToken token)
+    {
+        var settings = messaging.Value;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(_deadline);
+        string outcome;
+        try
+        {
+            var accepted = channel switch
+            {
+                WEBHOOK => await PostAsync(webhook.Value.Endpoint!, payload, key, limit.Token),
+                TELEGRAM => await PostAsync(
+                    new Uri($"https://api.telegram.org/bot{settings.TelegramToken}/sendMessage"),
+                    new { chat_id = settings.ChatId, text }, null, limit.Token),
+                SMTP => await EmailAsync(settings, text, limit.Token),
+                _ => throw new InvalidOperationException()
+            };
+            outcome = accepted ? ACCEPTED : REJECTED;
+        }
+        catch (SmtpException error) when (error.StatusCode != SmtpStatusCode.GeneralFailure)
+        {
+            outcome = REJECTED;
+        }
+        catch (Exception) when (!token.IsCancellationRequested)
+        {
+            outcome = "unknown";
+        }
+
+        await receipts.CompleteAsync(key, channel, outcome, token);
+        return outcome;
     }
 
     private async Task<bool> PostAsync(Uri endpoint, object payload, string? key, CancellationToken token)
@@ -109,5 +128,10 @@ internal sealed class Delivery(IHttpClientFactory clients, IOptions<WebhookOptio
         return true;
     }
 
+    private const string WEBHOOK = "webhook";
+    private const string TELEGRAM = "telegram";
+    private const string SMTP = "smtp";
+    private const string ACCEPTED = "accepted";
+    private const string REJECTED = "rejected";
     private static readonly TimeSpan _deadline = TimeSpan.FromSeconds(10);
 }

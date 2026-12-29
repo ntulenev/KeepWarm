@@ -183,6 +183,7 @@ public sealed class Postgres : IStorage
             portal=@portal, method=@method, body=@body, content_type=@type,
             expected_code=@status, contains_text=@contains, json_path=@path, json_value=@value,
             slow_ms=@slow, retries=@retries, cadence_revision=@cadence, first_expected=@first,
+            missed_through=CASE WHEN cadence_revision=@cadence AND @enabled THEN missed_through END,
             health_revision=CASE WHEN @reset THEN @revision ELSE health_revision END
         WHERE id=@id AND revision=@expected
         """;

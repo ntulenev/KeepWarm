@@ -40,6 +40,9 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
         CancellationToken token) => Task.FromResult<IReadOnlyDictionary<PortalName, Statistics>>(
             Select(filter).GroupBy(r => r.Portal).ToDictionary(g => g.Key, Statistics.Measure));
 
+    public Task<Timeline> TimelineAsync(HistoryFilter filter, CancellationToken token) =>
+        Task.FromResult(new Timeline(0, 0, 0, []));
+
     public Task<IncidentSummary> IncidentsAsync(HistoryFilter filter, CancellationToken token)
     {
         var rows = Select(filter).ToArray();
@@ -116,7 +119,7 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
         Task.FromResult(new AlertRule(false, 3, 0, 0));
 
     public Task AlertsAsync(bool enabled, int threshold, CancellationToken token,
-        bool? daily = null, bool? weekly = null, string actor = "system") => Task.CompletedTask;
+        bool? daily = null, bool? weekly = null, string actor = "system", bool? missed = null) => Task.CompletedTask;
 
     public Task<Notice?> ClaimAsync(CancellationToken token) => Task.FromResult<Notice?>(null);
 

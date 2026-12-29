@@ -102,6 +102,8 @@ public sealed class Archive : IArchive
         const int size = 5000;
         await using var expire = _pool.CreateCommand("""
             DELETE FROM keepwarm_changes WHERE changed<@before;
+            DELETE FROM keepwarm_receipts WHERE event_time<@before;
+            DELETE FROM keepwarm_missed_batches WHERE event_time<@before;
             UPDATE keepwarm_incidents SET failures=ARRAY(
                 SELECT ts FROM unnest(failures) ts WHERE ts>=@before)
             WHERE failures[array_length(failures,1)]<@before;
@@ -205,6 +207,13 @@ public sealed class Archive : IArchive
         }
 
         return totals;
+    }
+
+    /// <inheritdoc/>
+    public Task<Timeline> TimelineAsync(HistoryFilter filter, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        return TimelineReader.ReadAsync(_pool, filter, token);
     }
 
     /// <inheritdoc/>

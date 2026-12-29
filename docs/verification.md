@@ -1,8 +1,32 @@
 # Release verification
 
 Run the [local release checks](../README.md#verification-and-release) from the repository root.
-Version 1.8.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
+Version 1.9.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
 All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
+
+## v1.9.0 release checks
+
+The Release run passed 164 .NET tests including isolated PostgreSQL integration,
+17 Node tests and nine Chromium scenarios. Chromium ran 152 of 180 (84.44%)
+reported functions in the published bundle.
+
+- **v1.8.1** kept a failed check visible after a capacity skip and a manual success.
+  Restarting after a shorter interval or a resume preserved the new first deadline.
+  Closing the editor before preview completed left the saved job paused.
+- **v1.8.2** separated current-target statistics from older history. A retained
+  eight-day-old run opened under a 30-day policy. Cancelling a single resume left
+  the job revision unchanged.
+- **v1.9.0** recorded channel outcomes independently, retained an interrupted
+  reservation across a restart and expired old receipts. REST and MCP agreed on
+  openings, failures and recoveries. A separate published-host check returned
+  100 complete entries for 106 matching events. Narrowing the period to one hour
+  returned all 59 matches. An older combined result stayed identifiable.
+- A confirmed administrator test sent only to the selected local fixture.
+  The viewer account and the reader token could inspect the timeline and
+  could not send tests. No production provider or mailbox was contacted.
+- Two jobs in one portal produced one missed-check warning. Paused jobs and
+  maintenance were excluded. Restarting preserved suppression. A scheduled
+  HTTP failure rearmed the warning and independently opened an incident.
 
 ## v1.8.0 release checks
 
@@ -100,6 +124,9 @@ production assemblies. The local thresholds are 90% of lines and 85% of branches
 
 | Release | Production lines | Production branches | Skipped tests |
 | --- | ---: | ---: | ---: |
+| v1.9.0 | 3,330 / 3,489 (95.44%) | 1,783 / 1,992 (89.51%) | 0 |
+| v1.8.2 | 3,099 / 3,246 (95.47%) | 1,740 / 1,946 (89.41%) | 0 |
+| v1.8.1 | 3,085 / 3,226 (95.63%) | 1,728 / 1,926 (89.72%) | 0 |
 | v1.8.0 | 3,050 / 3,191 (95.58%) | 1,695 / 1,886 (89.87%) | 0 |
 | v1.7.0 | 2,815 / 2,960 (95.10%) | 1,531 / 1,746 (87.69%) | 0 |
 | v1.6.0 | 2,512 / 2,931 (85.70%) | 1,323 / 1,728 (76.56%) | 0 |
@@ -118,6 +145,17 @@ adapters in the instrumented test process.
 ## Reporting for 10 to 20 sites
 
 One scheduled check per site every ten minutes produces 1,008 events per site in seven days.
+The v1.9.0 run used 10,080 and 20,160 events. Each measurement covers 40 warm
+requests while other checks ran. Opening the incident timeline issues a separate
+query on demand. Dashboard and history reads kept their existing statement counts.
+
+| v1.9.0 | Metric SELECTs per read | 10 sites, median / p95 (ms) | 20 sites, median / p95 (ms) |
+| --- | ---: | ---: | ---: |
+| Dashboard | 2 | 21.23 / 25.59 | 49.50 / 60.22 |
+| Jobs | 1 | 13.76 / 16.23 | 19.39 / 21.95 |
+| Run history | 1 | 14.74 / 16.18 | 21.14 / 22.84 |
+| MCP weekly summary | 1 | 12.03 / 15.68 | 23.05 / 25.88 |
+
 The v1.8.0 run checked the new scheduled slot counts, rates and live job count
 alongside the existing report assertions. Each cell covers 40 warm local requests
 on a shared development machine. Other builds and browser checks ran concurrently.

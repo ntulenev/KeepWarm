@@ -175,8 +175,30 @@ test("Durable metrics survive restart and follow shared retention", async ({page
         record("failure",2);
         expect(alerts()).toEqual(["opened"]);
         await app.start();
+        const open = await get("incidents?portal=Shop&window=1h");
+        expect(Date.parse(open.to)-Date.parse(open.from)).toBe(3600000);
+        const hour = await mcp("incident_timeline",{portal:"Shop",window:"1h"});
+        expect(Date.parse(hour.to)-Date.parse(hour.from)).toBe(3600000);
+        expect(open.items[0].state).toBe("open");
+        expect(open.items[0].channels[0].outcome).toBe("pending");
+        app.sql(`INSERT INTO keepwarm_receipts(delivery_key,kind,event_time,channel,outcome)
+            SELECT n.event_id::text,n.kind,m.event_time,c.channel,c.outcome FROM keepwarm_notifications n
+            JOIN keepwarm_metrics m USING(event_id)
+            CROSS JOIN (VALUES ('webhook','accepted'),('smtp','unknown')) c(channel,outcome)`);
         record("failure",1);
         record("success",2);
+        const incidentScope = {portal:"Shop",jobId:saved.id,from:new Date(Date.now()-3600000).toISOString(),
+            to:new Date(Date.now()+1000).toISOString()};
+        const timeline = await (await page.request.get(api+"incidents?"+new URLSearchParams(incidentScope),{headers:reader})).json();
+        expect(timeline).toMatchObject({total:2,opened:1,recovered:1,truncated:false});
+        const [recovery,opening] = timeline.items;
+        expect(opening.channels.map(c => [c.channel,c.outcome])).toEqual([["smtp","unknown"],["webhook","accepted"]]);
+        expect(recovery.opening).toBe(opening.key);
+        expect(opening.recovery).toBe(recovery.key);
+        expect(recovery.failure).not.toBe(opening.key);
+        expect((await mcp("incident_timeline",incidentScope)).items).toEqual(timeline.items);
+        expect(JSON.stringify(timeline)).not.toContain("fixture.invalid");
+        expect((await get("incidents?portal=Unused")).total).toBe(0);
         expect(alerts()).toEqual(["opened","recovered"]);
         record("success",105);
         const first = await get("runs?outcome=success");
