@@ -1,0 +1,57 @@
+import { test, expect } from "@playwright/test";
+import { provision } from "./server.js";
+
+test("Durable metrics survive restart and follow shared retention", async ({page}) => {
+    const app = await provision();
+    try {
+        const headers = {Authorization:"Bearer " + app.key};
+        const api = app.url + "/api/";
+        const get = async path => {
+            const response = await page.request.get(api + path,{headers});
+            expect(response.status()).toBe(200);
+            return response.json();
+        };
+        const job = await page.request.post(api + "jobs",{headers,data:{
+            name:"Catalogue",description:"Readiness check",url:"https://fixture.invalid/?secret=hidden",
+            method:"GET",intervalSeconds:10,timeoutSeconds:2,enabled:false
+        }});
+        expect(job.status()).toBe(201);
+        const saved = await job.json();
+        const run = await page.request.post(api + "jobs/" + saved.id + "/run",{headers:{
+            ...headers,"If-Match":'"1"',"Idempotency-Key":crypto.randomUUID()
+        }});
+        expect(run.status()).toBe(202);
+        const {id} = await run.json();
+        await expect.poll(async () => (await get("dashboard")).totals.failed,{timeout:15000}).toBe(1);
+        expect(app.sql("SELECT safe_url FROM keepwarm_metrics")).not.toContain("hidden");
+        app.sql(`INSERT INTO keepwarm_metrics (event_id,job_id,revision,event_time,due,finished,
+            outcome,code,duration_ms,recovery,name,description,method,safe_url,timeout_seconds)
+            SELECT gen_random_uuid(),job_id,revision,t,t,t,'success',200,45,false,name,
+                description,method,safe_url,timeout_seconds FROM keepwarm_metrics
+            CROSS JOIN (SELECT now() - interval '3 days' AS t) d`);
+        const old = app.sql("SELECT event_id FROM keepwarm_metrics WHERE code=200");
+        await app.start();
+        const summary = await get("dashboard?window=7d");
+        expect(summary.totals).toMatchObject({manual:1,scheduled:1,rate:50});
+        expect(summary.jobs[0].streak).toBe(1);
+        expect(summary.history.days).toBe(7);
+        expect((await get("runs/" + id)).outcome).toBe("failure");
+        expect((await get("runs/" + old)).code).toBe(200);
+        expect((await page.request.get(api+"settings/history",{headers})).status()).toBe(403);
+        await page.goto(app.url);
+        await page.getByLabel("Login").fill("operator");
+        await page.getByLabel("Password",{exact:true}).fill(app.password);
+        await page.keyboard.press("Enter");
+        await page.getByText("Scheduler active").waitFor();
+        await page.getByText("Settings",{exact:true}).click();
+        await page.getByLabel("Retention in days").fill("2");
+        page.once("dialog", async d => { expect(d.message()).toContain("About 1 older"); await d.accept(); });
+        await page.getByText("Review change").click();
+        await expect(page.locator("dialog")).toBeHidden();
+        expect((await page.request.get(api+"runs/"+old,{headers})).status()).toBe(404);
+        expect((await get("dashboard?window=7d")).totals.success).toBe(0);
+        await app.start();
+        await expect.poll(() => app.sql("SELECT count(*) FROM keepwarm_metrics")).toBe("1");
+        expect((await get("dashboard")).history.days).toBe(2);
+    } finally { await app.stop(); }
+});

@@ -17,18 +17,41 @@ internal static class Jobs
     /// </param>
     internal static void Map(WebApplication app)
     {
-        _ = app.MapGet("/api/dashboard", (ISchedules service, string? window, Guid? jobId) =>
-            Results.Ok(View.Dashboard(service.Read(), window, jobId)));
-        _ = app.MapGet("/api/runs", (ISchedules service, [AsParameters] RunQuery query) =>
-            Results.Ok(query.Page(service.Read())));
-        _ = app.MapGet("/api/runs/{id:guid}", (Guid id, ISchedules service) =>
+        _ = app.MapGet("/api/dashboard", async (ISchedules service, IHistory history,
+            [AsParameters] RunQuery query, string? window, CancellationToken token) =>
+            Results.Ok(await SummaryAsync(service.Read(), history, query, window, token)));
+        _ = app.MapGet("/api/runs", async (ISchedules service, IHistory history,
+            [AsParameters] RunQuery query, CancellationToken token) =>
         {
             var snapshot = service.Read();
-            var run = snapshot.Runs.FirstOrDefault(r => r.Id.Value == id)
-                ?? snapshot.Jobs.Select(j => j.Active)
-                    .FirstOrDefault(r => r?.Id.Value == id);
-            return Results.Ok(View.Event(run ?? throw new RejectedException("missing"),
-                !snapshot.Jobs.Any(j => j.Job.Id == run.JobId)));
+            var filter = query.Filter(snapshot.Now);
+            return Results.Ok(RunQuery.Page(snapshot, filter, await history.PageAsync(filter, token)));
+        });
+        _ = app.MapGet("/api/runs/{id:guid}", async (Guid id, ISchedules service,
+            IHistory history, CancellationToken token) =>
+        {
+            var snapshot = service.Read();
+            var filter = new RunQuery(null, null, null, null, null, null, null)
+                .Filter(snapshot.Now, runId: id);
+            var run = snapshot.Jobs.Select(j => j.Active).FirstOrDefault(r => r?.Id.Value == id)
+                ?? snapshot.Runs.FirstOrDefault(r => r.Id.Value == id &&
+                    r.Time >= history.Status.Policy.Cutoff(snapshot.Now))
+                ?? (await history.PageAsync(filter, token)).FirstOrDefault()
+                ?? throw new RejectedException("missing");
+            return Results.Ok(View.Event(run, !snapshot.Jobs.Any(j => j.Job.Id == run.JobId)));
+        });
+        _ = app.MapGet("/api/settings/history", async (int? days, IHistory history,
+            CancellationToken token) =>
+        {
+            var expected = history.Status.Policy.Days;
+            var (count, cutoff) = await history.PreviewAsync(days ?? expected, token);
+            return Results.Ok(new { expected, count, cutoff });
+        });
+        _ = app.MapPut("/api/settings/history", async (HistoryChange change, IHistory history,
+            CancellationToken token) =>
+        {
+            _ = await history.SetAsync(change.Days, change.Expected, change.Confirmed, token);
+            return Results.NoContent();
         });
         _ = app.MapGet("/api/jobs", (ISchedules service, string? search, string? method,
             bool? enabled, string? outcome) =>
@@ -61,6 +84,37 @@ internal static class Jobs
         _ = app.MapPost("/api/jobs/{id:guid}/resume",
             (Guid id, HttpContext http, ISchedules service) =>
                 ApplyAsync(http, service, "resume", id, null));
+    }
+
+    /// <summary>
+    /// Reads a consistent dashboard for both transports.
+    /// </summary>
+    /// <param name="snapshot">
+    /// Current jobs.
+    /// </param>
+    /// <param name="history">
+    /// Retained observations.
+    /// </param>
+    /// <param name="query">
+    /// Requested filters.
+    /// </param>
+    /// <param name="window">
+    /// Optional preset.
+    /// </param>
+    /// <param name="token">
+    /// Request cancellation.
+    /// </param>
+    /// <returns>
+    /// Aggregates and recent results.
+    /// </returns>
+    internal static async Task<object> SummaryAsync(Snapshot snapshot, IHistory history,
+        RunQuery query, string? window, CancellationToken token)
+    {
+        var filter = query.Filter(snapshot.Now, window);
+        var ids = snapshot.Jobs.Where(j => filter.Job == null || j.Job.Id == filter.Job)
+            .Select(j => j.Job.Id).ToArray();
+        return View.Dashboard(snapshot, filter, await history.ReportAsync(filter, ids, token),
+            history.Status);
     }
 
     private static async Task<IResult> ApplyAsync(HttpContext http, ISchedules service,

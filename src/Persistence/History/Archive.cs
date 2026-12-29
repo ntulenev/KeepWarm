@@ -1,0 +1,290 @@
+using System.Collections.Immutable;
+using System.Text.Json;
+using KeepWarm.Abstractions.Ports;
+using KeepWarm.Models;
+using Microsoft.Extensions.Options;
+using Npgsql;
+
+namespace KeepWarm.Persistence;
+
+/// <summary>
+/// Stores redacted events and reads bounded reports in PostgreSQL.
+/// </summary>
+public sealed class Archive : IArchive, IAsyncDisposable
+{
+    /// <summary>
+    /// Creates a separate pool for reporting and cleanup.
+    /// </summary>
+    /// <param name="options">
+    /// Database configuration.
+    /// </param>
+    public Archive(IOptions<Database> options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _pool = NpgsqlDataSource.Create(options.Value.ConnectionString);
+    }
+
+    /// <inheritdoc/>
+    public async Task<Retention> PolicyAsync(CancellationToken token)
+    {
+        await using var query = _pool.CreateCommand("SELECT * FROM keepwarm_settings");
+        return await ReadPolicyAsync(query, token);
+    }
+
+    /// <inheritdoc/>
+    public async Task<Retention> ChangeAsync(int days, int expected, DateTimeOffset now,
+        CancellationToken token)
+    {
+        await using var query = _pool.CreateCommand("""
+            UPDATE keepwarm_settings
+            SET metrics_retention_days=@days,
+                history_floor=greatest(history_floor, @boundary)
+            WHERE metrics_retention_days=@expected RETURNING *
+            """);
+        _ = query.Parameters.AddWithValue("days", days);
+        _ = query.Parameters.AddWithValue("expected", expected);
+        _ = query.Parameters.AddWithValue("boundary", now.AddDays(-Math.Min(days, expected)));
+        return await ReadPolicyAsync(query, token);
+    }
+
+    /// <inheritdoc/>
+    public async Task<long> CountAsync(DateTimeOffset before, CancellationToken token)
+    {
+        await using var command = _pool.CreateCommand(
+            "SELECT count(*) FROM keepwarm_metrics WHERE event_time < @before");
+        _ = command.Parameters.AddWithValue("before", before);
+        return (long)(await command.ExecuteScalarAsync(token))!;
+    }
+
+    /// <inheritdoc/>
+    public async Task AppendAsync(IReadOnlyList<Run> batch, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+        await using var command = _pool.CreateCommand(INSERT);
+        var rows = batch.Select(r => new
+        {
+            event_id = r.Id.Value, job_id = r.JobId.Value, revision = r.Revision.Value,
+            event_time = r.Time, due = r.Due, started = r.Start, finished = r.Finish,
+            outcome = r.Outcome, code = r.Result?.Code, duration_ms = r.Result?.DurationMs,
+            reason = r.Skip ?? r.Result?.Error, recovery = r.Recovery, name = r.Name,
+            description = r.Description, method = r.Method, safe_url = r.Url,
+            timeout_seconds = r.Timeout
+        });
+        _ = command.Parameters.AddWithValue("rows", JsonSerializer.Serialize(rows));
+        _ = await command.ExecuteNonQueryAsync(token);
+    }
+
+    /// <inheritdoc/>
+    public async Task<long> PurgeAsync(DateTimeOffset before, CancellationToken token)
+    {
+        const int size = 5000;
+        long deleted = 0;
+        while (true)
+        {
+            await using var command = _pool.CreateCommand("""
+                WITH expired AS (
+                    SELECT event_id FROM keepwarm_metrics WHERE event_time < @before
+                    ORDER BY event_time, event_id LIMIT @size
+                )
+                DELETE FROM keepwarm_metrics m USING expired e WHERE m.event_id=e.event_id
+                """);
+            _ = command.Parameters.AddWithValue("before", before);
+            _ = command.Parameters.AddWithValue("size", size);
+            var count = await command.ExecuteNonQueryAsync(token);
+            deleted += count;
+            if (count < size) return deleted;
+            await Task.Yield();
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task<ImmutableArray<Run>> PageAsync(HistoryFilter filter, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        await using var command = _pool.CreateCommand();
+        var where = Conditions(command, filter);
+        if (filter.Before.HasValue)
+        {
+            where += " AND (event_time,event_id) < (@before,@tie)";
+            _ = command.Parameters.AddWithValue("before", filter.Before.Value);
+            _ = command.Parameters.AddWithValue("tie", filter.Tie!.Value);
+        }
+        command.CommandText = $"SELECT * FROM keepwarm_metrics WHERE {where} " +
+            "ORDER BY event_time DESC, event_id DESC LIMIT @size";
+        _ = command.Parameters.AddWithValue("size", HistoryFilter.PageSize + 1);
+        await using var reader = await command.ExecuteReaderAsync(token);
+        return await RowsAsync(reader, token);
+    }
+
+    /// <inheritdoc/>
+    public async Task<Report> MeasureAsync(HistoryFilter filter, DateTimeOffset cutoff,
+        IReadOnlyList<JobId> jobs, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        ArgumentNullException.ThrowIfNull(jobs);
+        await using var connection = await _pool.OpenConnectionAsync(token);
+        await using var transaction = await connection.BeginTransactionAsync(
+            System.Data.IsolationLevel.RepeatableRead, token);
+        await using var command = connection.CreateCommand();
+        var where = Conditions(command, filter);
+        command.CommandText = $"""
+            SELECT count(*) FILTER (WHERE outcome='success')::int AS ok,
+                   count(*) FILTER (WHERE outcome='failure')::int AS failed,
+                   count(*) FILTER (WHERE outcome='skipped')::int AS skipped,
+                   count(*) FILTER (WHERE outcome='cancelled')::int AS cancelled,
+                   count(*) FILTER (WHERE due IS NULL)::int AS manual,
+                   count(*) FILTER (WHERE due IS NOT NULL AND outcome<>'skipped')::int AS scheduled,
+                   avg(duration_ms) FILTER (WHERE outcome IN ('success','failure'))::float8 AS mean,
+                   percentile_disc(0.95) WITHIN GROUP (ORDER BY duration_ms)
+                       FILTER (WHERE outcome IN ('success','failure')) AS p95,
+                   (SELECT min(event_time) FROM keepwarm_metrics WHERE event_time>=@cutoff) AS oldest
+            FROM keepwarm_metrics WHERE {where};
+            SELECT floor(extract(epoch FROM event_time)/@step)::bigint AS bucket,
+                   count(*) FILTER (WHERE outcome='success')::int AS ok,
+                   count(*) FILTER (WHERE outcome='failure')::int AS failed,
+                   count(*) FILTER (WHERE outcome='skipped')::int AS skipped
+            FROM keepwarm_metrics WHERE {where} GROUP BY bucket;
+            SELECT m.* FROM unnest(@ids) j(id) CROSS JOIN LATERAL (
+                SELECT * FROM keepwarm_metrics WHERE job_id=j.id AND {where}
+                ORDER BY event_time DESC, event_id DESC LIMIT 20
+            ) m ORDER BY m.event_time DESC, m.event_id DESC
+            """;
+        _ = command.Parameters.AddWithValue("step", (int)filter.Period.Step.TotalSeconds);
+        _ = command.Parameters.AddWithValue("ids", jobs.Select(j => j.Value).ToArray());
+        _ = command.Parameters.AddWithValue("cutoff", cutoff);
+        await using var reader = await command.ExecuteReaderAsync(token);
+        _ = await reader.ReadAsync(token);
+        var ok = (int)reader["ok"];
+        var failed = (int)reader["failed"];
+        const double percent = 100;
+        var totals = new Statistics(ok, failed, (int)reader["skipped"], (int)reader["cancelled"],
+            ok + failed == 0 ? null : Math.Round(percent * ok / (ok + failed), 1),
+            reader["mean"] is double mean ? Math.Round(mean, 1) : null, reader["p95"] as long?);
+        var manual = (int)reader["manual"];
+        var scheduled = (int)reader["scheduled"];
+        var oldest = Timestamp(reader, "oldest");
+        _ = await reader.NextResultAsync(token);
+        var buckets = ImmutableArray.CreateBuilder<Bucket>();
+        while (await reader.ReadAsync(token))
+            buckets.Add(new((long)reader["bucket"], (int)reader["ok"],
+                (int)reader["failed"], (int)reader["skipped"]));
+        _ = await reader.NextResultAsync(token);
+        var marks = await RowsAsync(reader, token);
+        await reader.CloseAsync();
+        await transaction.CommitAsync(token);
+        return new(totals, manual, scheduled, oldest, buckets.ToImmutable(), marks);
+    }
+
+    /// <inheritdoc/>
+    public async Task<ImmutableArray<Health>> RestoreAsync(DateTimeOffset cutoff,
+        CancellationToken token)
+    {
+        await using var command = _pool.CreateCommand("""
+            SELECT latest.*, s.last_ok, f.last_fail, n.streak FROM keepwarm_jobs j
+            CROSS JOIN LATERAL (
+                SELECT * FROM keepwarm_metrics WHERE job_id=j.id AND event_time>=@cutoff
+                    AND outcome IN ('success','failure')
+                ORDER BY event_time DESC,event_id DESC LIMIT 1
+            ) latest
+            CROSS JOIN LATERAL (
+                SELECT max(event_time) AS last_ok FROM keepwarm_metrics
+                WHERE job_id=j.id AND outcome='success' AND event_time>=@cutoff
+            ) s
+            CROSS JOIN LATERAL (
+                SELECT max(event_time) AS last_fail FROM keepwarm_metrics
+                WHERE job_id=j.id AND outcome='failure' AND event_time>=@cutoff
+            ) f
+            CROSS JOIN LATERAL (
+                SELECT count(*)::int AS streak FROM keepwarm_metrics
+                WHERE job_id=j.id AND outcome='failure' AND event_time>=@cutoff
+                    AND (s.last_ok IS NULL OR event_time>s.last_ok)
+            ) n
+            """);
+        _ = command.Parameters.AddWithValue("cutoff", cutoff);
+        await using var reader = await command.ExecuteReaderAsync(token);
+        var rows = ImmutableArray.CreateBuilder<Health>();
+        while (await reader.ReadAsync(token))
+        {
+            var latest = Map(reader);
+            rows.Add(new(latest.JobId, latest, Timestamp(reader, "last_ok"),
+                Timestamp(reader, "last_fail"), (int)reader["streak"]));
+        }
+        return rows.ToImmutable();
+    }
+
+    /// <inheritdoc/>
+    public ValueTask DisposeAsync() => _pool.DisposeAsync();
+
+    private static async Task<Retention> ReadPolicyAsync(NpgsqlCommand query,
+        CancellationToken token)
+    {
+        await using var reader = await query.ExecuteReaderAsync(token);
+        if (!await reader.ReadAsync(token)) throw new RejectedException("stale");
+        return new((int)reader["metrics_retention_days"], Timestamp(reader, "coverage_start")!.Value,
+            Timestamp(reader, "history_floor")!.Value);
+    }
+
+    private static DateTimeOffset? Timestamp(NpgsqlDataReader reader, string name) =>
+        reader[name] is DateTime value ? new DateTimeOffset(value) : null;
+
+    private static async Task<ImmutableArray<Run>> RowsAsync(NpgsqlDataReader reader,
+        CancellationToken token)
+    {
+        var rows = ImmutableArray.CreateBuilder<Run>();
+        while (await reader.ReadAsync(token)) rows.Add(Map(reader));
+        return rows.ToImmutable();
+    }
+
+    private static Run Map(NpgsqlDataReader row)
+    {
+        var skipped = (string)row["outcome"] == "skipped";
+        var reason = row["reason"] as string;
+        return new(new((Guid)row["event_id"]), new((Guid)row["job_id"]),
+            new((long)row["revision"]), (string)row["name"], (string)row["description"],
+            (string)row["method"], (string)row["safe_url"], (int)row["timeout_seconds"],
+            Timestamp(row, "due"), Timestamp(row, "started"), Timestamp(row, "finished"),
+            skipped ? null : new(row["code"] as int?, reason, (long)row["duration_ms"]),
+            skipped ? reason : null, (bool)row["recovery"]);
+    }
+
+    private static string Conditions(NpgsqlCommand command, HistoryFilter filter)
+    {
+        var where = "event_time>=@since AND event_time<@until";
+        _ = command.Parameters.AddWithValue("since", filter.Period.From);
+        _ = command.Parameters.AddWithValue("until", filter.Period.To);
+        if (filter.Job is { } job)
+        {
+            where += " AND job_id=@job";
+            _ = command.Parameters.AddWithValue("job", job.Value);
+        }
+        if (filter.Run is { } run)
+        {
+            where += " AND event_id=@run";
+            _ = command.Parameters.AddWithValue("run", run.Value);
+        }
+        if (filter.Outcome != null)
+        {
+            where += " AND outcome=@outcome";
+            _ = command.Parameters.AddWithValue("outcome", filter.Outcome);
+        }
+        if (filter.Code != null)
+        {
+            where += " AND code=@code";
+            _ = command.Parameters.AddWithValue("code", filter.Code.Value);
+        }
+        return where + (filter.Trigger switch
+        {
+            null => "",
+            "manual" => " AND due IS NULL",
+            "scheduled" => " AND due IS NOT NULL",
+            _ => throw new InvalidFieldException("trigger", "Use manual or scheduled.")
+        });
+    }
+
+    private const string INSERT = """
+        INSERT INTO keepwarm_metrics
+        SELECT * FROM jsonb_populate_recordset(NULL::keepwarm_metrics, CAST(@rows AS jsonb))
+        ON CONFLICT (event_id) DO NOTHING
+        """;
+    private readonly NpgsqlDataSource _pool;
+}

@@ -37,9 +37,31 @@ public sealed record Period(
             null or "1h" => (1, 1),
             "6h" => (mediumHours, mediumStep),
             "24h" => (day, dayStep),
-            _ => throw new InvalidFieldException("window", "Use 1h, 6h or 24h.")
+            "7d" => (day * Retention.DefaultDays, (int)TimeSpan.FromHours(1).TotalMinutes),
+            _ => throw new InvalidFieldException("window", "Use 1h, 6h, 24h or 7d.")
         };
         return new(now.AddHours(-hours), now, TimeSpan.FromMinutes(step));
+    }
+
+    /// <summary>
+    /// Builds custom UTC ranges with bounded chart density.
+    /// </summary>
+    /// <param name="from">
+    /// Start time.
+    /// </param>
+    /// <param name="to">
+    /// End time.
+    /// </param>
+    /// <returns>
+    /// Resolved custom range.
+    /// </returns>
+    public static Period Custom(DateTimeOffset from, DateTimeOffset to)
+    {
+        const int maxBuckets = 168;
+        if (from >= to || (to - from).TotalDays > MAX_DAYS)
+            throw new InvalidFieldException("from", "Choose a positive range up to 365 days.");
+        var minutes = Math.Max(1, Math.Ceiling((to - from).TotalMinutes / maxBuckets));
+        return new(from.ToUniversalTime(), to.ToUniversalTime(), TimeSpan.FromMinutes(minutes));
     }
 
     /// <summary>
@@ -56,4 +78,6 @@ public sealed record Period(
         ArgumentNullException.ThrowIfNull(run);
         return run.Time >= From && run.Time < To;
     }
+
+    private const int MAX_DAYS = 365;
 }

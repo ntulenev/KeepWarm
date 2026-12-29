@@ -19,12 +19,12 @@ export function mount(doc, root, request, version, logout) {
         <a href="#history"><svg viewBox="0 0 20 20"><path d="M2 3v5h5M2 8a8 8 0 1 1 1 7M10 5v6l4 2"/></svg>Run history</a>
       </nav>
       <footer><b id="instance"></b><small id="release"></small>
-        <small>Jobs persist. Sessions and history reset on restart.</small>
+        <small>Schedules and history are stored in PostgreSQL.</small>
         <button id="logout">Sign out</button></footer>
     </aside>
     <main id="workspace">
       <header><div><h1></h1><div id="status"></div></div>
-        <div class="actions"><button id="refresh" aria-label="Refresh" title="Refresh">↻</button>
+        <div class="actions"><button id="settings">Settings</button><button id="refresh" aria-label="Refresh" title="Refresh">↻</button>
           <button class="primary" id="add">+ Add job</button></div></header>
       <div class="line tools"><small id="updated" role="status"></small><div id="windows"></div></div>
       <p role="alert" id="message"></p><div id="report"></div>
@@ -107,10 +107,11 @@ export function mount(doc, root, request, version, logout) {
         else refresh();
     }
     function controls() {
-        windows.replaceChildren(...["1h","6h","24h"].map(w => button(w,() => {
+        windows.replaceChildren(...["1h","6h","24h","7d"].map(w => button(w,() => {
             params.delete("from"); params.delete("to");
             range = w; update("window",w); controls(); refresh();
-        },w === range ? "chosen" : "")));
+        },w === range && !params.has("from") ? "chosen" : "")));
+        windows.append(button("Custom",custom,params.has("from") ? "chosen" : ""));
         const bar = get("filters");
         bar.replaceChildren();
         /** @param {string} key @param {string} label @param {string[]} values */
@@ -222,7 +223,7 @@ export function mount(doc, root, request, version, logout) {
     function expired() {
         showDialog();
         dialog.append(el("h2","Details unavailable"),el("p",
-            "The job was removed or this run expired after a restart or retention limit."),
+            "The job was removed or this run is outside retained history."),
             button("Back to dashboard",() => go("dashboard")));
     }
     /** @param {State} snapshot */
@@ -252,8 +253,12 @@ export function mount(doc, root, request, version, logout) {
         get("updated").textContent = "Updated " + time(state.now);
         get("updated").className = "";
         report.replaceChildren();
+        const h = state.history;
+        get("message").textContent = h.writeFailed || h.cleanupFailed || h.dropped ?
+            "Check history in Settings · " + h.pending + " queued · " + h.dropped + " dropped" : "";
         if (section === "dashboard") report.append(views.metrics(state),views.timeline(state));
         if (section !== "jobs") report.append(el("small",
+            (state.totals.manual ?? 0) + " manual · " + (state.totals.scheduled ?? 0) + " scheduled · " +
             (state.partial ? "Partial history · Coverage from " + time(state.coverage) + " · " : "") +
             (state.oldest ? "Oldest record " + time(state.oldest) : "No retained records"),"coverage"));
         list.replaceChildren();
@@ -285,7 +290,7 @@ export function mount(doc, root, request, version, logout) {
         const token = ++serial;
         try {
             /** @type {State} */
-            const data = await request("dashboard?window=" + range);
+            const data = await request("dashboard?" + summaryQuery());
             if (closed || token !== serial) return;
             if (state && data.instance !== state.instance) {
                 dialog.close(); editing = false; events = []; loadedPage = undefined;
@@ -309,7 +314,7 @@ export function mount(doc, root, request, version, logout) {
                 else if (loadedPage === page && events.length > 100) {
                     const ids = new Set(history.items.map((/** @type {Run} */ r) => r.id));
                     events = [...history.items,...events.filter(r =>
-                        !ids.has(r.id) && Date.parse(r.time) >= Date.parse(query.get("from")))];
+                        !ids.has(r.id) && Date.parse(r.time) >= Math.max(Date.parse(data.history.cutoff),Date.parse(query.get("from"))))];
                 } else events = history.items;
                 if (more || loadedPage !== page || events.length <= 100) cursor = history.cursor;
                 loadedPage = page;
@@ -323,7 +328,7 @@ export function mount(doc, root, request, version, logout) {
                 if (!/^[\da-f-]{36}$/i.test(selected)) return expired();
                 const id = encodeURIComponent(selected);
                 const detail = await request(kind === "run" ? "runs/" + id :
-                    "dashboard?window=" + range + "&jobId=" + id);
+                    "dashboard?" + summaryQuery() + "&jobId=" + id);
                 if (closed || token !== serial || editing || pending) return;
                 const scroll = dialog.scrollTop;
                 const name = dialog.contains(doc.activeElement) ? doc.activeElement.textContent : null;
@@ -340,6 +345,78 @@ export function mount(doc, root, request, version, logout) {
             get("updated").className = "failure";
         } finally { if (token === serial) reading = false; }
     }
+    function summaryQuery() {
+        const query = new URLSearchParams({window:range});
+        for (const k of ["from","to"]) if (params.get(k)) query.set(k,params.get(k));
+        return query;
+    }
+    function custom() {
+        if (!state) return;
+        editing = true;
+        showDialog();
+        dialog.append(el("h2","Custom range"),el("p","Local time · " + zone));
+        /** @param {string} iso */
+        function local(iso) {
+            const d = new Date(iso);
+            return new Date(+d - d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+        }
+        /** @param {string} title @param {string} value */
+        function instant(title,value) {
+            const label = el("label",title);
+            const input = doc.createElement("input");
+            input.type = "datetime-local";
+            input.required = true;
+            input.min = local(state.history.cutoff);
+            input.max = local(state.now);
+            input.value = local(value) < input.min ? input.min : local(value);
+            label.append(input);
+            dialog.append(label);
+            return input;
+        }
+        const start = instant("From",state.from), end = instant("Until",state.to);
+        dialog.append(button("Apply range",() => {
+            end.setCustomValidity(end.value <= start.value ? "Choose a later end time." : "");
+            if (!start.reportValidity() || !end.reportValidity()) return;
+            params.set("from",new Date(start.value).toISOString());
+            params.set("to",new Date(end.value).toISOString());
+            history.replaceState(null,"","#" + section + "?" + params);
+            navigate();
+        },"primary"));
+    }
+    get("settings").onclick = () => {
+        if (!state) return;
+        editing = true;
+        showDialog();
+        const h = state.history;
+        const label = el("label","Retention in days");
+        const days = doc.createElement("input");
+        days.type = "number"; days.min = "1"; days.max = "365"; days.required = true;
+        days.value = String(h.days);
+        label.append(days);
+        const info = el("p","Cutoff · " + time(h.cutoff));
+        const save = button("Review change",async () => {
+            if (!days.reportValidity()) return;
+            const value = Number(days.value);
+            save.disabled = true;
+            try {
+                const preview = await request("settings/history?days=" + value);
+                if (preview.expected !== h.days) throw new Error("Settings changed. Reopen this panel.");
+                const prompt = "Keep " + value + " days for all portals. Cutoff " +
+                    time(preview.cutoff) + ". About " + preview.count + " older records will expire permanently.";
+                info.textContent = prompt;
+                if (!confirm(prompt)) return;
+                await request("settings/history","PUT",{days:value,expected:h.days,confirmed:true});
+                dismiss();
+            } catch (e) { info.textContent = e.message; }
+            finally { save.disabled = false; }
+        },"primary");
+        dialog.append(el("h2","Settings"),el("h3","History"),
+            el("p","One window for all portals. Expired records cannot be restored."),label,info,save,
+            el("h3","Storage health"),el("p",h.pending + " queued · " + h.dropped + " dropped · " +
+                (h.writeFailed ? "Retrying writes" : "Writer active")),
+            el("p","Last cleanup · " + (h.lastCleanup ? time(h.lastCleanup) : "Pending") +
+                " · " + h.deleted + " deleted" + (h.cleanupFailed ? " · Cleanup failed" : "")));
+    };
     get("refresh").onclick = () => refresh();
     get("add").onclick = () => editor();
     function visible() { if (!doc.hidden && !reading) refresh(); }

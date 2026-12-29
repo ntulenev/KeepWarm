@@ -15,7 +15,8 @@ export interface State {
     instance:string; started:string; now:string; heartbeat:string; from:string; to:string;
     partial:boolean; coverage:string; oldest:string; jobs:Job[]; chart:Bucket[];
     filters:{id:string,name:string}[];
-    totals:{success:number;failed:number;running:number;cancelled:number;skipped:number;
+    history:{days:number;cutoff:string;lastCleanup:string;pending:number;dropped:number;deleted:number;writeFailed:boolean;cleanupFailed:boolean};
+    totals:{manual:number;scheduled:number;success:number;failed:number;running:number;cancelled:number;skipped:number;
         rate:number;average:number;p95:number};
 }
 export type Request = (path:string,method?:string,data?:unknown,headers?:Record<string,string>)=>Promise<any>;

@@ -79,7 +79,10 @@ export async function provision() {
             throw new Error("Published host did not start");
         }
         await start();
-        return {url,password,key,start,stop};
+        const sql = command => execFileSync(join(bin,"psql"),["-h","127.0.0.1","-p",
+            String(dbPort),"-U","testuser","-d","postgres","-X","-A","-t","-v","ON_ERROR_STOP=1",
+            "-c",command],{env:{...process.env,PGPASSWORD:secret},encoding:"utf8",windowsHide:true}).trim();
+        return {url,password,key,start,stop,sql};
     } catch (error) {
         await stop();
         throw error;
