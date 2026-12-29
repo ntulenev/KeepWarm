@@ -5,4 +5,7 @@
   <Project Path="Abstractions/Abstractions.csproj" />
   <Project Path="Models/Models.csproj" />
   <Project Path="KeepWarm.Tests/KeepWarm.Tests.csproj" />
+  <Project Path="InMemory/InMemory.csproj" />
+  <Project Path="Logic/Logic.csproj" />
+  <Project Path="Persistence/Persistence.csproj" />
 </Solution>
