@@ -55,7 +55,7 @@ export function edit(doc, dialog, job, command, saved, now) {
                 job.url === input("url").value && Number(input("timeoutSeconds").value) === job.timeoutSeconds
                 && (job.body || "") === input("body").value && (!job.body || job.contentType === input("contentType").value);
             const first = retain ? Date.parse(job.next) : Date.now() + anchor + duration*1000;
-            output.append(el("small", "Every " + interval(duration) + " · Next if enabled now"),
+            output.append(el("small", "Every " + interval(duration) + " · Estimated next runs"),
                 el("div", [0,1,2].map(n => time(new Date(first + n*duration*1000).toISOString())).join("  ·  ")));
         } else output.append(el("span","Choose a valid interval."));
     }

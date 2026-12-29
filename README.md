@@ -6,6 +6,26 @@ The backoffice, REST clients and MCP agents share the same schedules and retaine
 
 ![KeepWarm dashboard showing six jobs, hourly request activity and recent results](docs/screenshots/dashboard.png)
 
+## Planned workload
+
+KeepWarm targets a **single always-on instance monitoring 10–20 websites**, typically one
+HTTP request per site every ten minutes with a shared seven-day history window.
+
+| Sites | Scheduled checks per day | Events per week |
+| ---: | ---: | ---: |
+| 10 | 1,440 | 10,080 |
+| 20 | 2,880 | 20,160 |
+
+Each additional endpoint is another job. These estimates assume continuous operation and
+exclude manual runs. Skipped slots also create history entries. The default 100-job catalogue
+limit is a configuration guard, not a tested throughput guarantee. See the
+[measured reporting performance](docs/verification.md#reporting-for-10-to-20-sites).
+
+Set `Limits.StaggerSeconds` to 20 for this workload to spread synchronized starts while
+keeping the default eight workers. The scheduler waits a full interval first, then offsets
+colliding jobs of equal cadence within the next interval. It uses best-effort spacing and
+keeps the assigned cadence until a scheduling edit or restart. Zero preserves aligned starts.
+
 ## Investigate a failure
 
 1. Select **7d** or **Custom**, then choose the portal. Check the coverage notice before interpreting a quiet period.
@@ -147,7 +167,7 @@ Failed cleanup retries after one minute. Records exactly at the cutoff remain vi
 
 PostgreSQL stores job definitions, revisions, portal assignments, maintenance windows, history,
 incident state, the schedule change log and shared settings. The host restores jobs and retained
-health at startup. Enabled schedules start one full interval after loading. Existing jobs start
+health at startup. Enabled schedules wait at least one full interval after loading. Existing jobs start
 under **Ungrouped**. Portal names are case-sensitive. Rename or move a job in the editor.
 A historical record keeps the name, portal and revision at dispatch.
 
@@ -247,6 +267,57 @@ approval**, repeat the same request with the returned token in `X-Confirmation`.
 supply the percent-encoded typed name in `X-Job-Name`. MCP uses `confirmation` and `typedName` in
 its arguments. Challenges expire in two minutes and are single-use. The agent integration is
 responsible for obtaining operator approval before answering a challenge.
+
+## Operating one instance
+
+The public `/ready` probe checks scheduler heartbeat, overdue work, stalled requests,
+cleanup, writer lag, drops and database connectivity. **Settings → Scheduler** shows active,
+overdue and stalled claims and the last five minutes of unexpected skips and peak delay
+from the bounded event tail (up to 256 events). Maintenance skips are expected.
+Structured JSON logs include operational counters, execution errors and the shutdown drain
+result. They omit destinations, response bodies, headers and credentials.
+
+Set `Heartbeat.Endpoint` in private host settings to your independent monitor's HTTPS GET
+URL. The default `Heartbeat.IntervalSeconds` is 60 (10–3,600). Configure the monitor to
+alert after missing pulses. A healthy scheduler, writer, cleanup and database are required.
+No destination is configured by default. Allow at least 30 seconds for a graceful stop.
+Dispatch closes first, workers finish or cancel, then the writer retries unflushed batches
+for up to ten seconds. An abrupt kill or prolonged database outage can still lose results.
+Restart restores retained health and starts fresh intervals without replaying HTTP requests.
+
+### PowerShell deployment and recovery
+
+Publish as shown below. Use a protected directory outside the checkout. Supply credentials
+through libpq's password file and set `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE` and
+`PGBIN` for the PostgreSQL utilities. Confirm the source database matches the application.
+Use a fresh destination for each backup and restore only trusted archives.
+
+```powershell
+./build/Deploy.ps1 -Destination $install -Settings $privateSettings
+./build/Run.ps1 -Destination $install
+# Stop the old host and publish the next version before upgrading.
+./build/Deploy.ps1 -Destination $install -Settings $privateSettings -UpgradeBackup $backup
+./build/Run.ps1 -Destination $install
+# Independent backup and recovery rehearsal
+./build/Backup.ps1 -File $newBackup
+./build/Restore.ps1 -File $newBackup -NewDatabase keepwarm_rehearsal
+```
+
+Deployment copies a new release and its private settings, then switches `current.txt`.
+Start the service separately and verify `/ready`. Older releases retain private settings.
+For rollback follow [recovery](docs/recovery.md) with a compatible database and release.
+
+### Docker Compose
+
+Publish to `artifacts/publish`. Set `KEEPWARM_PRIVATE` to an absolute, protected directory
+outside this checkout. Place a database password in `db-password`, the matching private
+`appsettings.json` beside it and your TLS certificate in its `tls` directory. Use host
+`database`, database and username `keepwarm`, and the same password for the connection.
+Configure `Kestrel.Certificates.Default.Path` as `/tls/server.pfx` and its password privately.
+Allow the container's `app` account to read the settings and certificate. Run
+`docker compose up -d` and check `https://localhost:7443/ready` with a trusted certificate.
+The port binds to loopback. Override it with `KEEPWARM_PORT`. PostgreSQL uses a named
+volume. Stop the service before changing the mounted build. Keep the volume across upgrades.
 
 ## Verification and release
 

@@ -13,6 +13,11 @@ public sealed class Limits
     /// Concurrent scheduled and manual calls combined.
     /// </summary>
     public int Workers { get; set; } = 8;
+
+    /// <summary>
+    /// Desired separation of equal-interval jobs in seconds. Zero disables staggering.
+    /// </summary>
+    public int StaggerSeconds { get; set; }
     /// <summary>
     /// Pending event capacity while durable storage is unavailable.
     /// </summary>

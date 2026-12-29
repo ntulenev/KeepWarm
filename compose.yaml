@@ -1,0 +1,40 @@
+services:
+  database:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keepwarm
+      POSTGRES_USER: keepwarm
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "keepwarm", "-d", "keepwarm"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  keepwarm:
+    image: mcr.microsoft.com/dotnet/aspnet:10.0
+    user: app
+    working_dir: /host
+    command: ["dotnet", "/app/KeepWarm.dll", "--webroot", "/app/wwwroot"]
+    restart: unless-stopped
+    stop_grace_period: 45s
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      Urls: https://+:8443
+    ports:
+      - "127.0.0.1:${KEEPWARM_PORT:-7443}:8443"
+    volumes:
+      - ./artifacts/publish:/app:ro
+      - ${KEEPWARM_PRIVATE:?Set KEEPWARM_PRIVATE}/appsettings.json:/host/appsettings.json:ro
+      - ${KEEPWARM_PRIVATE:?Set KEEPWARM_PRIVATE}/tls:/tls:ro
+secrets:
+  db_password:
+    file: ${KEEPWARM_PRIVATE:?Set KEEPWARM_PRIVATE}/db-password
+volumes:
+  data:

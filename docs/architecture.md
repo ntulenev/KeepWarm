@@ -4,7 +4,7 @@ A single .NET 10 process serves the HTTPS console, REST and stateless Streamable
 The browser uses an opaque process-local cookie. Agents use named bearer credentials.
 A session and an agent have different confirmation and idempotency namespaces. The browser
 uses same-origin requests with an antiforgery header, including sign-in and sign-out.
-The host suppresses default providers and outbound HTTP loggers. Run history is the
+The host emits structured operational logs only for hosting components and suppresses HTTP loggers. Run history is the
 operator-facing record. No request or response body is saved there.
 
 ## Configuration and dispatch

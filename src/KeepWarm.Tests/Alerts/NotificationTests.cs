@@ -1,3 +1,4 @@
+using KeepWarm.Abstractions.Application;
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Hosting;
 using KeepWarm.Models;
@@ -12,6 +13,30 @@ namespace KeepWarm.Tests;
 
 public sealed class NotificationTests
 {
+    [Fact]
+    public async Task SendsHeartbeatOnlyWhileReadyAsync()
+    {
+        var calls = 0;
+        await using var target = await Fixture.StartAsync(context =>
+        {
+            _ = Interlocked.Increment(ref calls);
+            return Task.CompletedTask;
+        });
+        using var host = new Portal();
+        var services = host.Services;
+        var store = services.GetRequiredService<TestArchive>();
+        var pipeline = services.GetRequiredService<IMetricPipeline>();
+        await pipeline.CleanAsync(CancellationToken.None);
+        using var watchdog = ActivatorUtilities.CreateInstance<Watchdog>(services,
+            Options.Create(new HeartbeatOptions { Endpoint = new Uri(target.Url) }));
+        await watchdog.InspectAsync(CancellationToken.None);
+        Assert.Equal(1, calls);
+        store.Offline = true;
+        await pipeline.CleanAsync(CancellationToken.None);
+        await watchdog.InspectAsync(CancellationToken.None);
+        Assert.Equal(1, calls);
+    }
+
     [Fact]
     public async Task PostsOneRedactedTransitionWithHistoryLinkAsync()
     {

@@ -258,6 +258,7 @@ public static class View
         var period = filter.Period;
         var marks = activity?.Marks ?? [];
         var byJob = marks.ToLookup(r => r.JobId);
+        var scheduler = SchedulerHealth.Inspect(snapshot);
         int Streak(JobView job)
         {
             return status.Pending == 0 &&
@@ -272,6 +273,15 @@ public static class View
             snapshot.Started,
             snapshot.Now,
             snapshot.Heartbeat,
+            scheduler = new
+            {
+                scheduler.Responsive,
+                scheduler.Active,
+                scheduler.Overdue,
+                scheduler.Stalled,
+                scheduler.Missed,
+                scheduler.PeakDelayMs
+            },
             period.From,
             period.To,
             coverage,

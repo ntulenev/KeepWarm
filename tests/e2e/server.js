@@ -105,12 +105,13 @@ export async function provision({legacy=false,storageTests=false,statistics=fals
         async function restore() {
             await stopHost();
             const file = join(root,"backup.dump");
-            const pgRun = (exe,args) => execFileSync(join(bin,exe),["-h","127.0.0.1","-p",
-                String(dbPort),"-U","testuser",...args],{env:{...process.env,PGPASSWORD:secret},
-                encoding:"utf8",windowsHide:true});
-            pgRun("pg_dump",["-Fc","-f",file,database]);
-            pgRun("createdb",["restored"]);
-            pgRun("pg_restore",["--exit-on-error","-d","restored",file]);
+            const script = (name,...args) => execFileSync("pwsh",
+                ["-NoProfile","-File",resolve("build",name+".ps1"),"-File",file,...args],{
+                    env:{...process.env,PGBIN:bin,PGHOST:"127.0.0.1",PGPORT:String(dbPort),
+                        PGUSER:"testuser",PGDATABASE:database,PGPASSWORD:secret},
+                    encoding:"utf8",windowsHide:true});
+            script("Backup");
+            script("Restore","-NewDatabase","restored");
             const settings = join(work,"appsettings.json");
             writeFileSync(settings,readFileSync(settings,"utf8").replace("Database=postgres","Database=restored"));
             database = "restored";

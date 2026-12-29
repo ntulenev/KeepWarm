@@ -59,11 +59,11 @@ public sealed class Registry : IRegistry
             }
             else if (_jobs.TryGetValue(id, out var job))
             {
-                job.Apply(value, now);
+                job.Apply(value, Anchor(value, now));
             }
             else
             {
-                var created = new Job(value, now);
+                var created = new Job(value, Anchor(value, now));
                 _jobs.Add(id, created);
                 _ = _rotation.AddLast(created);
             }
@@ -223,6 +223,41 @@ public sealed class Registry : IRegistry
                 _windows[portal] = window;
             }
         }
+    }
+
+    private DateTimeOffset Anchor(Definition job, DateTimeOffset now)
+    {
+        if (!job.Spec.Enabled || _limits.StaggerSeconds == 0)
+        {
+            return now;
+        }
+
+        var interval = job.Spec.Interval.Seconds;
+        var phases = _jobs.Values.Select(j => j.State)
+            .Where(s => s.Job.Id != job.Id && s.Next.HasValue && s.Job.Spec.Interval == job.Spec.Interval)
+            .Select(s => (((s.Next!.Value - now).TotalSeconds % interval) + interval) % interval)
+            .Order().ToArray();
+        if (phases.Length == 0)
+        {
+            return now;
+        }
+
+        var spacing = Math.Min(_limits.StaggerSeconds, (double)interval / (phases.Length + 1));
+        var best = 0d;
+        var largest = 0d;
+        const int halves = 2;
+        for (var i = 0; i < phases.Length; i++)
+        {
+            var end = i + 1 < phases.Length ? phases[i + 1] : phases[0] + interval;
+            var gap = end - phases[i];
+            if (gap > largest)
+            {
+                largest = gap;
+                best = (phases[i] + Math.Min(spacing, gap / halves)) % interval;
+            }
+        }
+
+        return now.AddSeconds(best);
     }
 
     private void Append(Run run)

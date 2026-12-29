@@ -13,6 +13,7 @@ export interface Job {
 export interface Bucket { start:string; end:string; success:number; failed:number; skipped:number }
 export interface State {
     instance:string; started:string; now:string; heartbeat:string; from:string; to:string;
+    scheduler:{responsive:boolean;active:number;overdue:number;stalled:number;missed:number;peakDelayMs:number};
     partial:boolean; coverage:string; oldest:string; jobs:Job[]; chart:Bucket[];
     filters:{id:string,name:string}[];
     portals:{name:string;jobs:number;enabled:number;failing:number;maintenance?:{active:boolean;starts:string;ends:string}}[];

@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Security.Claims;
 
 using KeepWarm.Abstractions.Application;
+using KeepWarm.Models;
 using KeepWarm.Security;
 using KeepWarm.Transport;
 
@@ -28,9 +29,9 @@ internal static class Sessions
             var database = await history.AvailableAsync(token);
             var state = service.Read();
             var health = history.Status;
-            var scheduler = state.Now - state.Heartbeat < _heartbeatLimit;
+            var scheduler = SchedulerHealth.Inspect(state).Responsive;
             var cleanup = !health.CleanupFailed && state.Now - health.LastCleanup < _cleanupLimit;
-            var writer = !health.WriteFailed && health.Dropped == 0;
+            var writer = health.WriterHealthy;
             var code = database && scheduler && cleanup && writer
                 ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable;
             return Results.Json(new { version = _version, database, scheduler, cleanup, writer },
@@ -204,7 +205,6 @@ internal static class Sessions
         Path = "/"
     };
 
-    private static readonly TimeSpan _heartbeatLimit = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan _cleanupLimit = TimeSpan.FromMinutes(75);
     private const string COOKIE = "__Host-KeepWarm";
     private static readonly TimeSpan _lifetime = TimeSpan.FromHours(8);
