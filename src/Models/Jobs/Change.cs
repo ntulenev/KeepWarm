@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace KeepWarm.Models;
 
 /// <summary>
@@ -15,8 +17,28 @@ namespace KeepWarm.Models;
 /// <param name="Draft">
 /// Proposed settings.
 /// </param>
+/// <param name="Actor">
+/// Session or agent identity.
+/// </param>
+/// <param name="Fingerprint">
+/// Digest of the submitted draft.
+/// </param>
+/// <param name="Key">
+/// Manual idempotency key.
+/// </param>
+/// <param name="Confirmation">
+/// One-time challenge answer.
+/// </param>
+/// <param name="TypedName">
+/// Name typed to authorize outbound deletion.
+/// </param>
 public sealed record Change(
     string Action,
     JobId? Id,
     Revision? Expected,
-    JobSpec? Draft);
+    JobSpec? Draft,
+    string Actor,
+    string Fingerprint,
+    string? Key,
+    string? Confirmation,
+    string? TypedName);

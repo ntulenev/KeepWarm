@@ -8,6 +8,52 @@ namespace KeepWarm.Transport;
 public static class View
 {
     /// <summary>
+    /// Maps a confirmation challenge without sending payload or query values.
+    /// </summary>
+    /// <param name="error">
+    /// Pending approval.
+    /// </param>
+    /// <returns>
+    /// Confirmation fields for both transports.
+    /// </returns>
+    public static object Confirmation(ConfirmationException error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        var spec = error.Spec;
+        return new
+        {
+            token = error.Challenge, error.Action, name = spec.Name.Value,
+            method = spec.Payload.Method, url = spec.Target.Safe,
+            description = spec.Description.Value, intervalSeconds = spec.Interval.Seconds,
+            typed = error.Action != "remove" && spec.Payload.Method == "DELETE"
+        };
+    }
+
+    /// <summary>
+    /// Returns exact editable fields for one job.
+    /// </summary>
+    /// <param name="view">
+    /// Current job.
+    /// </param>
+    /// <returns>
+    /// Editable definition with revision.
+    /// </returns>
+    public static object Edit(JobView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        var job = view.Job;
+        var spec = job.Spec;
+        return new
+        {
+            id = job.Id.Value, revision = job.Revision.Value, name = spec.Name.Value,
+            description = spec.Description.Value, spec.Payload.Method,
+            spec.Payload.Body, spec.Payload.ContentType, url = spec.Target.Address.OriginalString,
+            intervalSeconds = spec.Interval.Seconds, timeoutSeconds = spec.Timeout.Seconds,
+            spec.Enabled
+        };
+    }
+
+    /// <summary>
     /// Maps a redacted attempt or skip.
     /// </summary>
     /// <param name="run">
@@ -44,7 +90,7 @@ public static class View
         return new
         {
             id = job.Id.Value, revision = job.Revision.Value, name = spec.Name.Value,
-            description = spec.Description.Value, method = "GET", url = spec.Target.Safe,
+            description = spec.Description.Value, spec.Payload.Method, url = spec.Target.Safe,
             intervalSeconds = spec.Interval.Seconds, timeoutSeconds = spec.Timeout.Seconds,
             spec.Enabled, view.Next, active = Event(view.Active), latest = Event(view.Latest),
             view.Success, view.Failure, view.Streak

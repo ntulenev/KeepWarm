@@ -21,10 +21,14 @@ namespace KeepWarm.Models;
 /// <param name="Enabled">
 /// Whether to dispatch on schedule.
 /// </param>
+/// <param name="Payload">
+/// Method and optional request body.
+/// </param>
 public sealed record JobSpec(
     JobName Name,
     Purpose Description,
     RequestTarget Target,
     ScheduleInterval Interval,
     RequestTimeout Timeout,
-    bool Enabled);
+    bool Enabled,
+    Payload Payload);

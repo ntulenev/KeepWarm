@@ -39,7 +39,7 @@ public sealed class Job
         ArgumentNullException.ThrowIfNull(updated);
         var old = State.Job.Spec;
         var spec = updated.Spec;
-        bool keep = old.Enabled == spec.Enabled &&
+        bool keep = old.Payload == spec.Payload && old.Enabled == spec.Enabled &&
             old.Interval.Seconds == spec.Interval.Seconds &&
             old.Timeout.Seconds == spec.Timeout.Seconds &&
             old.Target.Address.OriginalString == spec.Target.Address.OriginalString;

@@ -1,14 +1,16 @@
+using System.Text;
+
 namespace KeepWarm.Models;
 
 /// <summary>
 /// Accepted job or attempt.
 /// </summary>
-/// <param name="Definition">
-/// Current configuration.
+/// <param name="View">
+/// Current job state.
 /// </param>
 /// <param name="Run">
 /// Accepted manual attempt.
 /// </param>
 public sealed record Receipt(
-    Definition? Definition,
+    JobView? View,
     RunId? Run);

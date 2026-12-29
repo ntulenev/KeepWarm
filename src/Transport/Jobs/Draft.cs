@@ -1,4 +1,5 @@
 using KeepWarm.Models;
+using System.Text.Json;
 
 namespace KeepWarm.Transport;
 
@@ -26,6 +27,12 @@ namespace KeepWarm.Transport;
 /// <param name="Enabled">
 /// Activation decision.
 /// </param>
+/// <param name="Body">
+/// Exact outbound text.
+/// </param>
+/// <param name="ContentType">
+/// Optional body type.
+/// </param>
 public sealed record Draft(
     string? Name,
     string? Description,
@@ -33,7 +40,9 @@ public sealed record Draft(
     string? Method,
     int IntervalSeconds,
     int TimeoutSeconds,
-    bool Enabled)
+    bool Enabled,
+    string? Body,
+    string? ContentType)
 {
     /// <summary>
     /// Converts external values to a validated job.
@@ -43,8 +52,16 @@ public sealed record Draft(
     /// </returns>
     public JobSpec Parse()
     {
-        if (Method != "GET") throw new InvalidFieldException("method", "Use GET.");
+        var payload = new Payload(Method, Body, ContentType);
+        if (ContentType == "application/json")
+        {
+            try { using var valid = JsonDocument.Parse(Body!); }
+            catch (JsonException)
+            {
+                throw new InvalidFieldException("body", "Enter valid JSON.");
+            }
+        }
         return new(new(Name), new(Description), new(Url), new(IntervalSeconds),
-            new(TimeoutSeconds), Enabled);
+            new(TimeoutSeconds), Enabled, payload);
     }
 }
