@@ -5,14 +5,13 @@ import { combineRuns, exportUrl } from "../../src/KeepWarm/Client/runPages.js";
 const rows = (start,count) => Array.from({length:count},(_,i) =>
     ({id:String(start-i),time:"2026-01-01T00:00:00Z"}));
 
-test("Refresh retains a continuous older tail or starts a new cursor chain", () => {
+test("Refresh restarts paging even when a late insert leaves the first page unchanged", () => {
     for (const cursor of [undefined,"older"]) {
         const prior = {items:rows(200,200),cursor};
         for (const arrivals of [0,1,99,100,101,120]) {
             const next = {items:rows(200+arrivals,100),cursor:"fresh"};
             const actual = combineRuns(prior,next,false,0);
-            if (arrivals >= 100) assert.deepEqual(actual,next);
-            else assert.deepEqual(actual,{items:rows(200+arrivals,200+arrivals),cursor});
+            assert.deepEqual(actual,next);
         }
     }
 });
@@ -22,7 +21,7 @@ test("Paging drops expired rows and duplicates and respects an exhausted fresh p
     prior.items[3].time = "2024-01-01T00:00:00Z";
     const floor = Date.parse("2025-01-01T00:00:00Z");
     const fresh = {items:rows(5,2),cursor:"first"};
-    assert.deepEqual(combineRuns(prior,fresh,false,floor),{items:rows(5,4),cursor:"older"});
+    assert.deepEqual(combineRuns(prior,{items:[]},true,floor).items,rows(4,3));
     assert.deepEqual(combineRuns(fresh,{items:rows(4,2)},true,floor),{items:rows(5,3),cursor:undefined});
     assert.deepEqual(combineRuns(prior,{items:[]},false,floor),{items:[]});
     assert.deepEqual(combineRuns(prior,fresh,false,Date.parse("2027-01-01T00:00:00Z")),fresh);
