@@ -46,7 +46,16 @@ public sealed class Registry : IRegistry
 
             if (value == null)
             {
-                _ = _jobs.Remove(id);
+                if (_jobs.TryGetValue(id, out var removed))
+                {
+                    if (removed.State.Active != null)
+                    {
+                        throw new InvalidOperationException("Cannot remove a running job.");
+                    }
+
+                    _ = _jobs.Remove(id);
+                    _ = _rotation.Remove(removed);
+                }
             }
             else if (_jobs.TryGetValue(id, out var job))
             {
@@ -54,7 +63,9 @@ public sealed class Registry : IRegistry
             }
             else
             {
-                _jobs.Add(id, new Job(value, now));
+                var created = new Job(value, now);
+                _jobs.Add(id, created);
+                _ = _rotation.AddLast(created);
             }
         }
     }
@@ -83,39 +94,43 @@ public sealed class Registry : IRegistry
                 return null;
             }
 
-            if (manual == null)
+            if (manual is { } id)
             {
-                _heartbeat = now;
+                return _jobs.TryGetValue(id, out var job) ? Enqueue(job, now, true) : null;
             }
 
-            foreach (var (id, job) in _jobs)
+            _heartbeat = now;
+            // Visit each job once. Scheduled starts go behind jobs that missed capacity.
+            var node = _rotation.First;
+            for (var remaining = _rotation.Count; remaining > 0 && node != null; remaining--)
             {
-                if (manual != null && id != manual)
+                var current = node;
+                node = node.Next;
+                if (Enqueue(current.Value, now, false) != null)
                 {
-                    continue;
-                }
-
-                var attempt = job.Claim(now, _active < _limits.Workers,
-                    manual != null, _policy.Cutoff(now), Append,
-                    _windows.GetValueOrDefault(job.State.Job.Spec.Portal));
-                if (attempt == null)
-                {
-                    continue;
-                }
-
-                _active++;
-                if (!_queue.Writer.TryWrite(attempt))
-                {
-                    throw new InvalidOperationException("Worker capacity exceeded.");
-                }
-
-                if (manual != null)
-                {
-                    return attempt;
+                    _rotation.Remove(current);
+                    _rotation.AddLast(current);
                 }
             }
+
             return null;
         }
+    }
+
+    private Attempt? Enqueue(Job job, DateTimeOffset now, bool manual)
+    {
+        var attempt = job.Claim(now, _active < _limits.Workers, manual, _policy.Cutoff(now),
+            Append, _windows.GetValueOrDefault(job.State.Job.Spec.Portal));
+        if (attempt != null)
+        {
+            _active++;
+            if (!_queue.Writer.TryWrite(attempt))
+            {
+                throw new InvalidOperationException("Worker capacity exceeded.");
+            }
+        }
+
+        return attempt;
     }
 
     /// <inheritdoc/>
@@ -128,8 +143,8 @@ public sealed class Registry : IRegistry
         ArgumentNullException.ThrowIfNull(attempt);
         lock (_gate)
         {
-            if (_jobs[attempt.Job.Id].Finish(attempt.Id, result,
-                _clock.GetUtcNow()) is not { } run)
+            if (!_jobs.TryGetValue(attempt.Job.Id, out var job) ||
+                job.Finish(attempt.Id, result, _clock.GetUtcNow()) is not { } run)
             {
                 return;
             }
@@ -257,6 +272,7 @@ public sealed class Registry : IRegistry
     private readonly Lock _gate = new();
     private readonly Channel<Attempt> _queue;
     private readonly Dictionary<JobId, Job> _jobs = [];
+    private readonly LinkedList<Job> _rotation = new();
     private readonly SortedSet<Run> _history = new(Comparer<Run>.Create((a, b) =>
         a.Time == b.Time ? a.Id.Value.CompareTo(b.Id.Value) : a.Time.CompareTo(b.Time)));
     private DateTimeOffset _heartbeat;

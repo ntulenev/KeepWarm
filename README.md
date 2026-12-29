@@ -157,7 +157,10 @@ A historical record keeps the name, portal and revision at dispatch.
   metric writes every two seconds. An abrupt shutdown can lose unflushed results and an extended
   outage can overflow the queue. Neither case causes an HTTP request to be replayed.
 - `Limits` defaults to 100 jobs, eight concurrent calls, 8 MiB responses and 50,000 queued
-  records. The scheduler checks due slots once per second.
+  records. The scheduler checks due slots once per second. It records a capacity skip when
+  workers are full and gives skipped jobs priority over those just served on the next tick.
+  For 20 sites that must all run together every ten minutes, set `Limits.Workers` to 20
+  and each interval to 600 seconds. Other running requests also occupy workers.
 - Intervals range from 10 seconds to 24 hours. Deadlines range from 1 to 120 seconds.
   POST and PUT accept up to 64 KiB of UTF-8 JSON or plain text. Browsing linked assets,
   JavaScript execution, outbound credentials, redirects and automatic retries are unsupported.

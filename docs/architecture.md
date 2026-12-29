@@ -25,7 +25,9 @@ HTTP handlers depend on application contracts. Only the delivery worker needs we
 `InMemory` owns a locked catalogue, a bounded work channel, immutable redacted records
 and retained health summaries. Claims reserve capacity before enqueueing. Execution
 uses independent scopes outside both locks. Completion compares the run ID and preserves
-later edits. Manual attempts leave cadence unchanged. Missed slots are recorded as
+later edits. A scheduled start moves the job to the end of the dispatch order. This prevents
+starvation when many jobs have the same interval and start time. Manual attempts leave
+cadence and dispatch order unchanged. Missed slots are recorded as
 skips and coalesced into at most one current attempt. The host drains response streams
 under one deadline, limits bytes and emits only classified results.
 
