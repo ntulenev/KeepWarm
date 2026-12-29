@@ -71,6 +71,15 @@ public sealed class Registry : IRegistry
     }
 
     /// <inheritdoc/>
+    public void SetPendingChange(JobId id, bool pending)
+    {
+        lock (_gate)
+        {
+            _ = pending ? _changing.Add(id) : _changing.Remove(id);
+        }
+    }
+
+    /// <inheritdoc/>
     public Snapshot Read()
     {
         lock (_gate)
@@ -119,6 +128,11 @@ public sealed class Registry : IRegistry
 
     private Attempt? Enqueue(Job job, DateTimeOffset now, bool manual)
     {
+        if (_changing.Contains(job.State.Job.Id))
+        {
+            return null;
+        }
+
         var attempt = job.Claim(now, _active < _limits.Workers, manual, _policy.Cutoff(now),
             Append, _windows.GetValueOrDefault(job.State.Job.Spec.Portal));
         if (attempt != null)
@@ -306,6 +320,7 @@ public sealed class Registry : IRegistry
     private readonly Limits _limits;
     private readonly Lock _gate = new();
     private readonly Channel<Attempt> _queue;
+    private readonly HashSet<JobId> _changing = [];
     private readonly Dictionary<JobId, Job> _jobs = [];
     private readonly LinkedList<Job> _rotation = new();
     private readonly SortedSet<Run> _history = new(Comparer<Run>.Create((a, b) =>
