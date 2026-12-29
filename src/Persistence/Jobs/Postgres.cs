@@ -54,7 +54,9 @@ public sealed class Postgres : IStorage
                         reader["json_path"] as string, reader["json_value"] as string,
                         reader["slow_ms"] as int?, (int)reader["retries"])))
             {
-                HealthSince = new((long)reader["health_revision"])
+                HealthSince = new((long)reader["health_revision"]),
+                CadenceSince = new((long)reader["cadence_revision"]),
+                FirstExpected = reader["first_expected"] is DateTime first ? new DateTimeOffset(first) : null
             });
         }
         return jobs;
@@ -100,6 +102,9 @@ public sealed class Postgres : IStorage
         if (after != null)
         {
             _ = command.Parameters.AddWithValue("revision", after.Revision.Value);
+            _ = command.Parameters.AddWithValue("cadence", after.CadenceSince.Value);
+            _ = command.Parameters.AddWithValue("first", NpgsqlTypes.NpgsqlDbType.TimestampTz,
+                (object?)after.FirstExpected ?? DBNull.Value);
             if (before != null)
             {
                 _ = command.Parameters.AddWithValue("reset", !after.ContinuesHealth(before));
@@ -167,16 +172,17 @@ public sealed class Postgres : IStorage
     private const string INSERT = """
         INSERT INTO keepwarm_jobs
           (id, revision, health_revision, name, description, url, interval_seconds, timeout_seconds, enabled,
-           method, body, content_type, portal, expected_code, contains_text, json_path, json_value, slow_ms, retries)
+           method, body, content_type, portal, expected_code, contains_text, json_path, json_value, slow_ms, retries,
+           cadence_revision, first_expected)
         VALUES (@id, @revision, @revision, @name, @description, @url, @interval, @timeout, @enabled,
-                @method, @body, @type, @portal, @status, @contains, @path, @value, @slow, @retries)
+                @method, @body, @type, @portal, @status, @contains, @path, @value, @slow, @retries, @cadence, @first)
         """;
     private const string UPDATE = """
         UPDATE keepwarm_jobs SET revision=@revision, name=@name, description=@description,
             url=@url, interval_seconds=@interval, timeout_seconds=@timeout, enabled=@enabled,
             portal=@portal, method=@method, body=@body, content_type=@type,
             expected_code=@status, contains_text=@contains, json_path=@path, json_value=@value,
-            slow_ms=@slow, retries=@retries,
+            slow_ms=@slow, retries=@retries, cadence_revision=@cadence, first_expected=@first,
             health_revision=CASE WHEN @reset THEN @revision ELSE health_revision END
         WHERE id=@id AND revision=@expected
         """;

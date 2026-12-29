@@ -14,6 +14,13 @@ export function reason(job) {
     if (error === "waiting") return "Waiting for a scheduled check";
     if (error === "gap") return "Recent scheduled results missing";
     if (error === "history") return "History writer unavailable";
+    const cause = explain(error);
+    return job.missed && (job.attemptOutcome === "failure" || job.attemptOutcome === "cancelled")
+        ? explain(job.attemptReason || job.attemptOutcome) + " · " + cause : cause;
+}
+
+/** @param {string} error */
+function explain(error) {
     if (error === "delayed") return "Scheduler ran late";
     if (error === "timeout") return "Request timed out";
     return diagnostic({error}) || "Scheduled check did not pass";

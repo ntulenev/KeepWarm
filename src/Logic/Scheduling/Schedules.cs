@@ -128,6 +128,20 @@ public sealed class Schedules : ISchedules, IDisposable
             }
             var next = new Definition(change.Id ?? new(Guid.NewGuid()),
                 new((prior?.Revision.Value ?? 0) + 1), spec);
+            if (spec.Enabled)
+            {
+                var anchor = CapacityPreview.Anchor(next, now, jobs, _limits.StaggerSeconds);
+                var reset = prior == null || !prior.Spec.Enabled ||
+                    spec.Interval != prior.Spec.Interval || !next.ContinuesHealth(prior);
+                next = next with
+                {
+                    CadenceSince = reset ? next.Revision : prior!.CadenceSince,
+                    FirstExpected = !reset ? prior!.FirstExpected : view == null
+                        ? new Job(next, anchor).State.Next
+                        : Job.NextDue(view, next, anchor)
+                };
+            }
+
             await SaveAsync(change, prior, next, token);
             return new(Read().Jobs.First(j => j.Job.Id == next.Id), null);
         }

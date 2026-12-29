@@ -303,6 +303,8 @@ public static class View
                 runId = evidence?.Id.Value,
                 due = evidence?.Due,
                 lastAttempt = evidence?.Attempt,
+                attemptOutcome = evidence?.AttemptOutcome,
+                attemptReason = evidence?.AttemptReason,
                 lastSuccess = evidence?.Success,
                 missed = evidence?.Missed ?? 0
             };

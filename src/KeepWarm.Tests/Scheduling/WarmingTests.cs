@@ -91,9 +91,18 @@ public sealed class WarmingTests
         var skip = failure with { Outcome = "skipped", Reason = "capacity", Missed = 1 };
         Assert.Equal("degraded", Read(skip).State);
         Assert.False(Read(skip).Attention);
+        Assert.True(Read(skip with { AttemptOutcome = "failure" }).Attention);
+        Assert.True(Read(skip with { AttemptOutcome = "cancelled" }).Attention);
+        Assert.False(Read(skip with { AttemptOutcome = "success" }).Attention);
         Assert.True(Read(skip with { Missed = 2 }).Attention);
         Assert.Equal("overdue", Read(skip with { Missed = 2 }).State);
         Assert.False(Read(skip with { Reason = "maintenance" }).Attention);
+        var changed = job with
+        {
+            Job = job.Job with { CadenceSince = new(2), FirstExpected = now.AddSeconds(-20) }
+        };
+        Assert.Equal("gap", WarmingStatus.Inspect(changed, snapshot, null, true).Reason);
+        Assert.Equal("gap", WarmingStatus.Inspect(changed, snapshot, success, true).Reason);
         snapshot = snapshot with { Windows = [new(spec.Portal, now, now.AddMinutes(5))] };
         Assert.Equal("maintenance", Read(failure).State);
         Assert.False(Read(failure).Attention);

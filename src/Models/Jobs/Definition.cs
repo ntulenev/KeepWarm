@@ -23,6 +23,16 @@ public sealed record Definition(
     public Revision HealthSince { get; init; } = Revision;
 
     /// <summary>
+    /// First revision of the current scheduling period.
+    /// </summary>
+    public Revision CadenceSince { get; init; } = new(1);
+
+    /// <summary>
+    /// First due slot after enabling or rescheduling, if known.
+    /// </summary>
+    public DateTimeOffset? FirstExpected { get; init; }
+
+    /// <summary>
     /// Keeps the health baseline only when the observed request is unchanged.
     /// </summary>
     /// <param name="previous">

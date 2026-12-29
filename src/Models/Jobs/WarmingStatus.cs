@@ -18,7 +18,8 @@ public sealed record WarmingStatus(string State, string? Reason, ScheduleEvidenc
     /// Whether this check belongs on the attention list.
     /// </summary>
     public bool Attention => State == "overdue" ||
-        (State == "degraded" && Evidence?.Outcome != RunOutcome.SKIPPED) ||
+        (State == "degraded" && (Evidence?.Outcome != RunOutcome.SKIPPED ||
+            Evidence.AttemptOutcome is RunOutcome.FAILURE or RunOutcome.CANCELLED)) ||
         (State == "unknown" && Reason != "waiting");
 
     /// <summary>
@@ -57,15 +58,22 @@ public sealed record WarmingStatus(string State, string? Reason, ScheduleEvidenc
             return new("unknown", "history", evidence);
         }
 
-        if (evidence == null || evidence.Reason == "maintenance")
+        if (evidence == null || evidence.SlotRevision.Value < job.Job.CadenceSince.Value)
         {
-            return new("unknown", "waiting", evidence);
+            var deadline = job.Job.FirstExpected?.AddSeconds(spec.Timeout.Seconds) + _grace;
+            var reason = deadline < snapshot.Now ? "gap" : "waiting";
+            return new("unknown", reason, evidence == null ? null : evidence with { Missed = 0 });
         }
 
         var recent = TimeSpan.FromSeconds(spec.Interval.Seconds + spec.Timeout.Seconds) + _grace;
         if (snapshot.Now - evidence.Due > recent)
         {
             return new("unknown", "gap", evidence);
+        }
+
+        if (evidence.Reason == "maintenance")
+        {
+            return new("unknown", "waiting", evidence);
         }
 
         if (evidence.Missed >= MISSED_LIMIT)

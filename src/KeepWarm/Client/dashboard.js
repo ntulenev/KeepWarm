@@ -51,6 +51,7 @@ export function mount(doc, root, request, version, readOnly, logout) {
     let reading = false, lastRead = 0;
     const dayMs = 24 * 60 * 60 * 1000;
     const longReportRefreshMs = 5 * 60 * 1000;
+    let editorSession = 0;
     let serial = 0, closed = false, editing = false, pending = false;
     let section = "", range = "1h", selected = "", kind = "";
     let params = new URLSearchParams();
@@ -97,6 +98,7 @@ export function mount(doc, root, request, version, readOnly, logout) {
     }
     function navigate() {
         if (closed) return;
+        editorSession++;
         const [view,query] = location.hash.slice(1).split("?");
         const next = ["jobs","history"].includes(view) ? view : "dashboard";
         const changed = section !== next;
@@ -243,18 +245,26 @@ export function mount(doc, root, request, version, readOnly, logout) {
     /** @param {Job} [job] @param {boolean} [example] */
     async function editor(job,example = false) {
         if (pending || readOnly || (example && dialog.open)) return;
+        const session = ++editorSession;
+        const current = () => session === editorSession && editing && !closed;
         editing = true;
         try {
             const draft = job ? await request("jobs/" + job.id) : null;
-            if (!editing || closed) return;
+            if (!current()) return;
             showDialog("editor",example);
-            edit(doc,dialog,draft,command,saved => {
+            edit(doc,dialog,draft,async (...args) => {
+                if (!current() || !dialog.open) return;
+                pending = true;
+                try { return await command(...args); }
+                finally { pending = false; }
+            },saved => {
+                if (!current()) return;
                 editing = false;
                 dialog.close();
                 if (example && !saved.enabled) open("job",saved.id);
                 else refresh();
-            },request,example);
-        } catch { editing = false; expired(); }
+            },request,current,example);
+        } catch { if (current()) { editing = false; expired(); } }
     }
     /** @param {Job} job @param {string} verb */
     async function act(job,verb) {
@@ -276,7 +286,7 @@ export function mount(doc, root, request, version, readOnly, logout) {
     }
     function dismiss() {
         if (pending) return;
-        if (editing) { editing = false; dialog.close(); refresh(); }
+        if (editing) { editorSession++; editing = false; dialog.close(); refresh(); }
         else close();
     }
     /** @param {string} scope @param {boolean} [example] */

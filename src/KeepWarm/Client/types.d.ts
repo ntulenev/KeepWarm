@@ -14,6 +14,7 @@ export interface Job {
 export interface Bucket { start:string; end:string; success:number; failed:number; skipped:number }
 export interface WarmingJob {
     id:string; name:string; portal:string; state:string; reason:string|null; attention:boolean;
+    attemptOutcome:string|null; attemptReason:string|null;
     next:string|null; runId:string|null; due:string|null; lastAttempt:string|null; lastSuccess:string|null; missed:number;
 }
 export interface Warming {
