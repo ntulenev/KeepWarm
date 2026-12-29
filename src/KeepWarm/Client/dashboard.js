@@ -4,6 +4,7 @@ import { createGuide } from "./guide.js";
 import { elements } from "./ui.js";
 import { edit } from "./editor.js";
 import { capacity } from "./capacity.js";
+import { incidents } from "./incidents.js";
 import { warmingPanel } from "./warming.js";
 import { createViews } from "./views.js";
 import { filterJobs, interval, time } from "./format.js";
@@ -191,6 +192,17 @@ export function mount(doc, root, request, version, readOnly, logout) {
             report.id = "portal-report";
             bar.append(report);
         }
+        const timeline = button("Incidents",() => {
+            editing = true;
+            showDialog("incidents");
+            const query = summaryQuery();
+            if (section === "history" && params.get("jobId")) query.set("jobId",params.get("jobId"));
+            const box = el("div","","incidents");
+            dialog.append(box);
+            incidents(doc,box,request,query,id => open("run",id));
+        },"link");
+        timeline.id = "incidents";
+        bar.append(timeline);
         if (section === "jobs" && !readOnly) {
             const bulk = button("Manage jobs",() => {
                 if (!state || pending) return;
@@ -380,7 +392,10 @@ export function mount(doc, root, request, version, readOnly, logout) {
         if (section !== "jobs") report.append(el("small",
             (params.has("from") ? time(state.from) + " – " + time(state.to) + " · " : "") +
             (state.totals.manual ?? 0) + " manual · " + (state.totals.scheduled ?? 0) + " scheduled · " +
-            (state.partial ? "Partial history · Coverage from " + time(state.coverage) + " · " : "") +
+            (state.completeness.limited ? "Coverage from " + time(state.coverage) + " · " : "") +
+            (state.completeness.pending ? state.completeness.pending + " pending · " : "") +
+            (state.completeness.delayed ? "Writer delayed · " : "") +
+            (state.completeness.missing ? "Missing writes · " : "") +
             (state.oldest ? "Oldest record " + time(state.oldest) : "No retained records"),"coverage"));
         list.replaceChildren();
         if (section === "history") {

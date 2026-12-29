@@ -209,6 +209,13 @@ public sealed class Archive : IArchive
     }
 
     /// <inheritdoc/>
+    public Task<Timeline> TimelineAsync(HistoryFilter filter, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        return TimelineReader.ReadAsync(_pool, filter, token);
+    }
+
+    /// <inheritdoc/>
     public async Task<IncidentSummary> IncidentsAsync(HistoryFilter filter, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(filter);

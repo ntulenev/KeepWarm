@@ -40,6 +40,9 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
         CancellationToken token) => Task.FromResult<IReadOnlyDictionary<PortalName, Statistics>>(
             Select(filter).GroupBy(r => r.Portal).ToDictionary(g => g.Key, Statistics.Measure));
 
+    public Task<Timeline> TimelineAsync(HistoryFilter filter, CancellationToken token) =>
+        Task.FromResult(new Timeline(0, 0, 0, []));
+
     public Task<IncidentSummary> IncidentsAsync(HistoryFilter filter, CancellationToken token)
     {
         var rows = Select(filter).ToArray();

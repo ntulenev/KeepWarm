@@ -352,7 +352,7 @@ Point a Streamable HTTP MCP client supporting a static Authorization header at
 
 | Permission | MCP tools and REST access |
 | --- | --- |
-| read | `jobs` without an ID, `warming_status`, `weekly_summary`, `diagnose_failures`, `incident_summary`, `history`, `changes` and corresponding redacted GET routes |
+| read | `jobs` without an ID, `warming_status`, `weekly_summary`, `diagnose_failures`, `incident_summary`, `incident_timeline`, `history`, `changes` and corresponding redacted GET routes |
 | run | `command` with action `run`, including confirmed manual writes |
 | manage | `jobs` with a job ID for editable fields, and create, edit, pause, resume or remove commands. This includes enabling scheduled writes. |
 | Read-only browser user | Redacted reads, including CSV and change records |
@@ -378,6 +378,15 @@ job and cause. It identifies the latest failed run and suggests what to check. U
 `incident_summary` for aggregate failures, recoveries, affected jobs, recorded incident
 openings, recoveries and unconfirmed deliveries. Both accept `portal` and `jobId`.
 Alert transitions depend on whether notifications were enabled at the time.
+Open **Incidents** to follow a failure through recovery. The list uses the selected
+time range and portal, plus the job filter on Run history. **Superseded** means
+the target or check criteria changed. Earlier combined results cannot identify
+individual channels. A run link disappears once its evidence expires.
+The reader token can request the same data with `incident_timeline` or
+`GET /api/incidents`. Global digests and tests only appear without job or portal
+filters. Counts cover the selected range even when the newest 100 events fill the list.
+Reports include `completeness` to distinguish retention limits, pending writes,
+writer lag and missing results.
 
 The command actions are `create`, `edit`, `pause`, `resume`, `run` and `remove`. Supply `id` and
 `revision` on existing jobs, a unique `key` on run, and a complete `draft` on create and edit.
@@ -385,6 +394,7 @@ The command actions are `create`, `edit`, `pause`, `resume`, `run` and `remove`.
 | REST endpoint | Operation |
 | --- | --- |
 | GET or POST /api/configuration | Browser administrator only. Export or import a version 1 schedule file |
+| GET /api/incidents | Latest 100 deliveries with full counts. Accepts `jobId`, `portal`, `from` and `to`. Defaults to seven days |
 | GET /api/dashboard | 1h (default), 6h, 24h or 7d via `window`, or `from` and `to`. Accepts the history filters. Job details add `jobId` and `comparable=true` to exclude earlier targets and check criteria. Full history includes every retained revision |
 | GET /api/jobs | Filter by `portal`, `search`, `method`, `enabled`, `outcome` |
 | GET /api/jobs/{id} | Read editable job and ETag |

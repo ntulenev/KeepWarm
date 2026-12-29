@@ -176,8 +176,7 @@ internal sealed class AgentTools
             .Filter(state.Now, "7d");
         var report = await _history.TotalsAsync(filter, _http.HttpContext!.RequestAborted);
         var health = _history.Status;
-        var cutoff = health.Policy.Cutoff(state.Now);
-        var coverage = health.Policy.Coverage > cutoff ? health.Policy.Coverage : cutoff;
+        var completeness = health.Coverage(state.Now, filter.Period.From);
         var t = report.Statistics;
         return new
         {
@@ -185,8 +184,9 @@ internal sealed class AgentTools
             filter.Period.To,
             portal,
             jobId,
-            coverage,
-            partial = coverage > filter.Period.From || health.Dropped > 0 || health.WriteFailed,
+            coverage = completeness.Start,
+            completeness,
+            completeness.Partial,
             health.Pending,
             health.Dropped,
             totals = new
@@ -270,18 +270,15 @@ internal sealed class AgentTools
         var filter = new RunQuery(jobId, null, null, null, null, null, null, portal).Filter(state.Now, "7d");
         var report = await _history.IncidentsAsync(filter, _http.HttpContext!.RequestAborted);
         var status = _history.Status;
-        var coverage = status.Policy.Cutoff(state.Now);
-        if (coverage < status.Policy.Coverage)
-        {
-            coverage = status.Policy.Coverage;
-        }
+        var completeness = status.Coverage(state.Now, filter.Period.From);
 
         return new
         {
             filter.Period.From,
             filter.Period.To,
-            coverage,
-            partial = coverage > filter.Period.From || status.Dropped > 0 || status.WriteFailed,
+            coverage = completeness.Start,
+            completeness,
+            completeness.Partial,
             report.AffectedJobs,
             report.Failures,
             report.Recoveries,
@@ -291,6 +288,28 @@ internal sealed class AgentTools
             report.LastFailure
         };
     }
+
+    /// <summary>
+    /// Reads retained notification outcomes and their related runs.
+    /// </summary>
+    /// <param name="jobId">
+    /// Optional affected job.
+    /// </param>
+    /// <param name="portal">
+    /// Optional portal scope.
+    /// </param>
+    /// <param name="from">
+    /// Inclusive start time.
+    /// </param>
+    /// <param name="to">
+    /// Exclusive end time.
+    /// </param>
+    [McpServerTool(Name = "incident_timeline", ReadOnly = true)]
+    [Description("Inspect the latest 100 alerts, provider outcomes and run IDs. Defaults to seven days.")]
+    public Task<object> TimelineAsync(Guid? jobId = null, string? portal = null,
+        DateTimeOffset? from = null, DateTimeOffset? to = null) =>
+        Jobs.TimelineAsync(_service.Read(), _history,
+            new(jobId, from, to, null, null, null, null, portal), _http.HttpContext!.RequestAborted);
 
     /// <summary>
     /// Reads the redacted configuration audit trail.
