@@ -68,6 +68,6 @@ public sealed record Draft(
             }
         }
         return new(new(Name), new(Description), new(Url), new(IntervalSeconds),
-            new(TimeoutSeconds), Enabled, payload, PortalName.Parse(Portal));
+            new(TimeoutSeconds), Enabled, payload, new(Portal));
     }
 }

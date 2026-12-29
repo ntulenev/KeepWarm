@@ -39,10 +39,40 @@ public sealed record HistoryFilter(
     int? Code,
     DateTimeOffset? Before,
     Guid? Tie,
-    string? Portal = null)
+    PortalName? Portal = null)
 {
+    /// <summary>
+    /// Validated result class.
+    /// </summary>
+    public string? Outcome { get; } =
+        Outcome is null or "success" or "failure" or "skipped" or "cancelled" ? Outcome :
+            throw new InvalidFieldException("outcome", "Unknown run outcome.");
+
+    /// <summary>
+    /// Validated source of the attempt.
+    /// </summary>
+    public string? Trigger { get; } =
+        Trigger is null or "scheduled" or "manual" ? Trigger :
+            throw new InvalidFieldException("trigger", "Use manual or scheduled.");
+
+    /// <summary>
+    /// Optional valid HTTP status.
+    /// </summary>
+    public int? Code { get; } =
+        Code is null or >= MIN_STATUS and <= MAX_STATUS ? Code :
+            throw new InvalidFieldException("code", "Enter an HTTP status from 100 to 599.");
+
+    /// <summary>
+    /// Timestamp paired with the event identifier for stable paging.
+    /// </summary>
+    public DateTimeOffset? Before { get; } =
+        Before.HasValue == Tie.HasValue ? Before?.ToUniversalTime() :
+            throw new InvalidFieldException("cursor", "Incomplete history cursor.");
+
     /// <summary>
     /// Maximum number of returned events per request.
     /// </summary>
     public const int LIMIT = 100;
+    private const int MIN_STATUS = 100;
+    private const int MAX_STATUS = 599;
 }

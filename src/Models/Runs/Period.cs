@@ -40,6 +40,11 @@ public sealed record Period(
             "7d" => (day * Retention.WEEK, (int)TimeSpan.FromHours(1).TotalMinutes),
             _ => throw new InvalidFieldException("window", "Use 1h, 6h, 24h or 7d.")
         };
+        if (now.UtcTicks < TimeSpan.FromHours(hours).Ticks)
+        {
+            throw new InvalidFieldException("to", "Choose a later end time.");
+        }
+
         return new(now.AddHours(-hours), now, TimeSpan.FromMinutes(step));
     }
 

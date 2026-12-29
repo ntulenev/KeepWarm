@@ -31,6 +31,11 @@ public sealed record Payload
             throw new InvalidFieldException("body", "Only POST and PUT accept a body.");
         }
 
+        if (body?.Contains(char.MinValue) == true)
+        {
+            throw new InvalidFieldException("body", "Remove embedded NUL characters.");
+        }
+
         if (body != null && Encoding.UTF8.GetByteCount(body) > MAX_BYTES)
         {
             throw new InvalidFieldException("body", "Maximum size is 64 KiB.");

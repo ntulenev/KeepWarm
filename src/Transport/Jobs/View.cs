@@ -24,7 +24,7 @@ public static class View
         {
             token = error.Challenge,
             error.Action,
-            spec.Portal,
+            portal = spec.Portal.Value,
             name = spec.Name.Value,
             method = spec.Payload.Method,
             url = spec.Target.Safe,
@@ -52,7 +52,7 @@ public static class View
         {
             id = job.Id.Value,
             revision = job.Revision.Value,
-            spec.Portal,
+            portal = spec.Portal.Value,
             name = spec.Name.Value,
             description = spec.Description.Value,
             spec.Payload.Method,
@@ -83,7 +83,7 @@ public static class View
         jobId = run.JobId.Value,
         revision = run.Revision.Value,
         removed,
-        run.Portal,
+        portal = run.Portal.Value,
         run.Name,
         run.Description,
         run.Method,
@@ -122,7 +122,7 @@ public static class View
         {
             id = job.Id.Value,
             revision = job.Revision.Value,
-            spec.Portal,
+            portal = spec.Portal.Value,
             name = spec.Name.Value,
             description = spec.Description.Value,
             spec.Payload.Method,
@@ -174,11 +174,9 @@ public static class View
         for (var start = period.From; start < period.To;)
         {
             var key = (long)Math.Floor((start - DateTimeOffset.UnixEpoch) / period.Step);
-            var end = DateTimeOffset.UnixEpoch.AddTicks((key + 1) * period.Step.Ticks);
-            if (end > period.To)
-            {
-                end = period.To;
-            }
+            var boundary = (key + 1) * period.Step.Ticks;
+            var end = boundary >= (period.To - DateTimeOffset.UnixEpoch).Ticks
+                ? period.To : DateTimeOffset.UnixEpoch.AddTicks(boundary);
 
             var stats = byBucket.GetValueOrDefault(key) ?? new Bucket(key, 0, 0, 0);
             chart.Add(new { start, end, stats.Success, stats.Failed, stats.Skipped });
@@ -224,10 +222,10 @@ public static class View
                 running = jobs.Count(j => j.Active != null)
             },
             chart,
-            portals = snapshot.Jobs.GroupBy(j => j.Job.Spec.Portal).OrderBy(g => g.Key)
+            portals = snapshot.Jobs.GroupBy(j => j.Job.Spec.Portal).OrderBy(g => g.Key.Value, StringComparer.Ordinal)
                 .Select(g => new
                 {
-                    name = g.Key,
+                    name = g.Key.Value,
                     jobs = g.Count(),
                     enabled = g.Count(j => j.Job.Spec.Enabled),
                     failing = g.Count(j => j.Streak > 0),
@@ -262,7 +260,7 @@ public static class View
                 c.Changed,
                 c.Actor,
                 c.Action,
-                c.JobId,
+                jobId = c.JobId.Value,
                 c.Revision
             }),
             before = changes.Count == HistoryFilter.LIMIT ? changes[^1].Sequence : (long?)null

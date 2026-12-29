@@ -1,18 +1,26 @@
 namespace KeepWarm.Models;
 
 /// <summary>
-/// Trimmed, non-empty job description.
+/// A human-readable reason for a scheduled request.
 /// </summary>
-/// <param name="value">
-/// Proposed description.
-/// </param>
-public sealed class Purpose(string? value)
+public sealed record Purpose
 {
     /// <summary>
-    /// Canonical display text.
+    /// Validates the description input.
     /// </summary>
-    public string Value { get; } = value?.Trim() is { Length: > 0 and <= LIMIT } text
-        ? text : throw new InvalidFieldException("description", "Enter 1 to 500 characters.");
+    /// <param name="value">
+    /// Proposed text.
+    /// </param>
+    public Purpose(string? value)
+    {
+        Value = value?.Trim() is { Length: > 0 and <= LIMIT } text && !text.Contains(char.MinValue)
+            ? text : throw new InvalidFieldException("description", "Enter 1 to 500 characters without NUL.");
+    }
+
+    /// <summary>
+    /// Validated text.
+    /// </summary>
+    public string Value { get; }
 
     private const int LIMIT = 500;
 }

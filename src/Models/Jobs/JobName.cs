@@ -1,18 +1,26 @@
 namespace KeepWarm.Models;
 
 /// <summary>
-/// Trimmed, non-empty job name.
+/// A schedule name trimmed for display and uniqueness.
 /// </summary>
-/// <param name="value">
-/// Proposed name.
-/// </param>
-public sealed class JobName(string? value)
+public sealed record JobName
 {
     /// <summary>
-    /// Canonical display text.
+    /// Validates the name input.
     /// </summary>
-    public string Value { get; } = value?.Trim() is { Length: > 0 and <= LIMIT } text
-        ? text : throw new InvalidFieldException("name", "Enter 1 to 100 characters.");
+    /// <param name="value">
+    /// Proposed text.
+    /// </param>
+    public JobName(string? value)
+    {
+        Value = value?.Trim() is { Length: > 0 and <= LIMIT } text && !text.Contains(char.MinValue)
+            ? text : throw new InvalidFieldException("name", "Enter 1 to 100 characters without NUL.");
+    }
+
+    /// <summary>
+    /// Validated text.
+    /// </summary>
+    public string Value { get; }
 
     private const int LIMIT = 100;
 }

@@ -29,8 +29,8 @@ public interface IArchive
     /// <param name="expected">
     /// Current value.
     /// </param>
-    /// <param name="now">
-    /// Change time.
+    /// <param name="boundary">
+    /// Irreversible history cutoff in UTC.
     /// </param>
     /// <param name="token">
     /// Request cancellation.
@@ -38,7 +38,7 @@ public interface IArchive
     /// <returns>
     /// Committed rule.
     /// </returns>
-    Task<Retention> ChangeAsync(int days, int expected, DateTimeOffset now, CancellationToken token);
+    Task<Retention> ChangeAsync(int days, int expected, DateTimeOffset boundary, CancellationToken token);
 
     /// <summary>
     /// Estimates the scope of a retention reduction.
@@ -154,7 +154,7 @@ public interface IArchive
     /// <param name="token">
     /// Cancellation.
     /// </param>
-    Task WindowAsync(string portal, Maintenance? window, CancellationToken token);
+    Task WindowAsync(PortalName portal, Maintenance? window, CancellationToken token);
 
     /// <summary>
     /// Reads alert configuration and counts.
@@ -204,7 +204,7 @@ public interface IArchive
     /// <param name="token">
     /// Cancellation.
     /// </param>
-    Task AcknowledgeAsync(Guid id, bool success, CancellationToken token);
+    Task AcknowledgeAsync(RunId id, bool success, CancellationToken token);
 
     /// <summary>
     /// Verifies the configured catalogue can be queried.

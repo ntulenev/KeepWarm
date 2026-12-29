@@ -1,30 +1,59 @@
 namespace KeepWarm.Models;
 
 /// <summary>
-/// Scheduled calls are suppressed in this half-open UTC window.
+/// A nonempty half-open UTC window suppressing one portal's scheduled requests.
 /// </summary>
-/// <param name="Portal">
-/// Group of schedules.
-/// </param>
-/// <param name="Starts">
-/// Inclusive start.
-/// </param>
-/// <param name="Ends">
-/// Exclusive end.
-/// </param>
-public sealed record Maintenance(
-    string Portal,
-    DateTimeOffset Starts,
-    DateTimeOffset Ends)
+public sealed record Maintenance
 {
     /// <summary>
-    /// Checks one timestamp against this window.
+    /// Creates a window using the same precision as PostgreSQL.
+    /// </summary>
+    /// <param name="portal">
+    /// Affected portal.
+    /// </param>
+    /// <param name="starts">
+    /// Inclusive start.
+    /// </param>
+    /// <param name="ends">
+    /// Exclusive end.
+    /// </param>
+    public Maintenance(PortalName portal, DateTimeOffset starts, DateTimeOffset ends)
+    {
+        Portal = portal;
+        Starts = Normalize(starts);
+        Ends = Normalize(ends);
+        if (Ends <= Starts)
+        {
+            throw new InvalidFieldException("ends", "The end must follow the start.");
+        }
+    }
+
+    /// <summary>
+    /// Portal whose automatic calls are suppressed.
+    /// </summary>
+    public PortalName Portal { get; }
+
+    /// <summary>
+    /// Inclusive start in UTC.
+    /// </summary>
+    public DateTimeOffset Starts { get; }
+
+    /// <summary>
+    /// Exclusive end in UTC.
+    /// </summary>
+    public DateTimeOffset Ends { get; }
+
+    /// <summary>
+    /// Tests a scheduled slot or dispatch time.
     /// </summary>
     /// <param name="instant">
-    /// Timestamp to test.
+    /// Time to check.
     /// </param>
     /// <returns>
-    /// Whether scheduled calls are suppressed.
+    /// Whether automatic calls are suppressed.
     /// </returns>
     public bool Includes(DateTimeOffset instant) => instant >= Starts && instant < Ends;
+
+    private static DateTimeOffset Normalize(DateTimeOffset value) =>
+        new(value.UtcTicks - (value.UtcTicks % TimeSpan.TicksPerMicrosecond), TimeSpan.Zero);
 }

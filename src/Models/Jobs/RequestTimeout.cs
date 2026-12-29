@@ -1,18 +1,26 @@
 namespace KeepWarm.Models;
 
 /// <summary>
-/// Validated request deadline.
+/// The time budget for one request, in whole seconds.
 /// </summary>
-/// <param name="seconds">
-/// Whole seconds.
-/// </param>
-public sealed class RequestTimeout(int seconds)
+public sealed record RequestTimeout
 {
     /// <summary>
-    /// Number of seconds in the validated duration.
+    /// Validates the timeoutSeconds input.
     /// </summary>
-    public int Seconds { get; } = seconds is >= MIN and <= MAX ? seconds :
-        throw new InvalidFieldException("timeoutSeconds", "Use 1 to 120 whole seconds.");
+    /// <param name="seconds">
+    /// Proposed duration in seconds.
+    /// </param>
+    public RequestTimeout(int seconds)
+    {
+        Seconds = seconds is >= MIN and <= MAX ? seconds :
+            throw new InvalidFieldException("timeoutSeconds", "Use 1 to 120 whole seconds.");
+    }
+
+    /// <summary>
+    /// Validated duration in whole seconds.
+    /// </summary>
+    public int Seconds { get; }
 
     private const int MIN = 1;
     private const int MAX = 120;

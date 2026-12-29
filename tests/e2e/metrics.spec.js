@@ -11,6 +11,12 @@ test("Durable metrics survive restart and follow shared retention", async ({page
             expect(response.status()).toBe(200);
             return response.json();
         };
+        for (const invalid of ["outcome=typo","code=600","trigger=unknown","cursor=invalid",
+            "to=0001-01-01T00:00:00Z"]) {
+            const response = await page.request.get(api + "runs?" + invalid,{headers});
+            expect(response.status()).toBe(400);
+            expect((await response.json()).code).toBe("invalid_field");
+        }
         const job = await page.request.post(api + "jobs",{headers,data:{
             name:"Catalogue",portal:"Shop",description:"Readiness check",url:"https://fixture.invalid/?secret=hidden",
             method:"GET",intervalSeconds:10,timeoutSeconds:2,enabled:false

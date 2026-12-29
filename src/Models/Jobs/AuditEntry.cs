@@ -26,5 +26,5 @@ public sealed record AuditEntry(
     DateTimeOffset Changed,
     string Actor,
     string Action,
-    Guid JobId,
+    JobId JobId,
     long Revision);

@@ -70,15 +70,15 @@ internal sealed class Notifier(IArchive archive, IHttpClientFactory clients,
         {
             Content = JsonContent.Create(new
             {
-                notice.EventId,
-                notice.JobId,
-                notice.Portal,
+                eventId = notice.EventId.Value,
+                jobId = notice.JobId.Value,
+                portal = notice.Portal.Value,
                 notice.Kind,
                 notice.Time,
-                history = origin + "/#history?detail=run&id=" + notice.EventId
+                history = origin + "/#history?detail=run&id=" + notice.EventId.Value
             })
         };
-        message.Headers.Add("Idempotency-Key", notice.EventId.ToString());
+        message.Headers.Add("Idempotency-Key", notice.EventId.Value.ToString());
         try
         {
             using var response = await client.SendAsync(message,

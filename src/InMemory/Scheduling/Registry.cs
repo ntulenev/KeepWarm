@@ -39,6 +39,11 @@ public sealed class Registry : IRegistry
         lock (_gate)
         {
             var now = _clock.GetUtcNow();
+            if (value != null && value.Id != id)
+            {
+                throw new ArgumentException("Mismatched schedule identifier.", nameof(value));
+            }
+
             if (value == null)
             {
                 _ = _jobs.Remove(id);
@@ -185,10 +190,15 @@ public sealed class Registry : IRegistry
     public long Dropped => Interlocked.Read(ref _dropped);
 
     /// <inheritdoc/>
-    public void SetWindow(string portal, Maintenance? window)
+    public void SetWindow(PortalName portal, Maintenance? window)
     {
         lock (_gate)
         {
+            if (window != null && window.Portal != portal)
+            {
+                throw new ArgumentException("Window belongs to a different portal.", nameof(window));
+            }
+
             if (window == null)
             {
                 _ = _windows.Remove(portal);
@@ -237,7 +247,7 @@ public sealed class Registry : IRegistry
 
     private const int RECENT = 256;
     private readonly Channel<Run> _pending;
-    private readonly Dictionary<string, Maintenance> _windows = [];
+    private readonly Dictionary<PortalName, Maintenance> _windows = [];
     private Retention _policy;
     private long _dropped;
     private readonly Guid _instance = Guid.NewGuid();

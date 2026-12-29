@@ -1,18 +1,26 @@
 namespace KeepWarm.Models;
 
 /// <summary>
-/// Validated fixed interval.
+/// The delay between scheduled slots, in whole seconds.
 /// </summary>
-/// <param name="seconds">
-/// Whole seconds.
-/// </param>
-public sealed class ScheduleInterval(int seconds)
+public sealed record ScheduleInterval
 {
     /// <summary>
-    /// Number of seconds in the validated duration.
+    /// Validates the intervalSeconds input.
     /// </summary>
-    public int Seconds { get; } = seconds is >= MIN and <= MAX ? seconds :
-        throw new InvalidFieldException("intervalSeconds", "Use 10 to 86400 whole seconds.");
+    /// <param name="seconds">
+    /// Proposed duration in seconds.
+    /// </param>
+    public ScheduleInterval(int seconds)
+    {
+        Seconds = seconds is >= MIN and <= MAX ? seconds :
+            throw new InvalidFieldException("intervalSeconds", "Use 10 to 86400 whole seconds.");
+    }
+
+    /// <summary>
+    /// Validated duration in whole seconds.
+    /// </summary>
+    public int Seconds { get; }
 
     private const int MIN = 10;
     private const int MAX = 86400;
