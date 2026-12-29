@@ -154,4 +154,54 @@ public interface IArchive
     /// Cancellation.
     /// </param>
     Task WindowAsync(string portal, Maintenance? window, CancellationToken token);
+
+    /// <summary>
+    /// Reads alert configuration and counts.
+    /// </summary>
+    /// <param name="token">
+    /// Cancellation.
+    /// </param>
+    /// <returns>
+    /// Current policy.
+    /// </returns>
+    Task<AlertRule> AlertsAsync(CancellationToken token);
+
+    /// <summary>
+    /// Changes the alert policy.
+    /// </summary>
+    /// <param name="enabled">
+    /// Enable alerts.
+    /// </param>
+    /// <param name="threshold">
+    /// Incident threshold.
+    /// </param>
+    /// <param name="token">
+    /// Cancellation.
+    /// </param>
+    Task AlertsAsync(bool enabled, int threshold, CancellationToken token);
+
+    /// <summary>
+    /// Reserves one transition before attempting a webhook.
+    /// </summary>
+    /// <param name="token">
+    /// Host cancellation.
+    /// </param>
+    /// <returns>
+    /// Transition or null.
+    /// </returns>
+    Task<Notice?> ClaimAsync(CancellationToken token);
+
+    /// <summary>
+    /// Records the disposition of a reserved notification.
+    /// </summary>
+    /// <param name="id">
+    /// Run identifier.
+    /// </param>
+    /// <param name="success">
+    /// Delivery acknowledged.
+    /// </param>
+    /// <param name="token">
+    /// Cancellation.
+    /// </param>
+    Task AcknowledgeAsync(Guid id, bool success, CancellationToken token);
 }

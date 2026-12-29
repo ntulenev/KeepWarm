@@ -52,6 +52,8 @@ internal static class Composition
         _ = services.AddOptions<NetworkOptions>().BindConfiguration("Network")
             .Validate(x => x.Origins.All(o => o.Valid()), "Invalid origin.")
             .ValidateOnStart();
+        _ = services.AddOptions<WebhookOptions>().BindConfiguration("Webhook")
+            .Validate(x => x.Valid(), "Configure valid HTTPS webhook addresses.").ValidateOnStart();
         _ = services.AddSingleton(TimeProvider.System);
         _ = services.AddSingleton<IStorage, Postgres>();
         _ = services.AddSingleton<IRegistry, Registry>();
@@ -75,6 +77,7 @@ internal static class Composition
         _ = services.AddHostedService<MetricWriter>();
         _ = services.AddHostedService<HistoryCleanup>();
         _ = services.AddHostedService<Worker>();
+        _ = services.AddHostedService<Notifier>();
         _ = services.AddDataProtection().UseEphemeralDataProtectionProvider();
         _ = services.AddAntiforgery(options =>
         {

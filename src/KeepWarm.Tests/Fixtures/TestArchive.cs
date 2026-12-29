@@ -52,5 +52,14 @@ internal sealed class TestArchive(IRegistry registry) : IArchive
     public Task WindowAsync(string portal, Maintenance? window, CancellationToken token) =>
         Task.CompletedTask;
 
+    public Task<AlertRule> AlertsAsync(CancellationToken token) =>
+        Task.FromResult(new AlertRule(false, 3, 0, 0));
+
+    public Task AlertsAsync(bool enabled, int threshold, CancellationToken token) => Task.CompletedTask;
+
+    public Task<Notice?> ClaimAsync(CancellationToken token) => Task.FromResult<Notice?>(null);
+
+    public Task AcknowledgeAsync(Guid id, bool success, CancellationToken token) => Task.CompletedTask;
+
     private Retention _policy = new(7, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
 }
