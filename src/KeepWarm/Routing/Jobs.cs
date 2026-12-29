@@ -31,8 +31,9 @@ internal static class Jobs
         _ = app.MapGet("/api/changes", async (long? before, ISchedules service,
             CancellationToken token) => Results.Ok(View.Changes(await service.ChangesAsync(before, token))));
         _ = app.MapGet("/api/dashboard", async (ISchedules service, IHistory history,
-            [AsParameters] RunQuery query, string? window, CancellationToken token) =>
-            Results.Ok(await SummaryAsync(service.Read(), history, query, window, token)));
+            [AsParameters] RunQuery query, string? window, bool? comparable, CancellationToken token) =>
+            Results.Ok(await SummaryAsync(service.Read(), history, query, window, token,
+                comparable: comparable == true)));
         _ = app.MapGet("/api/warming", async (ISchedules service, IHistory history,
             Guid? jobId, string? portal, DateTimeOffset? from, DateTimeOffset? to,
             string? window, CancellationToken token) =>
@@ -223,14 +224,28 @@ internal static class Jobs
     /// <param name="warmingOnly">
     /// Return only scheduled health and counts for readers and agents.
     /// </param>
+    /// <param name="comparable">
+    /// Limit a job detail report to revisions with identical health criteria.
+    /// </param>
     /// <returns>
     /// Aggregates and recent results.
     /// </returns>
     internal static async Task<object> SummaryAsync(Snapshot snapshot, IHistory history,
-        RunQuery query, string? window, CancellationToken token, bool warmingOnly = false)
+        RunQuery query, string? window, CancellationToken token, bool warmingOnly = false,
+        bool comparable = false)
     {
         var filter = query.Filter(snapshot.Now, window);
         var ids = filter.VisibleJobs(snapshot).Select(j => j.Job.Id).ToArray();
+        if (comparable)
+        {
+            if (filter.Job == null || ids.Length != 1)
+            {
+                throw new InvalidFieldException("jobId", "Choose a current job.");
+            }
+
+            filter = filter with { MinRevision = filter.VisibleJobs(snapshot).Single().Job.HealthSince };
+        }
+
         var report = await history.ReportAsync(filter, ids, token);
         return warmingOnly
             ? View.Warming(snapshot, filter, report.Activity, history.Status, report.Summary.Schedule)

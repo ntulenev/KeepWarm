@@ -97,6 +97,7 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
 
     private IEnumerable<Run> Select(HistoryFilter f) => Runs().Reverse()
         .Where(f.Period.Includes).Where(r => f.Job == null || r.JobId == f.Job)
+        .Where(r => f.MinRevision == null || r.Revision.Value >= f.MinRevision.Value.Value)
         .Where(r => f.Run == null || r.Id == f.Run)
         .Where(r => f.Outcome == null || r.Outcome == f.Outcome)
         .Where(r => f.Portal == null || r.Portal == f.Portal)

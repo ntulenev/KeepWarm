@@ -87,6 +87,11 @@ public sealed record HistoryFilter(
             throw new InvalidFieldException("cursor", "Incomplete history cursor.");
 
     /// <summary>
+    /// First comparable job revision for a scoped detail report.
+    /// </summary>
+    public Revision? MinRevision { get; init; }
+
+    /// <summary>
     /// Maximum number of returned events per request.
     /// </summary>
     public const int LIMIT = 100;

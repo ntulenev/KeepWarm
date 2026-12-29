@@ -75,7 +75,14 @@ export function warmingPanel(doc, report, history) {
         const last = el("div");
         last.append(el("span",elapsed(report.now,job.lastSuccess)),
             el("small",job.lastSuccess ? "Last success · " + time(job.lastSuccess) : "Scheduled checks"));
-        const link = button("View runs",() => history({jobId:job.id,trigger:"scheduled",window:"7d"}),"link");
+        const week = 7 * 86400000;
+        const link = button("View runs",() => {
+            const filter = {jobId:job.id,trigger:"scheduled",window:"7d"};
+            const due = job.due && Date.parse(job.due);
+            if (due && Date.parse(report.now) - due >= week) {
+                history({...filter,from:new Date(due).toISOString(),to:report.now});
+            } else history(filter);
+        },"link");
         link.setAttribute("aria-label","Scheduled runs for " + job.name);
         link.dataset.focus = "scheduled-" + job.id;
         row.append(identity,cause,last,link);
