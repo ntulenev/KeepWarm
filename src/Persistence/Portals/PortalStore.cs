@@ -69,7 +69,9 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox
     {
         await using var query = _pool.CreateCommand("""
             SELECT alerts_enabled, failure_threshold, daily_since, weekly_since,
-                (SELECT count(*) FROM keepwarm_notifications WHERE attempted IS NULL) AS pending,
+                (SELECT count(*) FROM keepwarm_notifications n JOIN keepwarm_metrics m USING (event_id)
+                    JOIN keepwarm_jobs j ON j.id=m.job_id AND m.revision>=j.health_revision
+                    WHERE attempted IS NULL) AS pending,
                 (SELECT count(*) FROM keepwarm_notifications WHERE attempted IS NOT NULL
                     AND delivered IS DISTINCT FROM true) +
                     (SELECT count(*) FROM keepwarm_digests WHERE delivered IS DISTINCT FROM true) AS failed
@@ -112,7 +114,9 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox
         await using var query = _pool.CreateCommand("""
             WITH candidate AS (
                 SELECT n.event_id FROM keepwarm_notifications n
-                JOIN keepwarm_metrics m USING (event_id) CROSS JOIN keepwarm_settings
+                JOIN keepwarm_metrics m USING (event_id)
+                JOIN keepwarm_jobs j ON j.id=m.job_id AND m.revision>=j.health_revision
+                CROSS JOIN keepwarm_settings
                 WHERE alerts_enabled AND attempted IS NULL
                     AND event_time>=greatest(history_floor, now()-metrics_retention_days*interval '24 hours')
                     AND NOT EXISTS (SELECT FROM keepwarm_maintenance w WHERE w.portal=m.portal

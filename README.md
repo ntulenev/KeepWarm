@@ -236,7 +236,11 @@ PostgreSQL stores job definitions, revisions, portal assignments, maintenance wi
 incident state, the schedule change log and shared settings. The host restores jobs and retained
 health at startup. Enabled schedules wait at least one full interval after loading. Existing jobs start
 under **Ungrouped**. Portal names are case-sensitive. Rename or move a job in the editor.
-A historical record keeps the name, portal and revision at dispatch.
+A historical record keeps the name, portal and revision at dispatch. Changing a destination,
+portal, method, payload, timeout or response policy starts a fresh health record. Old runs
+remain in history. A late completion cannot open or recover an incident on the replacement.
+On the first upgrade from before v1.7.1 only the current revision seeds health, since
+older definitions cannot be compared. Renames and cadence edits then preserve health.
 
 - Editable job responses and administrator exports contain query values and request bodies. Keep credentials
   out of every job field, including descriptions and URL paths. Protect the database and backups.

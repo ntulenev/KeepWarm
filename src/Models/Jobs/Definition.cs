@@ -15,4 +15,25 @@ namespace KeepWarm.Models;
 public sealed record Definition(
     JobId Id,
     Revision Revision,
-    JobSpec Spec);
+    JobSpec Spec)
+{
+    /// <summary>
+    /// Earliest revision with comparable health results.
+    /// </summary>
+    public Revision HealthSince { get; init; } = Revision;
+
+    /// <summary>
+    /// Keeps the health baseline only when the observed request is unchanged.
+    /// </summary>
+    /// <param name="previous">
+    /// Last committed definition.
+    /// </param>
+    public bool ContinuesHealth(Definition previous)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+        var old = previous.Spec;
+        return Id == previous.Id && Spec.Portal == old.Portal && Spec.Payload == old.Payload &&
+            Spec.Checks == old.Checks && Spec.Timeout == old.Timeout &&
+            Spec.Target.Address.OriginalString == old.Target.Address.OriginalString;
+    }
+}

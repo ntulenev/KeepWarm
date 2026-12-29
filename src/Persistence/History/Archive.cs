@@ -355,22 +355,22 @@ public sealed class Archive : IArchive
         await using var command = _pool.CreateCommand("""
             SELECT latest.*, s.last_ok, f.last_fail, n.streak FROM keepwarm_jobs j
             CROSS JOIN LATERAL (
-                SELECT * FROM keepwarm_metrics WHERE job_id=j.id AND event_time>=@cutoff
+                SELECT * FROM keepwarm_metrics WHERE job_id=j.id AND revision>=j.health_revision AND event_time>=@cutoff
                     AND outcome IN ('success','failure')
                 ORDER BY event_time DESC,event_id DESC LIMIT 1
             ) latest
             CROSS JOIN LATERAL (
                 SELECT max(event_time) AS last_ok FROM keepwarm_metrics
-                WHERE job_id=j.id AND outcome='success' AND event_time>=@cutoff
+                WHERE job_id=j.id AND revision>=j.health_revision AND outcome='success' AND event_time>=@cutoff
             ) s
             CROSS JOIN LATERAL (
                 SELECT max(event_time) AS last_fail FROM keepwarm_metrics
-                WHERE job_id=j.id AND outcome='failure' AND event_time>=@cutoff
+                WHERE job_id=j.id AND revision>=j.health_revision AND outcome='failure' AND event_time>=@cutoff
             ) f
             CROSS JOIN LATERAL (
                 SELECT ARRAY(
                     SELECT event_time FROM keepwarm_metrics
-                    WHERE job_id=j.id AND outcome='failure' AND event_time>=@cutoff
+                    WHERE job_id=j.id AND revision>=j.health_revision AND outcome='failure' AND event_time>=@cutoff
                         AND (s.last_ok IS NULL OR event_time>s.last_ok)
                     ORDER BY event_time
                 ) AS streak

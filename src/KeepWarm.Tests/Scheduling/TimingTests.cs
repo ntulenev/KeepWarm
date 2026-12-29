@@ -312,6 +312,43 @@ public sealed class TimingTests
         Assert.True(health.Overdue > 0);
     }
 
+    [Fact]
+    public void ReplacingATargetRetiresOldHealthWithoutDiscardingTheActiveRun()
+    {
+        var clock = new Clock();
+        var store = Create(clock);
+        var original = Add(store);
+        var job = new Job(original, clock.Now);
+        var claim = job.Claim(clock.Now, true, true, clock.Now, _ => { })!;
+        _ = job.Finish(claim.Id, new(503, "http", 12), clock.Now);
+        var active = job.Claim(clock.Now, true, true, clock.Now, _ => { })!;
+        var renamed = original with { Revision = new(2), Spec = original.Spec with { Name = new("Changed") } };
+        job.Apply(renamed, clock.Now);
+        Assert.Equal(1, job.State.Streak);
+        var next = renamed with
+        {
+            Revision = new(3),
+            Spec = renamed.Spec with { Target = new("https://other.example.test/") }
+        };
+        job.Apply(next, clock.Now);
+        Assert.Equal(3, job.State.Job.HealthSince.Value);
+        Assert.Null(job.State.Failure);
+        Assert.Equal(0, job.State.Streak);
+        var late = job.Finish(active.Id, new(200, null, 15), clock.Now)!;
+        Assert.False(late.Recovery);
+        Assert.Null(job.State.Latest);
+        Assert.Null(job.State.Active);
+        Assert.Null(job.State.Success);
+        var spec = next.Spec;
+        Assert.False((next with { Spec = spec with { Portal = new("Other") } }).ContinuesHealth(next));
+        Assert.False((next with { Spec = spec with { Timeout = new(7) } }).ContinuesHealth(next));
+        var checks = spec.WithRequest(spec.Payload, new ResponseChecks(expectedCode: 204));
+        Assert.False((next with { Spec = checks }).ContinuesHealth(next));
+        var post = spec.WithRequest(new("POST", null, null), spec.Checks);
+        Assert.False((next with { Spec = post }).ContinuesHealth(next));
+        Assert.True((next with { Spec = spec with { Interval = new(600) } }).ContinuesHealth(next));
+    }
+
     private static Registry Create(Clock clock) => new(clock,
         Options.Create(new Limits { Workers = 1, History = 3 }));
 
