@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./browser.js";
 import { provision } from "./server.js";
 
 test("Admin transfer, bulk actions, audit entries, observer permissions and token rotation", async ({page}) => {

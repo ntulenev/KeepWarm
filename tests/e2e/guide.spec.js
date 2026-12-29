@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./browser.js";
 import { provision } from "./server.js";
 
 test("Pip guides an opt-in paused check, follows the active page and respects permissions", async ({page}) => {

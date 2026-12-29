@@ -14,6 +14,8 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
 
     public Task<long> CountAsync(DateTimeOffset before, CancellationToken token) => Task.FromResult(0L);
 
+    internal ImmutableArray<Run> Retained { get; set; } = [];
+
     public bool Offline { get; set; }
     public List<RunId> Writes { get; } = [];
 
@@ -59,14 +61,14 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
 
     public Task<HistoryPage> BrowseAsync(HistoryFilter filter, DateTimeOffset cutoff, CancellationToken token)
     {
-        var retained = registry.Read().Runs.Where(filter.Period.Includes).ToArray();
+        var retained = Runs().Where(filter.Period.Includes).ToArray();
         var choices = retained.OrderByDescending(r => r.Time).ThenByDescending(r => r.Id.Value)
             .DistinctBy(r => (r.JobId, r.Portal))
             .Select(r => new HistoryChoice(r.JobId.Value, r.Name, r.Portal.Value));
         var rows = retained.Where(r => filter.Portal == null || r.Portal == filter.Portal).ToArray();
         return Task.FromResult(new HistoryPage([.. Select(filter)],
             rows.Count(r => r.Due == null), rows.Count(r => r.Due != null && r.Skip == null),
-            registry.Read().Runs.FirstOrDefault(r => r.Time >= cutoff)?.Time, [.. choices]));
+            Runs().FirstOrDefault(r => r.Time >= cutoff)?.Time, [.. choices]));
     }
 
     public Task<Report> MeasureAsync(HistoryFilter filter, DateTimeOffset cutoff,
@@ -82,7 +84,10 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
     public Task<ImmutableArray<Health>> RestoreAsync(DateTimeOffset cutoff, CancellationToken token) =>
         Task.FromResult(ImmutableArray<Health>.Empty);
 
-    private IEnumerable<Run> Select(HistoryFilter f) => registry.Read().Runs.Reverse()
+    private IEnumerable<Run> Runs() => registry.Read().Runs.Concat(Retained)
+        .OrderBy(r => r.Time).ThenBy(r => r.Id.Value);
+
+    private IEnumerable<Run> Select(HistoryFilter f) => Runs().Reverse()
         .Where(f.Period.Includes).Where(r => f.Job == null || r.JobId == f.Job)
         .Where(r => f.Run == null || r.Id == f.Run)
         .Where(r => f.Outcome == null || r.Outcome == f.Outcome)

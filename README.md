@@ -445,6 +445,7 @@ dotnet restore src/KeepWarm.slnx
 dotnet build src/KeepWarm.slnx -c Release --no-restore
 dotnet format src/KeepWarm.slnx --verify-no-changes --no-restore
 node tests/e2e/coverage.js
+./build/Test-Coverage.ps1
 npm run typecheck
 npm run test:client
 dotnet publish src/KeepWarm/KeepWarm.csproj -c Release --no-build -o artifacts/publish
@@ -456,6 +457,13 @@ npm run test:e2e
 ./build/Clean.ps1 -Apply
 dotnet restore src/KeepWarm.slnx
 ```
+
+After a successful coverage run, `Test-Coverage.ps1` checks the newest report for at least
+90% line and 85% branch coverage across production .NET assemblies. Pass `-Report` with
+a Cobertura file path to check a specific run. Browser and Node tests run separately.
+For Chromium function coverage, run `node tests/e2e/clientCoverage.js` in place of
+`npm run test:e2e`. It counts functions reported by V8 for the published client bundle
+once across all page loads. The output files contain only offsets and execution counts.
 
 The coverage script runs the .NET tests including database integration tests and saves a
 Cobertura report under `artifacts/coverage/full`. A standalone `dotnet test` skips the tests

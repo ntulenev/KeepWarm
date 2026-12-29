@@ -23,34 +23,62 @@ internal static class Credentials
     /// </returns>
     internal static bool Run(string[] args)
     {
-        if (args is ["api-key"])
-        {
-            var key = Generate();
-            Console.WriteLine($"Bearer token (shown once) = {key}");
-            Console.WriteLine($"Token hash = {Digest(key)}");
-        }
-        else if (args is ["password"] or ["hash-password"])
-        {
-            var password = args[0] == "password" ? Generate() : ReadMasked();
-            if (password.Length < MIN_LENGTH)
-            {
-                Console.Error.WriteLine($"Use at least {MIN_LENGTH} characters.");
-                Environment.ExitCode = 1;
-                return true;
-            }
-            if (args[0] == "password")
-            {
-                Console.WriteLine($"Password (shown once) = {password}");
-            }
-
-            Console.WriteLine($"Password hash = {_hasher.HashPassword("", password)}");
-        }
-        else
+        var result = Execute(args, Console.Out, Console.Error, ReadMasked);
+        if (result == null)
         {
             return false;
         }
-
+        Environment.ExitCode = result.Value;
         return true;
+    }
+
+    /// <summary>
+    /// Runs one offline command without changing process streams or exit state.
+    /// </summary>
+    /// <param name="args">
+    /// Command name without any secrets.
+    /// </param>
+    /// <param name="output">
+    /// Private destination for the generated values.
+    /// </param>
+    /// <param name="errors">
+    /// Destination for diagnostics without credentials.
+    /// </param>
+    /// <param name="readPassword">
+    /// Reads a supplied password only for the hashing command.
+    /// </param>
+    /// <returns>
+    /// The command exit code or null when the host should handle the arguments.
+    /// </returns>
+    internal static int? Execute(string[] args, TextWriter output, TextWriter errors, Func<string> readPassword)
+    {
+        if (args is ["api-key"])
+        {
+            var key = Generate();
+            output.WriteLine($"Bearer token (shown once) = {key}");
+            output.WriteLine($"Token hash = {Digest(key)}");
+        }
+        else if (args is ["password"] or ["hash-password"])
+        {
+            var password = args[0] == "password" ? Generate() : readPassword();
+            if (password.Length < MIN_LENGTH)
+            {
+                errors.WriteLine($"Use at least {MIN_LENGTH} characters.");
+                return 1;
+            }
+            if (args[0] == "password")
+            {
+                output.WriteLine($"Password (shown once) = {password}");
+            }
+
+            output.WriteLine($"Password hash = {_hasher.HashPassword("", password)}");
+        }
+        else
+        {
+            return null;
+        }
+
+        return 0;
     }
 
     /// <summary>

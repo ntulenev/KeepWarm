@@ -7,6 +7,32 @@ namespace KeepWarm.Tests;
 
 public sealed class StreakTests
 {
+    [Fact]
+    public void IncompatibleHistoryCannotOverwriteAnActiveOrUnrelatedJob()
+    {
+        var spec = new JobSpec(new("Probe"), new("Test"), new("https://example.test/"),
+            new(600), new(5), true, new("GET", null, null));
+        var definition = new Definition(new(Guid.NewGuid()), new(1), spec);
+        var now = DateTimeOffset.UtcNow;
+        var job = new Job(definition, now);
+        var run = Run.Create(definition, new(Guid.NewGuid()), null, now) with
+        {
+            Finish = now,
+            Result = new(200, null, 5)
+        };
+        var health = new Health(definition.Id, run, now, null, []);
+        var other = new JobId(Guid.NewGuid());
+        _ = Assert.Throws<ArgumentException>(() => job.Restore(health with { Job = other }));
+        _ = Assert.Throws<ArgumentException>(() => job.Restore(health with { Latest = run with { JobId = other } }));
+        _ = Assert.Throws<ArgumentException>(() => job.Restore(health with { Latest = null }));
+        _ = Assert.Throws<ArgumentException>(() => job.Restore(health with { FailureTicks = default }));
+        Assert.Null(job.State.Latest);
+        var active = job.Claim(now, true, true, now.AddDays(-7), _ => throw new InvalidOperationException());
+        Assert.NotNull(active);
+        _ = Assert.Throws<ArgumentException>(() => job.Restore(health));
+        Assert.Equal(active.Id, job.State.Active!.Id);
+    }
+
     [PostgresFact]
     public async Task ReloadedStreakRollsForwardOneFailureAtATimeAsync()
     {

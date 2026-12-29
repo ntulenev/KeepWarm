@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./browser.js";
 import { provision } from "./server.js";
 
 test("History can reach every run after a burst and export the selected retained job", async ({page}) => {
