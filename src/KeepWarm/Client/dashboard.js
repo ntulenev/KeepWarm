@@ -1,4 +1,5 @@
 import { manage } from "./manage.js";
+import { createGuide } from "./guide.js";
 import { elements } from "./ui.js";
 import { edit } from "./editor.js";
 import { createViews } from "./views.js";
@@ -58,6 +59,10 @@ export function mount(doc, root, request, version, readOnly, logout) {
     /** @type {string} */
     let loadedPage;
     const views = createViews(doc, open, data => go("history",{portal:params.get("portal") || "",...data}));
+    const guide = createGuide(doc,root,dialog,readOnly,page => {
+        const query = summaryQuery();
+        location.hash = page + "?" + query;
+    },() => editor(undefined,true));
     /** @param {string} view @param {Record<string,string>} [data] */
     function go(view, data = {}) {
         location.hash = view + "?" + new URLSearchParams({window:range,...data});
@@ -160,37 +165,48 @@ export function mount(doc, root, request, version, readOnly, logout) {
             select("outcome","Any outcome",["success","failure","never"]);
         }
         if (section === "history") {
-            bar.append(button("Export CSV",() => {
+            const csv = button("Export CSV",() => {
                 const query = summaryQuery();
                 for (const k of ["jobId","outcome","trigger","code"])
                     if (params.get(k)) query.set(k,params.get(k));
                 if (state) { query.set("from",state.from); query.set("to",state.to); }
                 location.assign("/api/runs.csv?" + query);
-            }));
-        } else bar.append(button("Portal report",async () => {
-            editing = true;
-            showDialog();
-            dialog.append(el("h2","Portal report"),el("small","Availability · Mean and p95 latency"));
-            const box = el("div");
-            dialog.append(box);
-            try {
-                const query = summaryQuery();
-                query.delete("portal");
-                const rows = await request("portals?" + query);
-                if (!rows.length) box.append(el("p","No runs in this range"));
-                for (const r of rows) box.append(el("h3",r.portal),el("p",
-                    (r.rate == null ? "—" : r.rate + "%") + " · " + r.success + " passed · " + r.failed +
-                    " failed · " + r.skipped + " skipped"),el("small",r.average == null ? "No durations" :
-                    r.average + " ms mean · " + r.p95 + " ms p95"));
-            } catch { box.textContent = "Report unavailable"; }
-        },"link"));
-        if (section === "jobs" && !readOnly) bar.append(button("Manage jobs",() => {
-            if (!state || pending) return;
-            editing = true;
-            showDialog();
-            manage(doc,dialog,filterJobs(state.jobs,params),command,request,value => pending = value);
-        }));
+            });
+            csv.id = "export-runs";
+            bar.append(csv);
+        } else {
+            const report = button("Portal report",portalReport,"link");
+            report.id = "portal-report";
+            bar.append(report);
+        }
+        if (section === "jobs" && !readOnly) {
+            const bulk = button("Manage jobs",() => {
+                if (!state || pending) return;
+                editing = true;
+                showDialog("manage");
+                manage(doc,dialog,filterJobs(state.jobs,params),command,request,value => pending = value);
+            });
+            bulk.id = "manage-jobs";
+            bar.append(bulk);
+        }
         bar.append(button("Clear filters",() => go(section),"link"));
+    }
+    async function portalReport() {
+        editing = true;
+        showDialog("report");
+        dialog.append(el("h2","Portal report"),el("small","Availability · Mean and p95 latency"));
+        const box = el("div");
+        dialog.append(box);
+        try {
+            const query = summaryQuery();
+            query.delete("portal");
+            const rows = await request("portals?" + query);
+            if (!rows.length) box.append(el("p","No runs in this range"));
+            for (const r of rows) box.append(el("h3",r.portal),el("p",
+                (r.rate == null ? "—" : r.rate + "%") + " · " + r.success + " passed · " + r.failed +
+                " failed · " + r.skipped + " skipped"),el("small",r.average == null ? "No durations" :
+                r.average + " ms mean · " + r.p95 + " ms p95"));
+        } catch { box.textContent = "Report unavailable"; }
     }
     /** @type {import("./types").Command} */
     async function command(path,method,revision,data) {
@@ -215,26 +231,27 @@ export function mount(doc, root, request, version, readOnly, logout) {
             return request(path,method,data,headers);
         }
     }
-    /** @param {Job} [job] */
-    async function editor(job) {
-        if (pending) return;
+    /** @param {Job} [job] @param {boolean} [example] */
+    async function editor(job,example = false) {
+        if (pending || readOnly || (example && dialog.open)) return;
         editing = true;
         try {
             const draft = job ? await request("jobs/" + job.id) : null;
             if (!editing || closed) return;
-            showDialog();
-            edit(doc,dialog,draft,command,() => {
+            showDialog("editor",example);
+            edit(doc,dialog,draft,command,saved => {
                 editing = false;
                 dialog.close();
-                refresh();
-            },state?.now || new Date().toISOString());
+                if (example && !saved.enabled) open("job",saved.id);
+                else refresh();
+            },state?.now || new Date().toISOString(),example);
         } catch { editing = false; expired(); }
     }
     /** @param {Job} job @param {string} verb */
     async function act(job,verb) {
         if (pending) return;
         pending = true;
-        dialog.querySelectorAll("button").forEach(b => b.disabled = true);
+        dialog.querySelectorAll("button").forEach(b => { if (!b.closest("#pip")) b.disabled = true; });
         try {
             const remove = verb === "remove";
             const result = await command("jobs/" + job.id + (remove ? "" : "/" + verb),
@@ -253,15 +270,20 @@ export function mount(doc, root, request, version, readOnly, logout) {
         if (editing) { editing = false; dialog.close(); refresh(); }
         else close();
     }
-    function showDialog() {
+    /** @param {string} scope @param {boolean} [example] */
+    function showDialog(scope,example = false) {
+        dialog.dataset.guide = scope;
+        dialog.dataset.example = String(example);
         const x = button("×",dismiss,"close");
         x.ariaLabel = "Close";
-        dialog.replaceChildren(x);
+        for (const child of Array.from(dialog.children)) if (child.id !== "pip") child.remove();
+        dialog.prepend(x);
         if (!dialog.open) dialog.showModal();
+        queueMicrotask(guide.sync);
     }
     dialog.oncancel = event => { event.preventDefault(); dismiss(); };
     function expired() {
-        showDialog();
+        showDialog("missing");
         dialog.append(el("h2","Details unavailable"),el("p",
             "The job was removed or this run is outside retained history."),
             button("Back to dashboard",() => go("dashboard")));
@@ -270,11 +292,12 @@ export function mount(doc, root, request, version, readOnly, logout) {
     function details(snapshot) {
         const j = snapshot.jobs[0];
         if (!j) return expired();
-        showDialog();
+        showDialog("job");
         const actions = el("div","","actions");
         const remove = button("Remove job",() => act(j,"remove"),"danger");
         remove.disabled = j.enabled || !!j.active;
         const run = button("Run now",() => act(j,"run"),"primary");
+        run.id = "run-once";
         run.disabled = !!j.active;
         actions.append(button("Edit",() => editor(j)),
             button(j.enabled ? "Pause" : "Resume",() => act(j,j.enabled ? "pause" : "resume")),
@@ -350,6 +373,7 @@ export function mount(doc, root, request, version, readOnly, logout) {
                     () => first ? editor() : go(section),"link"));
             list.append(empty);
         }
+        guide.loaded(section);
     }
     /** @param {boolean} [more] */
     async function refresh(more = false) {
@@ -404,11 +428,11 @@ export function mount(doc, root, request, version, readOnly, logout) {
                 if (!/^[\da-f-]{36}$/i.test(selected)) return expired();
                 const id = encodeURIComponent(selected);
                 const detail = await request(kind === "run" ? "runs/" + id :
-                    "dashboard?" + summaryQuery() + "&jobId=" + id);
+                    "dashboard?" + detailQuery(id));
                 if (closed || token !== serial || editing || pending) return;
                 const scroll = dialog.scrollTop;
                 const name = dialog.contains(doc.activeElement) ? doc.activeElement.textContent : null;
-                if (kind === "run") { showDialog(); dialog.append(views.runDetail(detail)); }
+                if (kind === "run") { showDialog("run"); dialog.append(views.runDetail(detail)); }
                 else details(detail);
                 dialog.scrollTop = scroll;
                 if (name) Array.from(dialog.querySelectorAll("button")).find(b =>
@@ -421,6 +445,13 @@ export function mount(doc, root, request, version, readOnly, logout) {
             get("updated").className = "failure";
         } finally { clearTimeout(loading); if (token === serial) reading = false; }
     }
+    /** @param {string} id */
+    function detailQuery(id) {
+        const query = summaryQuery();
+        query.delete("portal");
+        query.set("jobId",id);
+        return query;
+    }
     function summaryQuery() {
         const query = new URLSearchParams({window:range});
         for (const k of ["from","to","portal"]) if (params.get(k)) query.set(k,params.get(k));
@@ -429,7 +460,7 @@ export function mount(doc, root, request, version, readOnly, logout) {
     function custom() {
         if (!state) return;
         editing = true;
-        showDialog();
+        showDialog("range");
         dialog.append(el("h2","Custom range"),el("p","Local time · " + zone));
         /** @param {string} iso */
         function local(iso) {
@@ -462,9 +493,10 @@ export function mount(doc, root, request, version, readOnly, logout) {
     get("settings").onclick = () => {
         if (!state) return;
         editing = true;
-        showDialog();
+        showDialog("settings");
         const h = state.history;
         const label = el("label","Retention in days");
+        label.dataset.help = "retention";
         const days = doc.createElement("input");
         days.type = "number"; days.min = "1"; days.max = "365"; days.required = true;
         days.value = String(h.days);
@@ -513,6 +545,8 @@ export function mount(doc, root, request, version, readOnly, logout) {
             } catch (e) { changes.textContent = e.message; }
         });
         const alerts = el("section");
+        alerts.dataset.help = "alerts";
+        older.dataset.help = "audit";
         dialog.append(el("h3","Failure and recovery alerts"),alerts);
         request("settings/alerts").then(rule => {
             const status = el("p",rule.pending + " queued · " + rule.failed + " unconfirmed");
@@ -595,6 +629,7 @@ export function mount(doc, root, request, version, readOnly, logout) {
     navigate();
     return () => {
         closed = true;
+        guide.dispose();
         dialog.close();
         clearInterval(timer);
         doc.removeEventListener("visibilitychange",visible);

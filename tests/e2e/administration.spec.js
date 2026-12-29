@@ -17,6 +17,7 @@ test("Admin transfer, bulk actions, audit entries, observer permissions and toke
     };
     try {
         const headers = await login("operator");
+        await page.getByRole("button",{name:"Close guide"}).click();
         const draft = n => ({name:"Site "+n,description:"Check readiness",portal:"Shop",
             url:"https://fixture.invalid/?private=hidden",intervalSeconds:600,timeoutSeconds:10,
             method:"GET",enabled:true,expectedCode:201,contains:"ready",slowMs:500,retries:1});

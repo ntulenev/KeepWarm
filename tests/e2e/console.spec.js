@@ -20,6 +20,7 @@ test("Published console persists jobs across restart with a fresh session", asyn
             await expect(page.getByText("Scheduler active")).toBeVisible();
         };
         await login();
+        await page.getByRole("button",{name:"Close guide"}).click();
         await expect(page.getByText("No scheduled jobs")).toBeVisible();
         await page.getByText("Add your first job").click();
         await page.getByLabel("Name",{exact:true}).fill("Fixture");

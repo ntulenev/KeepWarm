@@ -29,7 +29,7 @@ export function manage(doc,dialog,jobs,command,request,busy) {
     label.append(delay);
     /** @param {()=>Promise<string>} action */
     async function apply(action) {
-        const controls = dialog.querySelectorAll("input,button");
+        const controls = dialog.querySelectorAll("input,button:not(#pip button)");
         busy(true);
         controls.forEach(c => c.setAttribute("disabled",""));
         status.textContent = "Applying changes…";

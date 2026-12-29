@@ -59,8 +59,20 @@ try {
     const save = async name => {
         await page.mouse.move(0,0);
         console.log("Capturing", name);
-        await page.screenshot({path:"docs/screenshots/"+name+".png",animations:"disabled",fullPage:true});
+        await page.screenshot({path:"docs/screenshots/"+name+".png",animations:"disabled"});
     };
+    const guide = page.getByRole("complementary",{name:"Pip’s guide"});
+    await guide.getByLabel("Guide topic").selectOption({label:"Explore request activity"});
+    await guide.locator("img").evaluate(img => img.decode());
+    await save("pip");
+    await guide.getByLabel("Guide topic").selectOption({label:"Try a public health check"});
+    await guide.getByRole("button",{name:"Try GitHub Status"}).click();
+    await guide.getByLabel("Guide topic").selectOption({label:"Check the response"});
+    await page.locator(".editor details[open]").waitFor();
+    await save("example");
+    await guide.getByRole("button",{name:"Close guide"}).click();
+    await page.getByRole("button",{name:"Close",exact:true}).click();
+    await page.locator("#console > #pip").waitFor();
     await save("dashboard");
     await page.getByText("Checkout",{exact:true}).click();
     await page.getByText("Failure streak").waitFor();

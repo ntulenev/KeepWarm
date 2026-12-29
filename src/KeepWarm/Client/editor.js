@@ -2,8 +2,9 @@ import { elements } from "./ui.js";
 import { preview, time, interval } from "./format.js";
 
 /** @param {Document} doc @param {HTMLDialogElement} dialog @param {import("./types").Job} job
- * @param {import("./types").Command} command @param {()=>void} saved @param {string} now */
-export function edit(doc, dialog, job, command, saved, now) {
+ * @param {import("./types").Command} command @param {(value:import("./types").Job)=>void} saved
+ * @param {string} now @param {boolean} [example] */
+export function edit(doc, dialog, job, command, saved, now, example = false) {
     const {el} = elements(doc);
     const form = doc.createElement("form");
     form.className = "editor";
@@ -51,6 +52,11 @@ export function edit(doc, dialog, job, command, saved, now) {
     const checks = { expectedCode:job?.expectedCode, slowMs:job?.slowMs, retries:job?.retries || 0,
         contains:job?.contains, jsonPath:job?.jsonPath, jsonValue:job?.jsonValue };
     Object.assign(values,checks);
+    if (example && !job) Object.assign(values,{
+        name:"GitHub Status",portal:"Examples",description:"Check the overall status reported by GitHub.",
+        url:"https://www.githubstatus.com/api/v2/status.json",method:"GET",count:10,unit:60,
+        timeoutSeconds:10,expectedCode:200,jsonPath:"status.indicator",jsonValue:"none",retries:0
+    });
     for (const [k,v] of Object.entries(values)) input(k).value = String(v ?? "");
     const output = form.querySelector("output");
     const alert = form.querySelector("p");
@@ -100,8 +106,8 @@ export function edit(doc, dialog, job, command, saved, now) {
         try {
             if (!Number.isSafeInteger(delay()) || delay() < 10 || delay() > 86400)
                 throw new Error("Choose a whole interval from 10 to 86,400 seconds.");
-            if (await command(job ? "jobs/" + job.id : "jobs", job ? "PUT" : "POST", job?.revision, data))
-                saved();
+            const result = await command(job ? "jobs/" + job.id : "jobs", job ? "PUT" : "POST", job?.revision, data);
+            if (result) saved(result);
         } catch (reason) {
             const field = Object.keys(reason.errors || {})[0];
             alert.textContent = (field ? field + " · " : "") + reason.message;

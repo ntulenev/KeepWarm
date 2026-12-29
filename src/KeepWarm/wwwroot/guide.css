@@ -1,0 +1,58 @@
+/* Keep the current control reachable above Pip, including on short screens. */
+html { scroll-padding-block:18px var(--pip-space,0px) }
+#console:has(> #pip:not([hidden])) #workspace { padding-bottom:var(--pip-space,48px) }
+#pip { position:fixed; z-index:8; bottom:max(16px,env(safe-area-inset-bottom));
+    right:max(18px,env(safe-area-inset-right)); font-size:14px; line-height:1.5 }
+#pip img { display:block; object-fit:contain; pointer-events:none; user-select:none }
+.pip-open { display:grid; place-items:center; position:relative; background:none;
+    border:none; padding:0; border-radius:36%; filter:drop-shadow(0 3px 6px #03081688) }
+.pip-open img { width:90px; height:100px; transition:transform .18s ease-out }
+.pip-open:hover { background:none }
+.pip-open:hover img { transform:translateY(-3px) rotate(-3deg) }
+.pip-badge { position:absolute; right:1px; bottom:1px; width:25px; height:25px; border-radius:50%;
+    background:var(--accent); color:var(--canvas); font-size:14px; font-weight:750; border:2px solid var(--rail) }
+.pip-hint { position:absolute; bottom:18px; right:calc(100% + 10px); width:min(194px,55vw);
+    padding:11px 14px; border:1px solid #6d5037; border-radius:12px 12px 3px 12px;
+    background:var(--panel); text-align:left; font-weight:500; pointer-events:none; visibility:hidden }
+.pip-open:is(:hover,:focus-visible) .pip-hint { visibility:visible }
+#pip-panel { width:min(374px,calc(100vw - 32px)); max-height:52dvh; overflow:auto;
+    padding:14px 18px 17px; border:1px solid #795839; border-radius:15px; background:var(--panel);
+    box-shadow:0 12px 48px #02071199,0 2px 6px #02071155; animation:pip-in .18s ease-out }
+.pip-top,.pip-controls { display:flex; align-items:center; gap:10px }
+.pip-top { margin-bottom:13px }
+.pip-top img { width:85px; height:92px; margin:-5px 0 -4px -5px }
+.pip-title strong { display:block; font-size:18px; font-weight:650; letter-spacing:-.24px }
+.pip-title small { font-size:13px; font-weight:600; color:var(--accent) }
+.pip-close { align-self:flex-start; margin-left:auto; font-size:20px; line-height:1; padding:5px 8px }
+#pip-panel select { width:100%; font-weight:600; padding:9px 10px }
+#pip-panel p { margin:13px 0 17px; color:#d5e0f1; line-height:1.55 }
+.pip-example { margin:-2px 0 17px; color:var(--accent); border-color:#816143; padding:6px 12px }
+.pip-controls small { margin-right:auto }
+.pip-controls button { min-width:70px; padding:6px 12px }
+.pip-target { outline:2px solid var(--accent); outline-offset:3px; border-radius:6px;
+    box-shadow:0 0 0 6px #ffab5414; scroll-margin-block:14px }
+.pip-target:focus-visible { outline-color:var(--text) }
+@keyframes pip-in { from { opacity:.4; transform:translateY(6px) } }
+@media(min-width:1020px) {
+    dialog #pip { right:604px }
+    dialog .pip-hint { bottom:112px; right:0 }
+}
+@media(max-width:1019px) {
+    dialog:has(> #pip) { padding-bottom:var(--pip-space,116px); scroll-padding-bottom:var(--pip-space,116px) }
+}
+@media(max-width:620px),(max-height:680px) {
+    #pip { right:max(12px,env(safe-area-inset-right)); bottom:max(10px,env(safe-area-inset-bottom)) }
+    #pip-panel { width:min(362px,calc(100vw - 24px)); padding:12px 14px; max-height:46dvh }
+    .pip-open img { width:59px; height:68px }
+    .pip-badge { width:21px; height:21px; font-size:12px; right:-3px }
+    .pip-top { margin-bottom:9px }
+    .pip-top img { width:55px; height:58px }
+    #pip-panel p { margin:10px 0 12px; line-height:1.45 }
+    #pip-panel select { padding:7px }
+    .pip-example { margin-bottom:12px }
+}
+@media(prefers-reduced-motion:reduce) {
+    #pip-panel { animation:none }
+    .pip-open img { transition:none }
+    .pip-open:hover img { transform:none }
+}

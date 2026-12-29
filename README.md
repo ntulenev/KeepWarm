@@ -27,6 +27,33 @@ keeping the default eight workers. The scheduler waits a full interval first, th
 colliding jobs of equal cadence within the next interval. It uses best-effort spacing and
 keeps the assigned cadence until a scheduling edit or restart. Zero preserves aligned starts.
 
+## Meet Pip
+
+Pip opens after the first successful load of the signed-in console. Select her in the
+lower-right corner to reopen the guide. Pick a topic or use **Back** and **Next** to
+highlight the relevant control. The guide follows the current page and moves into open
+dialogs. Read-only accounts get reporting and inspection topics.
+
+![Pip highlighting the request activity chart in KeepWarm](docs/screenshots/pip.png)
+
+### Try a public health check
+
+1. As an administrator, open Pip on **Dashboard** or **Jobs** and choose **Try GitHub Status**.
+   This opens an editable draft for the [public GitHub Status API](https://www.githubstatus.com/api#status).
+2. Review the GET URL `https://www.githubstatus.com/api/v2/status.json`, ten-minute interval,
+   ten-second timeout and zero retries. Under **Response checks and retries** look for HTTP
+   200 and a JSON path of `status.indicator` with expected value `none`. A different indicator
+   means the check fails even when the status page responds successfully.
+3. Choose **Save paused**. The saved job opens in its details panel. **Run now** sends one
+   real request from the KeepWarm host to GitHub. Inspect the result and leave the job paused
+   or remove it when finished. **Resume** starts recurring checks.
+
+![Pip explaining the HTTP and JSON checks in the GitHub Status example](docs/screenshots/example.png)
+
+Opening Pip and filling the draft send no traffic to GitHub. The normal destination rules
+and network restrictions still apply. The guide remembers only the first visit flag
+`keepwarm.pip.seen` in browser storage. When storage is unavailable, open Pip manually.
+
 ## Investigate a failure
 
 1. Select **7d** or **Custom**, then choose the portal. Check the coverage notice before interpreting a quiet period.
