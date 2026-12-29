@@ -59,6 +59,8 @@ export function mount(doc, root, request, version, readOnly, logout) {
     let events = [];
     /** @type {string} */
     let loadedPage;
+    let pinned = false;
+    let refreshedAt = "";
     const views = createViews(doc, open, data => {
         const query = summaryQuery();
         for (const [key,value] of Object.entries(data)) query.set(key,value);
@@ -103,6 +105,7 @@ export function mount(doc, root, request, version, readOnly, logout) {
         if (!kind && dialog.childElementCount) dialog.replaceChildren();
         if (changed) {
             state = undefined;
+            pinned = false;
             events = [];
             cursor = loadedPage = undefined;
             get("list").replaceChildren();
@@ -114,7 +117,7 @@ export function mount(doc, root, request, version, readOnly, logout) {
         root.querySelectorAll("nav a").forEach(a =>
             a.classList.toggle("current",a.getAttribute("href") === "#" + section));
         controls();
-        refresh();
+        refresh(false,true);
     }
     /** @param {string} key @param {string} value */
     function update(key,value) {
@@ -317,7 +320,9 @@ export function mount(doc, root, request, version, readOnly, logout) {
         get("status").replaceChildren(el("span",active ? "Scheduler active" : "Scheduler delayed",
             active ? "success" : "failure"),el("small","Started " + time(state.started) + " · " + zone));
         get("instance").textContent = "Instance " + state.instance.slice(0,8);
-        get("updated").textContent = "Updated " + time(state.now);
+        get("updated").textContent = section === "history" && pinned
+            ? "Browsing older runs · Updated " + time(refreshedAt) + " · Refresh to restart"
+            : "Updated " + time(state.now);
         get("updated").className = "";
         report.replaceChildren();
         const h = state.history;
@@ -385,8 +390,8 @@ export function mount(doc, root, request, version, readOnly, logout) {
     function exportButton() {
         return /** @type {HTMLButtonElement} */(get("export-runs"));
     }
-    /** @param {boolean} [more] */
-    async function refresh(more = false) {
+    /** @param {boolean} [more] @param {boolean} [navigation] */
+    async function refresh(more = false, navigation = false) {
         reading = true;
         const token = ++serial;
         const loading = setTimeout(() => {
@@ -408,13 +413,15 @@ export function mount(doc, root, request, version, readOnly, logout) {
                 query.set("to",state.to);
             }
             const endpoint = browsing ? "runs" : section === "jobs" ? "catalogue" : "dashboard";
-            const result = await request(endpoint + "?" + query);
+            const reuse = browsing && navigation && pinned && state && page === loadedPage;
+            const result = reuse ? {summary:state,items:events,cursor} : await request(endpoint + "?" + query);
             /** @type {State} */
             const data = browsing ? result.summary : result;
             if (closed || token !== serial) return;
             if (state && data.instance !== state.instance) {
                 dialog.close(); editing = false; events = []; loadedPage = undefined;
                 get("list").replaceChildren(); get("report").replaceChildren();
+                if (query.has("cursor")) { await refresh(); return; }
             }
             const arrivals = new Set(data.jobs.filter(j => state && j.marks.length &&
                 state.jobs.find(old => old.id === j.id)?.marks[0]?.id !== j.marks[0].id)
@@ -423,6 +430,8 @@ export function mount(doc, root, request, version, readOnly, logout) {
                 /** @type {import("./runPages").Page} */
                 const prior = page === loadedPage ? {items:events,cursor} : {items:[]};
                 const floor = Math.max(Date.parse(data.history.cutoff),Date.parse(data.from));
+                pinned = reuse || query.has("cursor");
+                if (!pinned) refreshedAt = data.now;
                 const combined = combineRuns(prior,result,query.has("cursor"),floor);
                 events = combined.items;
                 cursor = combined.cursor;
@@ -633,7 +642,7 @@ export function mount(doc, root, request, version, readOnly, logout) {
     get("refresh").onclick = () => refresh();
     if (!readOnly) get("add").onclick = () => editor();
     function visible() {
-        if (doc.hidden || reading) return;
+        if (doc.hidden || reading || (section === "history" && pinned && loadedPage)) return;
         const wide = state && Date.parse(state.to)-Date.parse(state.from) > dayMs;
         if (!wide || kind || Date.now()-lastRead >= longReportRefreshMs) refresh();
     }

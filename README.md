@@ -354,6 +354,10 @@ The command actions are `create`, `edit`, `pause`, `resume`, `run` and `remove`.
 | GET or PUT /api/settings/alerts | Read delivery state or set `enabled`, `threshold`, `daily` and `weekly` |
 | GET /health, GET /ready | Public HTTPS liveness with version and dependency readiness |
 
+History auto-refreshes on the first page. Loading older runs pins the time range and pauses
+automatic refresh so you can inspect a run without losing your place. Select **Refresh** to
+return to the first page and include late records. CSV reads the selected range again at export.
+
 On the history screen, manual and scheduled totals describe the whole selected portal and time
 range. Job, outcome, status, trigger and cursor filters apply to the rows.
 

@@ -54,17 +54,32 @@ test("History can reach every run after a burst and export the selected retained
         const older = button("Load older runs");
         await older.click();
         await expect(rows).toHaveCount(200);
+        await expect(page.getByText(/Browsing older runs/)).toBeVisible();
+        await rows.last().click();
+        await expect(page.locator("dialog")).toBeVisible();
+        await page.goBack();
+        await expect(page.locator("dialog")).toBeHidden();
+        await expect(rows).toHaveCount(200);
+        // Insert a delayed observation into the older page without moving the first.
+        seed(1080,1);
+        await button("Refresh").click();
+        await expect(page.getByText(/201 scheduled/).first()).toBeVisible();
+        await expect(rows).toHaveCount(100);
+        for (const count of [200,201]) {
+            await older.click();
+            await expect(rows).toHaveCount(count);
+        }
         seed(0,120);
         await button("Refresh").click();
-        await expect(page.getByText(/320 scheduled/).first()).toBeVisible();
+        await expect(page.getByText(/321 scheduled/).first()).toBeVisible();
         await expect(rows).toHaveCount(100);
-        for (const count of [200,300,320]) {
+        for (const count of [200,300,321]) {
             await older.click();
             await expect(rows).toHaveCount(count);
         }
         await expect(older).toHaveCount(0);
         const ids = await rows.evaluateAll(items => items.map(r => r.dataset.focus));
-        expect(new Set(ids).size).toBe(320);
+        expect(new Set(ids).size).toBe(321);
         await page.getByLabel("Portal filter",{exact:true}).selectOption("Archived");
         await expect(rows).toHaveCount(1);
         await select.selectOption(old.id);
