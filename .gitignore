@@ -426,6 +426,10 @@ FodyWeavers.xsd
 #*.lscache
 
 # Local configuration and builds
+*.dump
+*.partial
+keepwarm-jobs*.json
+db-password
 appsettings*.json
 !appsettings.example.json
 .env*

@@ -32,7 +32,10 @@ public interface IPortalStore
     /// <param name="token">
     /// Cancellation.
     /// </param>
-    Task WindowAsync(PortalName portal, Maintenance? window, CancellationToken token);
+    /// <param name="actor">
+    /// Responsible account or system task.
+    /// </param>
+    Task WindowAsync(PortalName portal, Maintenance? window, CancellationToken token, string actor = "system");
 
     /// <summary>
     /// Reads alert configuration and counts.
@@ -63,6 +66,9 @@ public interface IPortalStore
     /// <param name="weekly">
     /// Optional weekly digest toggle.
     /// </param>
+    /// <param name="actor">
+    /// Responsible account or system task.
+    /// </param>
     Task AlertsAsync(bool enabled, int threshold, CancellationToken token,
-        bool? daily = null, bool? weekly = null);
+        bool? daily = null, bool? weekly = null, string actor = "system");
 }

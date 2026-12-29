@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace KeepWarm.Outbound;
 
 /// <summary>
-/// Executes one request with a single deadline and no application retries.
+/// Runs a check and any permitted GET retries under one deadline.
 /// </summary>
 internal sealed class Executor : IExecutor
 {
@@ -175,6 +175,11 @@ internal sealed class Executor : IExecutor
             {
                 System.Text.Json.JsonValueKind.String => value.GetString() == checks.JsonValue,
                 System.Text.Json.JsonValueKind.Object or System.Text.Json.JsonValueKind.Array => false,
+                System.Text.Json.JsonValueKind.Undefined => throw new NotImplementedException(),
+                System.Text.Json.JsonValueKind.Number => throw new NotImplementedException(),
+                System.Text.Json.JsonValueKind.True => throw new NotImplementedException(),
+                System.Text.Json.JsonValueKind.False => throw new NotImplementedException(),
+                System.Text.Json.JsonValueKind.Null => throw new NotImplementedException(),
                 _ => value.GetRawText() == checks.JsonValue
             };
         }

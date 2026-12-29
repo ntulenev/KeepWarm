@@ -40,7 +40,7 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox
     }
 
     /// <inheritdoc/>
-    public async Task WindowAsync(PortalName portal, Maintenance? window, CancellationToken token)
+    public async Task WindowAsync(PortalName portal, Maintenance? window, CancellationToken token, string actor = "system")
     {
         await using var query = _pool.CreateCommand();
         _ = query.Parameters.AddWithValue("portal", portal.Value);
@@ -54,6 +54,13 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox
             _ = query.Parameters.AddWithValue("starts", window.Starts);
             _ = query.Parameters.AddWithValue("ends", window.Ends);
         }
+        query.CommandText += """
+            ;
+            INSERT INTO keepwarm_changes(actor, action, detail) VALUES (@actor, 'maintenance', @detail)
+            """;
+        _ = query.Parameters.AddWithValue("actor", actor);
+        _ = query.Parameters.AddWithValue("detail", window == null ? portal.Value + " cleared" :
+            $"{portal.Value} {window.Starts:u} to {window.Ends:u}");
         _ = await query.ExecuteNonQueryAsync(token);
     }
 
@@ -77,7 +84,7 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox
 
     /// <inheritdoc/>
     public async Task AlertsAsync(bool enabled, int threshold, CancellationToken token,
-        bool? daily = null, bool? weekly = null)
+        bool? daily = null, bool? weekly = null, string actor = "system")
     {
         await using var query = _pool.CreateCommand("""
             UPDATE keepwarm_settings SET alerts_enabled=@enabled, failure_threshold=@threshold,
@@ -86,8 +93,12 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox
                 weekly_since=CASE WHEN @weekly THEN coalesce(weekly_since,now())
                     WHEN NOT @weekly THEN NULL ELSE weekly_since END;
             DELETE FROM keepwarm_incidents WHERE NOT @enabled;
-            DELETE FROM keepwarm_notifications WHERE NOT @enabled AND attempted IS NULL
+            DELETE FROM keepwarm_notifications WHERE NOT @enabled AND attempted IS NULL;
+            INSERT INTO keepwarm_changes(actor,action,detail)
+            SELECT @actor,'notifications',concat('enabled=',alerts_enabled,', threshold=',failure_threshold,
+                ', daily=',daily_since IS NOT NULL,', weekly=',weekly_since IS NOT NULL) FROM keepwarm_settings
             """);
+        _ = query.Parameters.AddWithValue("actor", actor);
         _ = query.Parameters.AddWithValue("enabled", enabled);
         _ = query.Parameters.AddWithValue("threshold", threshold);
         _ = query.Parameters.AddWithValue("daily", NpgsqlTypes.NpgsqlDbType.Boolean, (object?)daily ?? DBNull.Value);

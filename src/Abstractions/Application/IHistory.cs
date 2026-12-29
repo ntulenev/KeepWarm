@@ -46,7 +46,10 @@ public interface IHistory
     /// <returns>
     /// Applied policy.
     /// </returns>
-    Task<Retention> SetAsync(int days, int expected, bool confirmed, CancellationToken token);
+    /// <param name="actor">
+    /// Responsible account or system task.
+    /// </param>
+    Task<Retention> SetAsync(int days, int expected, bool confirmed, CancellationToken token, string actor = "system");
 
     /// <summary>
     /// Loads history, enforcing the global retention boundary.
@@ -150,4 +153,18 @@ public interface IHistory
     /// Whether storage can be queried.
     /// </returns>
     Task<bool> AvailableAsync(CancellationToken token);
+
+    /// <summary>
+    /// Reads incident counts and transitions in one period.
+    /// </summary>
+    /// <param name="filter">
+    /// Retained history selection.
+    /// </param>
+    /// <param name="token">
+    /// Request cancellation.
+    /// </param>
+    /// <returns>
+    /// Failure and delivery totals.
+    /// </returns>
+    Task<IncidentSummary> IncidentsAsync(HistoryFilter filter, CancellationToken token);
 }

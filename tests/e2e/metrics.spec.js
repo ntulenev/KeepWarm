@@ -78,6 +78,10 @@ test("Durable metrics survive restart and follow shared retention", async ({page
         };
         expect((await mcp("weekly_summary")).totals).toMatchObject({rate:50,manual:1,scheduled:1});
         expect((await mcp("history",{runId:id})).items[0].outcome).toBe("failure");
+        const diagnosis = await mcp("diagnose_failures",{jobId:saved.id});
+        expect(diagnosis.groups[0]).toMatchObject({jobId:saved.id,count:1,latestFailedRun:id});
+        expect(JSON.stringify(diagnosis)).not.toContain("hidden");
+        expect(await mcp("incident_summary")).toMatchObject({affectedJobs:1,failures:1,alertsOpened:0});
         expect((await mcp("jobs",{jobId:saved.id})).code).toBe("forbidden");
         expect((await mcp("command",{id:saved.id,action:"run",revision:1})).code).toBe("forbidden");
         const changes = await mcp("changes");

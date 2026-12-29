@@ -1,8 +1,10 @@
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
 using KeepWarm.Transport;
+
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+
 using Xunit;
 
 namespace KeepWarm.Tests;
@@ -28,7 +30,7 @@ public sealed class MonitoringTests
             }
 
             ctx.Response.StatusCode = 201;
-            await ctx.Response.WriteAsync("""{"worker":{"status":"ready"}}""");
+            await ctx.Response.WriteAsync(/*lang=json,strict*/ """{"worker":{"status":"ready"}}""");
         });
         using var host = new Portal();
         using var scope = host.Services.CreateScope();

@@ -74,15 +74,17 @@ boundary so that previously hidden rows cannot reappear while waiting for cleanu
 
 A PostgreSQL trigger records opening and recovery transitions in the same transaction as
 the first insertion of an event. Deleting a metric cascades to its notification. The notifier
-reserves each send in the database, uses the same restricted transport as jobs, and records
-whether the receiver returned a 2xx. Unconfirmed delivery needs operator investigation.
+reserves each send in the database. Webhooks and Telegram use the restricted HTTP client.
+Email uses the configured STARTTLS relay. All enabled channels must acknowledge delivery.
+Daily and weekly summaries have separate period reservations that survive restarts. Unconfirmed delivery needs operator investigation.
 The single-host worker does not retry an ambiguous webhook.
 
 ## Authorization
 
 A named token always permits redacted queries. Separate run and manage grants control
-manual execution and configuration changes. Browser sessions alone can change global
+manual execution and configuration changes. Full browser administrators alone can change global
 policy and portal maintenance windows. The audit insert uses the same PostgreSQL statement
-as the revision-checked job mutation. Only a separate, human-readable principal label,
-operation, job ID, revision, sequence and timestamp are written. A session value never
-becomes the audit identity.
+as the revision-checked job mutation. Changes to maintenance, retention and channel policy also include
+the operator label and an operational description in the same transaction. Session IDs,
+query values and request bodies stay out of the audit log. Schedule imports validate all
+destinations and names under the scheduler mutation lock, then commit paused jobs together.

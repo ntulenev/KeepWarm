@@ -21,6 +21,16 @@ internal sealed class AccessOptions
     public Dictionary<string, string[]> Permissions { get; set; } = [];
 
     /// <summary>
+    /// Administrators restricted to reporting and history.
+    /// </summary>
+    public string[] ReadOnlyAdmins { get; set; } = [];
+
+    /// <summary>
+    /// Optional absolute expiry per named bearer token.
+    /// </summary>
+    public Dictionary<string, DateTimeOffset> Expires { get; set; } = [];
+
+    /// <summary>
     /// Validates every identity before allowing the host to accept traffic.
     /// </summary>
     /// <returns>
@@ -29,7 +39,8 @@ internal sealed class AccessOptions
     internal bool Valid()
     {
         const int digestLength = 64;
-        return Permissions.All(p => Tokens.ContainsKey(p.Key)
+        return ReadOnlyAdmins.All(Admins.ContainsKey) && Expires.Keys.All(Tokens.ContainsKey)
+            && Permissions.All(p => Tokens.ContainsKey(p.Key)
                 && p.Value.All(v => v is "read" or "run" or "manage"))
             && Tokens.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count() == Tokens.Count
             && Admins.Count > 0 && Admins.All(p => !string.IsNullOrWhiteSpace(p.Key)

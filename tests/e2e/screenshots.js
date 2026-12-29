@@ -72,10 +72,17 @@ try {
     await page.waitForFunction(()=>document.querySelectorAll(".runrow").length === 7);
     await page.setViewportSize({width:1440,height:840});
     await save("history");
-    await page.setViewportSize({width:1440,height:1160});
+    await page.setViewportSize({width:1440,height:1500});
     await page.getByRole("button",{name:"Settings"}).click();
     await page.getByText("Save alerts").waitFor();
     await save("settings");
+    await page.setViewportSize({width:1440,height:900});
+    await page.keyboard.press("Escape");
+    await page.getByRole("link",{name:"Jobs",exact:true}).click();
+    await page.getByText("Checkout",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"Manage jobs"}).click();
+    await page.getByRole("button",{name:"Select all"}).click();
+    await save("management");
 } finally {
     await browser.close();
     await app.stop();

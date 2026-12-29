@@ -179,6 +179,53 @@ public sealed class Schedules : ISchedules, IScheduler, IDisposable
         _storage.ChangesAsync(before, token);
 
     /// <inheritdoc/>
+    public async Task ImportAsync(IReadOnlyList<JobSpec> jobs, string actor, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(jobs);
+        var specs = jobs.ToArray();
+        await _gate.WaitAsync(token);
+        try
+        {
+            var current = Read().Jobs;
+            if (specs.Length == 0 || specs.Length > _limit - current.Length)
+            {
+                throw new RejectedException("limit");
+            }
+
+            var names = current.Select(j => j.Job.Spec.Name.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var batch = new List<Definition>();
+            foreach (var spec in specs)
+            {
+                if (!_policy.Allows(spec.Target.Address))
+                {
+                    throw new InvalidFieldException("url", "Destination denied by host policy.");
+                }
+
+                if (!names.Add(spec.Name.Value))
+                {
+                    throw new InvalidFieldException("name", "Name already used. No jobs imported.");
+                }
+
+                batch.Add(new(new(Guid.NewGuid()), new(1), spec with { Enabled = false }));
+            }
+
+            if (!await _storage.ImportAsync(batch, actor, token))
+            {
+                throw new RejectedException("conflict");
+            }
+
+            foreach (var job in batch)
+            {
+                _registry.Publish(job.Id, job);
+            }
+        }
+        finally
+        {
+            _ = _gate.Release();
+        }
+    }
+
+    /// <inheritdoc/>
     public void Dispose() => _gate.Dispose();
 
     private readonly Approvals _approvals = new();

@@ -158,7 +158,7 @@ public sealed class History : IHistory, IMetricPipeline, IDisposable
 
     /// <inheritdoc/>
     public async Task<Retention> SetAsync(int days, int expected, bool confirmed,
-        CancellationToken token)
+        CancellationToken token, string actor = "system")
     {
         Retention.Validate(days);
         await _changes.WaitAsync(token);
@@ -174,7 +174,7 @@ public sealed class History : IHistory, IMetricPipeline, IDisposable
                 throw new RejectedException("confirm_retention");
             }
 
-            _policy = await _archive.ChangeAsync(days, expected, _policy.Boundary(days, _clock.GetUtcNow()), token);
+            _policy = await _archive.ChangeAsync(days, expected, _policy.Boundary(days, _clock.GetUtcNow()), token, actor);
             _registry.Configure(_policy);
             return _policy;
         }
@@ -195,6 +195,13 @@ public sealed class History : IHistory, IMetricPipeline, IDisposable
     {
         ArgumentNullException.ThrowIfNull(filter);
         return _archive.PortalsAsync(Restrict(filter, _policy.Cutoff(_clock.GetUtcNow())), token);
+    }
+
+    /// <inheritdoc/>
+    public Task<IncidentSummary> IncidentsAsync(HistoryFilter filter, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        return _archive.IncidentsAsync(Restrict(filter, _policy.Cutoff(_clock.GetUtcNow())), token);
     }
 
     /// <inheritdoc/>

@@ -10,7 +10,7 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
     public Task<Retention> PolicyAsync(CancellationToken token) => Task.FromResult(_policy);
 
     public Task<Retention> ChangeAsync(int days, int expected, DateTimeOffset boundary,
-        CancellationToken token) => Task.FromResult(_policy = new Retention(days, _policy.Coverage, boundary));
+        CancellationToken token, string actor = "system") => Task.FromResult(_policy = new Retention(days, _policy.Coverage, boundary));
 
     public Task<long> CountAsync(DateTimeOffset before, CancellationToken token) => Task.FromResult(0L);
 
@@ -36,7 +36,15 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
 
     public Task<IReadOnlyDictionary<PortalName, Statistics>> PortalsAsync(HistoryFilter filter,
         CancellationToken token) => Task.FromResult<IReadOnlyDictionary<PortalName, Statistics>>(
-            Select(filter).GroupBy(r => r.Portal).ToDictionary(g => g.Key, g => Statistics.Measure(g)));
+            Select(filter).GroupBy(r => r.Portal).ToDictionary(g => g.Key, Statistics.Measure));
+
+    public Task<IncidentSummary> IncidentsAsync(HistoryFilter filter, CancellationToken token)
+    {
+        var rows = Select(filter).ToArray();
+        var failed = rows.Where(r => r.Outcome == "failure").ToArray();
+        return Task.FromResult(new IncidentSummary(failed.Select(r => r.JobId).Distinct().Count(),
+            failed.Length, rows.Count(r => r.Recovery), 0, 0, 0, failed.FirstOrDefault()?.Time));
+    }
 
     public Task<RunTotals> TotalsAsync(HistoryFilter filter, CancellationToken token)
     {
@@ -85,14 +93,14 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
     public Task<ImmutableArray<Maintenance>> WindowsAsync(CancellationToken token) =>
         Task.FromResult(ImmutableArray<Maintenance>.Empty);
 
-    public Task WindowAsync(PortalName portal, Maintenance? window, CancellationToken token) =>
+    public Task WindowAsync(PortalName portal, Maintenance? window, CancellationToken token, string actor = "system") =>
         Task.CompletedTask;
 
     public Task<AlertRule> AlertsAsync(CancellationToken token) =>
         Task.FromResult(new AlertRule(false, 3, 0, 0));
 
     public Task AlertsAsync(bool enabled, int threshold, CancellationToken token,
-        bool? daily = null, bool? weekly = null) => Task.CompletedTask;
+        bool? daily = null, bool? weekly = null, string actor = "system") => Task.CompletedTask;
 
     public Task<Notice?> ClaimAsync(CancellationToken token) => Task.FromResult<Notice?>(null);
 

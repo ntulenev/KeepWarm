@@ -345,7 +345,8 @@ public static class View
                 c.Changed,
                 c.Actor,
                 c.Action,
-                jobId = c.JobId.Value,
+                jobId = c.JobId?.Value,
+                c.Detail,
                 c.Revision
             }),
             before = changes.Count == HistoryFilter.LIMIT ? changes[^1].Sequence : (long?)null

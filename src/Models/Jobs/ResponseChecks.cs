@@ -35,7 +35,7 @@ public sealed record ResponseChecks
             throw new InvalidFieldException("checks", "Check status, response time and retry limits.");
         }
 
-        if ((jsonPath == null) != (jsonValue == null) ||
+        if (jsonPath == null != (jsonValue == null) ||
             jsonPath?.Split('.').Any(string.IsNullOrWhiteSpace) == true ||
             contains == "" || new[] { contains, jsonPath, jsonValue }.Any(v =>
                 v?.Length > MAX_TEXT || v?.Contains('\0') == true))

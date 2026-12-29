@@ -11,6 +11,37 @@ namespace KeepWarm.Tests;
 public sealed class ScheduleTests
 {
     [Fact]
+    public async Task ImportsPausedAndKeepsPrivateFieldsOutOfReportsAsync()
+    {
+        using var host = new Portal();
+        using var client = host.Browser();
+        await AuthorizeAsync(client, host);
+        var job = new
+        {
+            name = "Import",
+            description = "Readiness check",
+            url = "http://127.0.0.1:8080/health?key=private-value",
+            method = "GET",
+            enabled = true,
+            intervalSeconds = 600,
+            timeoutSeconds = 5,
+            expectedCode = 204
+        };
+        var result = await client.PostAsJsonAsync("/api/configuration", new { format = 1, jobs = new[] { job } });
+        Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+        var file = await client.GetFromJsonAsync<JsonElement>("/api/configuration");
+        var draft = Assert.Single(file.GetProperty("jobs").EnumerateArray());
+        Assert.False(draft.GetProperty("enabled").GetBoolean());
+        Assert.Equal(job.url, draft.GetProperty("url").GetString());
+        Assert.Equal(204, draft.GetProperty("expectedCode").GetInt32());
+        foreach (var route in new[] { "catalogue", "portals", "runs?includeSummary=true", "runs.csv" })
+        {
+            var report = await client.GetStringAsync("/api/" + route);
+            Assert.DoesNotContain("private-value", report);
+        }
+    }
+
+    [Fact]
     public async Task ScheduledGetSurvivesSignOutAsync()
     {
         var calls = new TaskCompletionSource<string>();

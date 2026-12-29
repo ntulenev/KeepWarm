@@ -1,7 +1,7 @@
 # Release verification
 
 Run the [local release checks](../README.md#verification-and-release) from the repository root.
-This release was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
+Version 1.4.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
 All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
 
 ## What was exercised
@@ -9,25 +9,42 @@ All test credentials were generated locally. Fixtures use disposable databases a
 | Area | Evidence |
 | --- | --- |
 | Release build and static checks | Clean restore, Release build, formatting, JavaScript type checks and build-rule probes |
-| Scheduling and application | 62 .NET tests including simultaneous dispatch for 10 and 20 sites, exact cutoff, retry, overlap, cadence, write confirmation, cancellation, maintenance, domain invariants and DI scopes |
-| Browser | Three client tests and three published-host Playwright scenarios including desktop and mobile layouts |
+| Scheduling and application | 73 .NET tests including simultaneous dispatch for 10 and 20 sites, staggering, exact cutoff, retries, response checks, overlap, cadence, write confirmation, cancellation, maintenance, domain invariants and DI scopes |
+| Browser | Three client tests and four published-host Playwright scenarios including desktop and mobile layouts |
 | PostgreSQL | Stored result and streak across restart, shared seven-to-two-day reduction, immediate link expiry, cleanup on restart and pagination through tied timestamps |
-| Alerts | Database transitions through failure, maintenance, restart and recovery. The outbound JSON sender was also tested with a loopback fixture in the test host |
-| Agent access | REST and MCP scope checks, weekly totals compared with browser counts, and named change log entries |
+| Alerts | Failure, maintenance, restart and recovery. Loopback webhook and heartbeat, simulated Telegram, SMTP option validation and duplicate daily and weekly summary suppression. No live messages were sent |
+| Administration | Bulk operations, paused imports above 512 KiB, transaction rollback, audit entries, read-only browser permissions, token expiry and rotation across restart |
+| Agent access | REST and MCP scope checks, failure diagnosis, incident summary, weekly totals compared with browser counts and named change log entries |
 | Upgrade | Fresh test database created with the v0.1.0 schema and sample jobs. IDs, revisions and enabled flags checked after upgrade and custom-format dump and restore |
-| Operations | Database stopped and restarted during readiness checks. The version displayed in the backoffice was checked when generating screenshots |
+| Operations | Database stopped and restarted during readiness checks. PowerShell deployment and Docker Compose smoke tests with a disposable PostgreSQL 17 database, HTTPS readiness and a clean writer shutdown. Backoffice version checked while generating screenshots |
 
 ## .NET coverage
 
+The v1.4.0 Release run exercised 2,436 of 2,883 production lines (84.5%), including 519 of
+556 persistence lines (93.3%). There were no skipped tests. Coverage excludes the browser
+scenarios, which run against a separate published host.
+
 The v1.1.0 Release run exercised 1,962 of 2,272 production lines (86.4%) in the Cobertura
 report, including 448 of 454 persistence lines (98.7%). The v1.0.0 baseline covered 1,321
-of 2,083 production lines (63.4%) in 34 tests. The new suite includes PostgreSQL adapters
-in the instrumented test process. The previous browser suite exercised them in a separate
-process and did not contribute to this figure. Client and browser tests remain separate.
+of 2,083 production lines (63.4%) in 34 tests. Since v1.1.0 the suite has included PostgreSQL
+adapters in the instrumented test process.
 
 ## Reporting for 10 to 20 sites
 
 One scheduled check per site every ten minutes produces 1,008 events per site in seven days.
+The **v1.4.0** run seeded 10,080 and 20,160 events. It verified totals against the dashboard,
+history and MCP results, then counted queries for 40 warm reads per view at each size.
+These are local HTTPS response times on a shared machine. Use them as a reference for sizing.
+
+| View | Metric SELECTs per read | 10 sites, median / p95 (ms) | 20 sites, median / p95 (ms) |
+| --- | ---: | ---: | ---: |
+| Dashboard | 2 | 18.99 / 24.27 | 34.21 / 42.91 |
+| Jobs | 1 | 14.31 / 17.87 | 15.07 / 16.85 |
+| Run history | 1 | 12.58 / 14.57 | 11.43 / 13.41 |
+| MCP weekly summary | 1 | 17.92 / 19.57 | 19.25 / 23.51 |
+
+### Historical comparison
+
 The local comparison used v1.0.3 as the baseline and v1.1.0 for the revised reporting queries.
 Both builds used the default seven-day retention. The fixture seeded paused jobs, alternating
 between two portals, with successful requests and HTTP 503 failures. No live websites were called.

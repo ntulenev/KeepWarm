@@ -7,6 +7,7 @@ using KeepWarm.Security;
 using KeepWarm.Transport;
 
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace KeepWarm.Routing;
@@ -42,6 +43,7 @@ internal static class Sessions
             Results.Ok(new
             {
                 signedIn = http.User.Identity?.IsAuthenticated == true,
+                readOnly = http.User.IsInRole("viewer"),
                 csrf = csrf.GetAndStoreTokens(http).RequestToken,
                 version = _version
             }));
@@ -121,7 +123,7 @@ internal static class Sessions
         {
             identity = "session:" + id;
             actor = "admin:" + user;
-            claims.Add(new Claim(ClaimTypes.Role, "admin"));
+            claims.Add(new Claim(ClaimTypes.Role, access.IsReadOnly(user) ? "viewer" : "admin"));
         }
 
         if (identity != null)
@@ -138,7 +140,7 @@ internal static class Sessions
             return;
         }
 
-        if (bearer && !mcp && !Permitted(http))
+        if (!session && !mcp && (bearer || http.User.IsInRole("viewer")) && !Permitted(http))
         {
             await DeniedAsync(http);
             return;
@@ -149,6 +151,13 @@ internal static class Sessions
             await DeniedAsync(http);
             return;
         }
+        if (HttpMethods.IsPost(request.Method) && http.User.IsInRole("admin") &&
+            http.GetEndpoint() is RouteEndpoint { RoutePattern.RawText: "/api/configuration" } &&
+            http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size)
+        {
+            size.MaxRequestBodySize = MAX_IMPORT_BYTES;
+        }
+
         await next(http);
     }
 
@@ -158,7 +167,8 @@ internal static class Sessions
         var read = HttpMethods.IsGet(http.Request.Method);
         return route switch
         {
-            "/api/dashboard" or "/api/catalogue" or "/api/portals" or "/api/runs.csv" or "/api/runs" or "/api/runs/{id:guid}" or "/api/changes" => read,
+            "/api/dashboard" or "/api/catalogue" or "/api/portals" or "/api/runs.csv" or
+                "/api/runs" or "/api/runs/{id:guid}" or "/api/changes" => read,
             "/api/jobs" => read || http.User.IsInRole("manage"),
             "/api/jobs/{id:guid}/run" => http.User.IsInRole("run"),
             "/api/jobs/{id:guid}" or "/api/jobs/{id:guid}/resume" or "/api/jobs/{id:guid}/pause"
@@ -205,6 +215,8 @@ internal static class Sessions
         Path = "/"
     };
 
+    // Allow a full default catalogue of 100 jobs with JSON-escaped 64 KiB payloads.
+    private const int MAX_IMPORT_BYTES = 48 * 1024 * 1024;
     private static readonly TimeSpan _cleanupLimit = TimeSpan.FromMinutes(75);
     private const string COOKIE = "__Host-KeepWarm";
     private static readonly TimeSpan _lifetime = TimeSpan.FromHours(8);

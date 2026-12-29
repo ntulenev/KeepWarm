@@ -1,3 +1,4 @@
+import { manage } from "./manage.js";
 import { elements } from "./ui.js";
 import { edit } from "./editor.js";
 import { createViews } from "./views.js";
@@ -8,8 +9,8 @@ import { filterJobs, interval, time } from "./format.js";
 /** @typedef {import("./types").EventRow} Run */
 
 /** @param {Document} doc @param {Element} root @param {import("./types").Request} request
- * @param {string} version @param {()=>Promise<void>} logout */
-export function mount(doc, root, request, version, logout) {
+ * @param {string} version @param {boolean} readOnly @param {()=>Promise<void>} logout */
+export function mount(doc, root, request, version, readOnly, logout) {
     const {button,el} = elements(doc);
     root.innerHTML = `<aside>
       <div class="brand"><img src="/coil.svg" width="44" height="44" alt="">KeepWarm</div>
@@ -37,6 +38,11 @@ export function mount(doc, root, request, version, logout) {
     const windows = get("windows");
     get("release").textContent = "KeepWarm v" + version;
     get("logout").onclick = logout;
+    if (readOnly) {
+        get("add").remove();
+        get("settings").hidden = true;
+        get("release").append(" · Read only");
+    }
     /** @type {State} */
     let state;
     let reading = false, lastRead = 0;
@@ -178,6 +184,12 @@ export function mount(doc, root, request, version, logout) {
                     r.average + " ms mean · " + r.p95 + " ms p95"));
             } catch { box.textContent = "Report unavailable"; }
         },"link"));
+        if (section === "jobs" && !readOnly) bar.append(button("Manage jobs",() => {
+            if (!state || pending) return;
+            editing = true;
+            showDialog();
+            manage(doc,dialog,filterJobs(state.jobs,params),command,request,value => pending = value);
+        }));
         bar.append(button("Clear filters",() => go(section),"link"));
     }
     /** @type {import("./types").Command} */
@@ -267,7 +279,9 @@ export function mount(doc, root, request, version, logout) {
         actions.append(button("Edit",() => editor(j)),
             button(j.enabled ? "Pause" : "Resume",() => act(j,j.enabled ? "pause" : "resume")),
             run, remove);
-        dialog.append(views.jobDetail(snapshot),actions);
+        dialog.append(views.jobDetail(snapshot));
+        if (readOnly) return;
+        dialog.append(actions);
         if (remove.disabled) dialog.append(el("small","Pause and wait for active work before removal."));
     }
     /** @param {Set<string>} arrivals */
@@ -328,7 +342,7 @@ export function mount(doc, root, request, version, logout) {
             if (jobs.length) list.append(views.catalogue(jobs,arrivals));
         }
         if (!list.childElementCount) {
-            const first = !state.jobs.length && section !== "history";
+            const first = !readOnly && !state.jobs.length && section !== "history";
             const empty = el("div","","empty");
             empty.append(el("h2",first ? "No scheduled jobs" : section === "history" ?
                 "No runs in this range" : "No matching jobs"),
@@ -483,13 +497,14 @@ export function mount(doc, root, request, version, logout) {
             s.stalled + " stalled"),el("small","Recent 5 min · " + s.missed + " missed slots · " +
                 s.peakDelayMs + " ms peak dispatch delay"));
         const changes = el("section","","change-log");
-        const older = button("Show schedule changes",async () => {
+        const older = button("Show configuration changes",async () => {
             try {
                 const page = await request("changes" + (older.dataset.before ? "?before=" + older.dataset.before : ""));
                 for (const item of page.items) {
                     const name = state.jobs.find(j => j.id === item.jobId)?.name || item.jobId;
                     changes.append(el("small",time(item.changed) + " · " + item.actor),
-                        el("div",item.action + " · " + name + " · revision " + item.revision));
+                        el("div",item.action + " · " +
+                            (item.detail || name + " · revision " + item.revision)));
                 }
                 older.hidden = !page.before;
                 older.dataset.before = page.before;
@@ -568,7 +583,7 @@ export function mount(doc, root, request, version, logout) {
         dialog.append(el("h3","Change log"),changes,older);
     };
     get("refresh").onclick = () => refresh();
-    get("add").onclick = () => editor();
+    if (!readOnly) get("add").onclick = () => editor();
     function visible() {
         if (doc.hidden || reading) return;
         const wide = state && Date.parse(state.to)-Date.parse(state.from) > dayMs;

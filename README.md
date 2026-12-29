@@ -17,8 +17,9 @@ HTTP request per site every ten minutes with a shared seven-day history window.
 | 20 | 2,880 | 20,160 |
 
 Each additional endpoint is another job. These estimates assume continuous operation and
-exclude manual runs. Skipped slots also create history entries. The default 100-job catalogue
-limit is a configuration guard, not a tested throughput guarantee. See the
+exclude manual runs. A retry adds an HTTP request to the same history entry. Skipped slots
+also create history entries. The default 100-job catalogue limit caps configuration size.
+The tested reporting workload covers 10 and 20 sites. See the
 [measured reporting performance](docs/verification.md#reporting-for-10-to-20-sites).
 
 Set `Limits.StaggerSeconds` to 20 for this workload to spread synchronized starts while
@@ -204,7 +205,7 @@ health at startup. Enabled schedules wait at least one full interval after loadi
 under **Ungrouped**. Portal names are case-sensitive. Rename or move a job in the editor.
 A historical record keeps the name, portal and revision at dispatch.
 
-- Only the editable job response contains query values and request bodies. Keep credentials
+- Editable job responses and administrator exports contain query values and request bodies. Keep credentials
   out of every job field, including descriptions and URL paths. Protect the database and backups.
 - Sessions expire after eight hours. Restart clears sessions, approvals and manual retry keys.
   The host keeps a short in-memory tail for immediate lookups. A bounded queue retries failed
@@ -223,6 +224,42 @@ A historical record keeps the name, portal and revision at dispatch.
 - By default, a 2xx exchange counts as success. A 202 means the work was accepted. Use idempotent handlers
   for recurring writes. A timeout can leave the outcome unknown at the destination.
 
+## Administration
+
+Open **Jobs → Manage jobs**. Filters determine which jobs appear for selection.
+Pause and resume apply to selected jobs in the relevant state. Each action checks the
+current revision. Scheduled writes still require individual confirmation. Maintenance
+affects every job in each selected portal, including jobs that filters hide. Review any
+skipped or failed changes before retrying. These bulk actions commit independently.
+
+![Select multiple jobs, schedule maintenance and transfer job configurations](docs/screenshots/management.png)
+
+**Export all jobs** saves a versioned JSON file. It includes full URLs, request bodies and
+response expectations, even for jobs outside the current filter. Store it privately.
+**Import paused** adds jobs with new IDs after validating the entire file. The host accepts
+up to 48 MiB for this administrator upload. A name conflict or invalid destination rejects
+the batch. No HTTP calls are scheduled until you explicitly
+resume the jobs. The file excludes users, tokens, host settings, operational policies,
+maintenance windows and history. For a full migration, transfer the database backup and
+private host settings separately.
+
+### Accounts and rotation
+
+- Add each browser user to `Access.Admins`. List reporting-only logins in
+  `Access.ReadOnlyAdmins`, for example `["observer"]`. These accounts can see redacted
+  reports, history, CSV and change records. The API denies writes and editable definitions.
+- Map token names to absolute ISO 8601 timestamps in `Access.Expires`. Omitted tokens keep
+  their previous non-expiring behavior. Expiry is checked on each request.
+- Rotate an existing name in a private terminal without transcripts. The script requires
+  PowerShell 7.5 or later, a clean published build and a private JSON settings file.
+  It preserves permissions, replaces the stored hash and prints the new token once.
+  Restart the host after updating the client. If a configuration override supplies the
+  token, update that override as well. A mounted settings file may need container recreation.
+
+```powershell
+./build/Rotate-Token.ps1 -Settings $privateSettings -Name reader -Expires ([DateTimeOffset]::UtcNow.AddDays(90))
+```
+
 ## REST and MCP
 
 Send `Authorization: Bearer <raw-token>` over HTTPS. Agents need no admin login or cookie.
@@ -236,9 +273,10 @@ Point a Streamable HTTP MCP client supporting a static Authorization header at
 
 | Permission | MCP tools and REST access |
 | --- | --- |
-| read | `jobs` without an ID, `weekly_summary`, `history`, `changes` and corresponding redacted GET routes |
+| read | `jobs` without an ID, `weekly_summary`, `diagnose_failures`, `incident_summary`, `history`, `changes` and corresponding redacted GET routes |
 | run | `command` with action `run`, including confirmed manual writes |
 | manage | `jobs` with a job ID for editable fields, and create, edit, pause, resume or remove commands. This includes enabling scheduled writes. |
+| Read-only browser user | Redacted reads, including CSV and change records |
 | Browser administrator | All operations, including shared retention, maintenance and alerts |
 
 The run and manage grants are independent. Keep agent credentials separate.
@@ -246,14 +284,21 @@ Use `weekly_summary` for counts, rate and latency over the last seven days. It a
 `portal`, `jobId`, `from`, `to`, `outcome`, `trigger` and `code`. The `history` tool accepts the
 same filters plus `runId` and `cursor`. A history page returns at most 100 records.
 Reuse its `from`, `to`, filters and `cursor` to read the next page. Use ISO 8601 timestamps
-with a UTC offset. The change log covers committed schedule edits, including creation,
-pause, resume and deletion. It excludes payloads, session identifiers and manually triggered runs.
+with a UTC offset. The change log covers committed schedule mutations, imports, retention,
+notification policies and maintenance. It excludes payloads, session IDs and manual runs.
+
+Use `diagnose_failures` to group the latest 100 failed checks from the last seven days by
+job and cause. It identifies the latest failed run and suggests what to check. Use
+`incident_summary` for aggregate failures, recoveries, affected jobs, recorded incident
+openings, recoveries and unconfirmed deliveries. Both accept `portal` and `jobId`.
+Alert transitions depend on whether notifications were enabled at the time.
 
 The command actions are `create`, `edit`, `pause`, `resume`, `run` and `remove`. Supply `id` and
 `revision` on existing jobs, a unique `key` on run, and a complete `draft` on create and edit.
 
 | REST endpoint | Operation |
 | --- | --- |
+| GET or POST /api/configuration | Browser administrator only. Export or import a version 1 schedule file |
 | GET /api/dashboard | 1h (default), 6h, 24h or 7d via `window`, or `from` and `to`. Accepts the history filters |
 | GET /api/jobs | Filter by `portal`, `search`, `method`, `enabled`, `outcome` |
 | GET /api/jobs/{id} | Read editable job and ETag |

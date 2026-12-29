@@ -6,7 +6,7 @@ internal sealed class ChannelFixture : HttpMessageHandler, IHttpClientFactory
 
     public HttpClient CreateClient(string name) => new(this, false);
 
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+    protected async override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
         Requests.Add((request.RequestUri!, await request.Content!.ReadAsStringAsync(cancellationToken)));

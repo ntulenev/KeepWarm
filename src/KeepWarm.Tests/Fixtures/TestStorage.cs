@@ -14,4 +14,7 @@ internal sealed class TestStorage : IStorage
 
     public Task<IReadOnlyList<AuditEntry>> ChangesAsync(long? before, CancellationToken token) =>
         Task.FromResult<IReadOnlyList<AuditEntry>>([]);
+
+    public Task<bool> ImportAsync(IReadOnlyList<Definition> jobs, string actor, CancellationToken token) =>
+        Task.FromResult(true);
 }

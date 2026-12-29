@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 
 using KeepWarm.Hosting;
+using KeepWarm.Security;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Options;
@@ -13,6 +14,27 @@ namespace KeepWarm.Tests;
 
 public sealed class AccessTests
 {
+    [Fact]
+    public void TokenExpiresAtTheExactConfiguredBoundary()
+    {
+        var clock = new Clock();
+        var key = Credentials.Generate();
+        var never = Credentials.Generate();
+        var settings = new AccessOptions
+        {
+            Tokens = { ["reader"] = Credentials.Digest(key), ["other"] = Credentials.Digest(never) },
+            Expires = { ["reader"] = clock.Now.AddSeconds(1) },
+            ReadOnlyAdmins = ["observer"]
+        };
+        var access = new Access(Options.Create(settings), clock);
+        Assert.True(access.IsReadOnly("observer"));
+        Assert.False(access.IsReadOnly("operator"));
+        Assert.Equal("reader", access.Agent(key));
+        clock.Advance(1);
+        Assert.Null(access.Agent(key));
+        Assert.Equal("other", access.Agent(never));
+    }
+
     [Fact]
     public async Task InvalidHashPreventsStartupAsync()
     {
