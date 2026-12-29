@@ -103,6 +103,7 @@ export function mount(doc, root, request, version, logout) {
         if (value) params.set(key,value); else params.delete(key);
         cursor = loadedPage = undefined;
         history.replaceState(null,"","#" + section + "?" + params);
+        if (key === "portal") return;
         if (section !== "history" && state) render(new Set());
         else refresh();
     }
@@ -436,7 +437,7 @@ export function mount(doc, root, request, version, logout) {
         },"primary");
         dialog.append(el("h2","Settings"),el("h3","History"),
             el("p","One window for all portals. Expired records cannot be restored."),label,info,save,
-            el("h3","Storage health"),el("p",h.pending + " queued · " + h.dropped + " dropped · " +
+            el("h3","Storage health"),el("p",h.pending + " queued · " + Math.ceil(h.lagSeconds) + " s lag · " + h.dropped + " dropped · " +
                 (h.writeFailed ? "Retrying writes" : "Writer active")),
             el("p","Last cleanup · " + (h.lastCleanup ? time(h.lastCleanup) : "Pending") +
                 " · " + h.deleted + " deleted" + (h.cleanupFailed ? " · Cleanup failed" : "")));

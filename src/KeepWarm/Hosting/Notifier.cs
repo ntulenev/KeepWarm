@@ -1,6 +1,7 @@
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
 using KeepWarm.Outbound;
+
 using Microsoft.Extensions.Options;
 
 namespace KeepWarm.Hosting;
@@ -21,9 +22,13 @@ internal sealed class Notifier(IArchive archive, IHttpClientFactory clients,
     IOptions<WebhookOptions> options) : BackgroundService
 {
     /// <inheritdoc/>
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected async override Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (options.Value.Endpoint == null) return;
+        if (options.Value.Endpoint == null)
+        {
+            return;
+        }
+
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -65,7 +70,11 @@ internal sealed class Notifier(IArchive archive, IHttpClientFactory clients,
         {
             Content = JsonContent.Create(new
             {
-                notice.EventId, notice.JobId, notice.Portal, notice.Kind, notice.Time,
+                notice.EventId,
+                notice.JobId,
+                notice.Portal,
+                notice.Kind,
+                notice.Time,
                 history = origin + "/#history?detail=run&id=" + notice.EventId
             })
         };

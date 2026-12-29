@@ -114,9 +114,12 @@ public sealed class Postgres : IStorage, IAsyncDisposable
         await using var reader = await query.ExecuteReaderAsync(token);
         var changes = new List<AuditEntry>();
         while (await reader.ReadAsync(token))
+        {
             changes.Add(new((long)reader["sequence"], new((DateTime)reader["changed"]),
                 (string)reader["actor"], (string)reader["action"], (Guid)reader["job_id"],
                 (long)reader["revision"]));
+        }
+
         return changes;
     }
 

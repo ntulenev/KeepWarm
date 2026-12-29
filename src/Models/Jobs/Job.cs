@@ -166,8 +166,10 @@ public sealed class Job
         ArgumentNullException.ThrowIfNull(health);
         State = State with
         {
-            Latest = health.Latest, Success = health.Success,
-            Failure = health.Failure, Streak = health.Streak
+            Latest = health.Latest,
+            Success = health.Success,
+            Failure = health.Failure,
+            Streak = health.Streak
         };
     }
 
@@ -179,9 +181,20 @@ public sealed class Job
     /// </param>
     public void Expire(DateTimeOffset cutoff)
     {
-        if (State.Success < cutoff) State = State with { Success = null };
-        if (State.Failure < cutoff) State = State with { Failure = null, Streak = 0 };
-        if (State.Latest?.Time < cutoff) State = State with { Latest = null };
+        if (State.Success < cutoff)
+        {
+            State = State with { Success = null };
+        }
+
+        if (State.Failure < cutoff)
+        {
+            State = State with { Failure = null, Streak = 0 };
+        }
+
+        if (State.Latest?.Time < cutoff)
+        {
+            State = State with { Latest = null };
+        }
     }
 
     private static DateTimeOffset? First(JobSpec spec, DateTimeOffset now) =>

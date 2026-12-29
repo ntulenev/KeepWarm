@@ -103,5 +103,12 @@ test("Durable metrics survive restart and follow shared retention", async ({page
         record("failure",1);
         record("success",2);
         expect(alerts()).toEqual(["opened","recovered"]);
+        record("success",105);
+        const first = await get("runs?outcome=success");
+        expect(first.items.length).toBe(100);
+        const second = await get("runs?" + new URLSearchParams({outcome:"success",
+            from:first.from,to:first.to,cursor:first.cursor}));
+        const unique = new Set([...first.items,...second.items].map(r=>r.id));
+        expect(unique.size).toBe(107);
     } finally { await app.stop(); }
 });

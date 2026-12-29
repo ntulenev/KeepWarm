@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+
 using KeepWarm.Models;
 
 namespace KeepWarm.Abstractions.Ports;
@@ -204,4 +205,12 @@ public interface IArchive
     /// Cancellation.
     /// </param>
     Task AcknowledgeAsync(Guid id, bool success, CancellationToken token);
+
+    /// <summary>
+    /// Verifies the configured catalogue can be queried.
+    /// </summary>
+    /// <param name="token">
+    /// Probe deadline.
+    /// </param>
+    Task ProbeAsync(CancellationToken token);
 }

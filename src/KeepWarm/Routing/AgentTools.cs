@@ -57,7 +57,11 @@ internal sealed class AgentTools
                 _http.HttpContext!.RequestAborted);
         }
 
-        if (!_http.HttpContext!.User.IsInRole("manage")) return new { code = "forbidden" };
+        if (!_http.HttpContext!.User.IsInRole("manage"))
+        {
+            return new { code = "forbidden" };
+        }
+
         var job = state.Jobs.FirstOrDefault(j => j.Job.Id.Value == jobId);
         return job == null ? new { code = "missing" } : View.Edit(job);
     }
@@ -144,18 +148,33 @@ internal sealed class AgentTools
         var state = _service.Read();
         var filter = new RunQuery(jobId, from, to, outcome, trigger, code, null, portal)
             .Filter(state.Now, "7d");
-        var report = await _history.ReportAsync(filter, Array.Empty<JobId>(), _http.HttpContext!.RequestAborted);
+        var report = await _history.ReportAsync(filter, [], _http.HttpContext!.RequestAborted);
         var health = _history.Status;
         var cutoff = health.Policy.Cutoff(state.Now);
         var coverage = health.Policy.Coverage > cutoff ? health.Policy.Coverage : cutoff;
         var t = report.Totals;
         return new
         {
-            filter.Period.From, filter.Period.To, portal, jobId, coverage,
+            filter.Period.From,
+            filter.Period.To,
+            portal,
+            jobId,
+            coverage,
             partial = coverage > filter.Period.From || health.Dropped > 0 || health.WriteFailed,
-            health.Pending, health.Dropped,
-            totals = new { report.Manual, report.Scheduled, t.Success, t.Failed, t.Cancelled,
-                t.Skipped, t.Rate, t.Average, t.P95 }
+            health.Pending,
+            health.Dropped,
+            totals = new
+            {
+                report.Manual,
+                report.Scheduled,
+                t.Success,
+                t.Failed,
+                t.Cancelled,
+                t.Skipped,
+                t.Rate,
+                t.Average,
+                t.P95
+            }
         };
     }
 
@@ -212,7 +231,10 @@ internal sealed class AgentTools
         string? confirmation = null, string? typedName = null, CancellationToken token = default)
     {
         if (!_http.HttpContext!.User.IsInRole(action == "run" ? "run" : "manage"))
+        {
             return new { code = "forbidden" };
+        }
+
         try
         {
             var change = Commands.Create(_http.HttpContext!, action, id, revision, draft,

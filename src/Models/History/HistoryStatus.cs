@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 namespace KeepWarm.Models;
 
 /// <summary>
@@ -26,6 +24,9 @@ namespace KeepWarm.Models;
 /// <param name="CleanupFailed">
 /// Whether cleanup needs to retry.
 /// </param>
+/// <param name="LagSeconds">
+/// Age of the oldest event in the current write batch.
+/// </param>
 public sealed record HistoryStatus(
     Retention Policy,
     int Pending,
@@ -33,4 +34,5 @@ public sealed record HistoryStatus(
     bool WriteFailed,
     DateTimeOffset? LastCleanup,
     long Deleted,
-    bool CleanupFailed);
+    bool CleanupFailed,
+    double LagSeconds);

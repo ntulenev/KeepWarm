@@ -51,7 +51,7 @@ public sealed class TimingTests
         await history.CleanAsync(CancellationToken.None);
         Assert.False(history.Status.CleanupFailed);
         clock.Now = clock.Now.AddDays(7);
-        Assert.Single(store.Read().Runs);
+        _ = Assert.Single(store.Read().Runs);
         clock.Now = clock.Now.AddTicks(1);
         Assert.Empty(store.Read().Runs);
         Assert.Null(Assert.Single(store.Read().Jobs).Latest);

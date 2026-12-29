@@ -23,10 +23,14 @@ namespace KeepWarm.Models;
 /// <param name="Marks">
 /// Recent redacted rows for displayed jobs.
 /// </param>
+/// <param name="Streaks">
+/// Consecutive failures within current retention.
+/// </param>
 public sealed record Report(
     Statistics Totals,
     int Manual,
     int Scheduled,
     DateTimeOffset? Oldest,
     ImmutableArray<Bucket> Buckets,
-    ImmutableArray<Run> Marks);
+    ImmutableArray<Run> Marks,
+    ImmutableDictionary<JobId, int>? Streaks = null);

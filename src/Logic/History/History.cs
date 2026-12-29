@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+
 using KeepWarm.Abstractions.Application;
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
@@ -35,8 +36,11 @@ public sealed class History : IHistory, IDisposable
         get
         {
             lock (_gate)
+            {
                 return new(_policy, _registry.Pending + _inFlight, _registry.Dropped,
-                    _failed, _cleaned, _deleted, _cleanupFailed);
+                    _failed, _cleaned, _deleted, _cleanupFailed,
+                    _oldest is { } time ? Math.Max(0, (_clock.GetUtcNow() - time).TotalSeconds) : 0);
+            }
         }
     }
 
@@ -47,10 +51,16 @@ public sealed class History : IHistory, IDisposable
         _registry.Configure(_policy);
         var cutoff = _policy.Cutoff(_clock.GetUtcNow());
         foreach (var item in await _archive.RestoreAsync(cutoff, token))
+        {
             _registry.Restore(item);
+        }
+
         foreach (var window in await _archive.WindowsAsync(token))
+        {
             _registry.SetWindow(window.Portal, window);
-        _ready.TrySetResult();
+        }
+
+        _ = _ready.TrySetResult();
     }
 
     /// <inheritdoc/>
@@ -63,12 +73,21 @@ public sealed class History : IHistory, IDisposable
         {
             while (true)
             {
-                if (batch.Count == 0) batch.Add(await _registry.DequeueAsync(token));
+                if (batch.Count == 0)
+                {
+                    batch.Add(await _registry.DequeueAsync(token));
+                }
+
                 Fill(batch, batchSize);
-                try { await CommitAsync(batch, token); }
+                try
+                { await CommitAsync(batch, token); }
                 catch (Exception) when (!token.IsCancellationRequested)
                 {
-                    lock (_gate) _failed = true;
+                    lock (_gate)
+                    {
+                        _failed = true;
+                    }
+
                     await Task.Delay(_retry, _clock, token);
                 }
             }
@@ -81,11 +100,19 @@ public sealed class History : IHistory, IDisposable
                 do
                 {
                     Fill(batch, batchSize);
-                    if (batch.Count == 0) break;
+                    if (batch.Count == 0)
+                    {
+                        break;
+                    }
+
                     await CommitAsync(batch, grace.Token);
                 } while (!grace.IsCancellationRequested);
             }
-            catch (Exception) { lock (_gate) _failed = true; }
+            catch (Exception) { lock (_gate)
+                {
+                    _failed = true;
+                }
+            }
         }
     }
 
@@ -105,7 +132,10 @@ public sealed class History : IHistory, IDisposable
         }
         catch (Exception) when (!token.IsCancellationRequested)
         {
-            lock (_gate) _cleanupFailed = true;
+            lock (_gate)
+            {
+                _cleanupFailed = true;
+            }
         }
     }
 
@@ -127,9 +157,16 @@ public sealed class History : IHistory, IDisposable
         await _changes.WaitAsync(token);
         try
         {
-            if (_policy.Days != expected) throw new RejectedException("stale");
+            if (_policy.Days != expected)
+            {
+                throw new RejectedException("stale");
+            }
+
             if (days < expected && !confirmed)
+            {
                 throw new RejectedException("confirm_retention");
+            }
+
             _policy = await _archive.ChangeAsync(days, expected, _clock.GetUtcNow(), token);
             _registry.Configure(_policy);
             return _policy;
@@ -161,13 +198,19 @@ public sealed class History : IHistory, IDisposable
         var name = PortalName.Parse(portal);
         var snapshot = _registry.Read();
         if (!snapshot.Jobs.Any(j => j.Job.Spec.Portal == name) && ends != null)
+        {
             throw new RejectedException("missing");
+        }
+
         Maintenance? window = null;
         if (ends is { } end)
         {
             var start = starts ?? snapshot.Now;
             if (end <= start || end <= snapshot.Now)
+            {
                 throw new InvalidFieldException("ends", "Choose a future end after the start.");
+            }
+
             window = new(name, start.ToUniversalTime(), end.ToUniversalTime());
         }
         await _changes.WaitAsync(token);
@@ -187,8 +230,24 @@ public sealed class History : IHistory, IDisposable
     {
         const int maxThreshold = 100;
         if (threshold is < 1 or > maxThreshold)
+        {
             throw new InvalidFieldException("threshold", "Choose 1 to 100 consecutive failures.");
+        }
+
         return _archive.AlertsAsync(enabled, threshold, token);
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> AvailableAsync(CancellationToken token)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(_probe);
+        try
+        {
+            await _archive.ProbeAsync(limit.Token);
+            return true;
+        }
+        catch (Exception) when (!token.IsCancellationRequested) { return false; }
     }
 
     /// <inheritdoc/>
@@ -201,32 +260,46 @@ public sealed class History : IHistory, IDisposable
     private void Fill(List<Run> batch, int size)
     {
         while (batch.Count < size && _registry.TryDequeue(out var next))
+        {
             batch.Add(next!);
-        lock (_gate) _inFlight = batch.Count;
+        }
+
+        lock (_gate)
+        {
+            _inFlight = batch.Count;
+            _oldest = batch.Count == 0 ? null : batch.Min(r => r.Time);
+        }
     }
 
     private async Task CommitAsync(List<Run> batch, CancellationToken token)
     {
         var cutoff = _policy.Cutoff(_clock.GetUtcNow());
         _ = batch.RemoveAll(r => r.Time < cutoff);
-        if (batch.Count != 0) await _archive.AppendAsync(batch, token);
+        if (batch.Count != 0)
+        {
+            await _archive.AppendAsync(batch, token);
+        }
+
         batch.Clear();
         lock (_gate)
         {
             _inFlight = 0;
+            _oldest = null;
             _failed = false;
         }
     }
 
+    private static readonly TimeSpan _probe = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan _retry = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan _shutdown = TimeSpan.FromSeconds(10);
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly SemaphoreSlim _changes = new(1,1);
+    private readonly SemaphoreSlim _changes = new(1, 1);
     private readonly Lock _gate = new();
     private readonly IRegistry _registry;
     private readonly IArchive _archive;
     private readonly TimeProvider _clock;
     private volatile Retention _policy = new(Retention.DefaultDays, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
+    private DateTimeOffset? _oldest;
     private int _inFlight;
     private bool _failed;
     private bool _cleanupFailed;

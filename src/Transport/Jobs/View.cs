@@ -175,7 +175,11 @@ public static class View
         {
             var key = (long)Math.Floor((start - DateTimeOffset.UnixEpoch) / period.Step);
             var end = DateTimeOffset.UnixEpoch.AddTicks((key + 1) * period.Step.Ticks);
-            if (end > period.To) end = period.To;
+            if (end > period.To)
+            {
+                end = period.To;
+            }
+
             var stats = byBucket.GetValueOrDefault(key) ?? new Bucket(key, 0, 0, 0);
             chart.Add(new { start, end, stats.Success, stats.Failed, stats.Skipped });
             start = end;
@@ -193,8 +197,18 @@ public static class View
             period.To,
             coverage,
             partial = coverage > period.From || status.Dropped > 0 || status.WriteFailed,
-            history = new { status.Policy.Days, cutoff, status.Pending, status.Dropped,
-                status.WriteFailed, status.CleanupFailed, status.LastCleanup, status.Deleted },
+            history = new
+            {
+                status.Policy.Days,
+                cutoff,
+                status.Pending,
+                status.LagSeconds,
+                status.Dropped,
+                status.WriteFailed,
+                status.CleanupFailed,
+                status.LastCleanup,
+                status.Deleted
+            },
             report.Oldest,
             totals = new
             {
@@ -220,7 +234,9 @@ public static class View
                     maintenance = snapshot.Windows.Where(w => w.Portal == g.Key && w.Ends > snapshot.Now)
                         .Select(w => new { w.Starts, w.Ends, active = w.Includes(snapshot.Now) }).FirstOrDefault()
                 }),
-            jobs = jobs.Select(j => Row(j, byJob[j.Job.Id])),
+            jobs = jobs.Select(j => Row(status.Pending == 0 &&
+                report.Streaks?.TryGetValue(j.Job.Id, out var retained) == true
+                    ? j with { Streak = retained } : j, byJob[j.Job.Id])),
             filters = report.Marks.DistinctBy(r => r.JobId)
                 .Select(r => new { id = r.JobId.Value, r.Name })
         };
@@ -242,7 +258,12 @@ public static class View
         {
             items = changes.Select(c => new
             {
-                c.Sequence, c.Changed, c.Actor, c.Action, c.JobId, c.Revision
+                c.Sequence,
+                c.Changed,
+                c.Actor,
+                c.Action,
+                c.JobId,
+                c.Revision
             }),
             before = changes.Count == HistoryFilter.PageSize ? changes[^1].Sequence : (long?)null
         };

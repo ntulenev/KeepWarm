@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
 
@@ -18,7 +19,11 @@ internal sealed class TestArchive(IRegistry registry) : IArchive
 
     public Task AppendAsync(IReadOnlyList<Run> batch, CancellationToken token)
     {
-        if (Offline) throw new IOException();
+        if (Offline)
+        {
+            throw new IOException();
+        }
+
         Writes.AddRange(batch.Select(r => r.Id));
         return Task.CompletedTask;
     }
@@ -60,6 +65,8 @@ internal sealed class TestArchive(IRegistry registry) : IArchive
     public Task<Notice?> ClaimAsync(CancellationToken token) => Task.FromResult<Notice?>(null);
 
     public Task AcknowledgeAsync(Guid id, bool success, CancellationToken token) => Task.CompletedTask;
+
+    public Task ProbeAsync(CancellationToken token) => Task.CompletedTask;
 
     private Retention _policy = new(7, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
 }
