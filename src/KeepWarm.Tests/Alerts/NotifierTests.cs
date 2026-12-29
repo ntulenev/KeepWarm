@@ -77,6 +77,17 @@ public sealed class NotifierTests
     }
 
     [Fact]
+    public async Task ATimeoutRemainsUnknownAsync()
+    {
+        using var target = new StubTransport((_, _) => throw new TaskCanceledException());
+        var receipts = new ReceiptLog();
+        var delivery = new Delivery(target, Options.Create(Hook()), Options.Create(new MessagingOptions()), receipts);
+        Assert.False(await delivery.SendAsync("test", new { },
+            new("test", "test", DateTimeOffset.UtcNow), CancellationToken.None));
+        Assert.Equal("unknown", receipts.Outcomes["webhook"]);
+    }
+
+    [Fact]
     public async Task ReportsFailureIfAnyChannelRejectsTheMessageAsync()
     {
         var attempts = new List<string>();
@@ -88,18 +99,22 @@ public sealed class NotifierTests
                 ? HttpStatusCode.BadGateway : HttpStatusCode.OK));
         });
         var telegram = new MessagingOptions { ChatId = "fixture", TelegramToken = Guid.NewGuid().ToString("N") };
-        var channels = new Delivery(target, Options.Create(Hook()), Options.Create(telegram));
-        Assert.False(await channels.SendAsync("opening", new { }, "test", CancellationToken.None));
+        var receipts = new ReceiptLog();
+        var message = new Models.DeliveryEvent("test", "opened", DateTimeOffset.UtcNow);
+        var channels = new Delivery(target, Options.Create(Hook()), Options.Create(telegram), receipts);
+        Assert.False(await channels.SendAsync("opening", new { }, message, CancellationToken.None));
+        Assert.Equal("rejected", receipts.Outcomes["webhook"]);
+        Assert.Equal("accepted", receipts.Outcomes["telegram"]);
         Assert.Equal(["hook.example.test", "api.telegram.org"], attempts);
-        var disabled = new Delivery(target, Options.Create(new WebhookOptions()), Options.Create(new MessagingOptions()));
-        Assert.False(await disabled.SendAsync("opening", new { }, "test", CancellationToken.None));
+        var disabled = new Delivery(target, Options.Create(new WebhookOptions()), Options.Create(new MessagingOptions()), receipts);
+        Assert.False(await disabled.SendAsync("opening", new { }, message, CancellationToken.None));
         Assert.Equal(2, attempts.Count);
     }
 
     private static Notifier CreateWorker(NoticeQueue queue, StubTransport target)
     {
         var hook = Options.Create(Hook());
-        var channels = new Delivery(target, hook, Options.Create(new MessagingOptions()));
+        var channels = new Delivery(target, hook, Options.Create(new MessagingOptions()), new ReceiptLog());
         return new Notifier(queue, channels, hook);
     }
 

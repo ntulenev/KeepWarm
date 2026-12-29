@@ -66,6 +66,7 @@ internal static class Composition
         _ = services.AddSingleton<INotificationOutbox>(sp => sp.GetRequiredService<PortalStore>());
         _ = services.AddOptions<MessagingOptions>().BindConfiguration("Messaging")
             .Validate(x => x.Valid(), "Check Telegram and SMTP channel configuration.").ValidateOnStart();
+        _ = services.AddSingleton<IReceipts>(sp => sp.GetRequiredService<PortalStore>());
         _ = services.AddSingleton<IDelivery, Delivery>();
         _ = services.AddOptions<AlertDelivery>()
             .Configure<IDelivery>((options, delivery) => options.Configured = delivery.Configured);

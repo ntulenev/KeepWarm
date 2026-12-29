@@ -10,7 +10,7 @@ namespace KeepWarm.Persistence;
 /// <summary>
 /// Persists operational settings and the durable notification queue.
 /// </summary>
-public sealed class PortalStore : IPortalStore, INotificationOutbox
+public sealed class PortalStore : IPortalStore, INotificationOutbox, IReceipts
 {
     /// <summary>
     /// Accesses the shared connection pool.
@@ -173,6 +173,34 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox
         _ = query.Parameters.AddWithValue("cadence", weekly ? "weekly" : "daily");
         _ = query.Parameters.AddWithValue("end", until);
         _ = query.Parameters.AddWithValue("success", success);
+        _ = await query.ExecuteNonQueryAsync(token);
+    }
+
+    /// <inheritdoc/>
+    public async Task ReserveAsync(DeliveryEvent item, string[] channels, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        await using var query = _pool.CreateCommand("""
+            INSERT INTO keepwarm_receipts(delivery_key,kind,event_time,channel)
+            SELECT @key,@kind,@time,unnest(@channels)
+            """);
+        _ = query.Parameters.AddWithValue("key", item.Key);
+        _ = query.Parameters.AddWithValue("kind", item.Kind);
+        _ = query.Parameters.AddWithValue("time", item.Time);
+        _ = query.Parameters.AddWithValue("channels", channels);
+        _ = await query.ExecuteNonQueryAsync(token);
+    }
+
+    /// <inheritdoc/>
+    public async Task CompleteAsync(string key, string channel, string outcome, CancellationToken token)
+    {
+        await using var query = _pool.CreateCommand("""
+            UPDATE keepwarm_receipts SET outcome=@outcome, completed=now()
+            WHERE delivery_key=@key AND channel=@channel AND completed IS NULL
+            """);
+        _ = query.Parameters.AddWithValue("key", key);
+        _ = query.Parameters.AddWithValue("channel", channel);
+        _ = query.Parameters.AddWithValue("outcome", outcome);
         _ = await query.ExecuteNonQueryAsync(token);
     }
 
