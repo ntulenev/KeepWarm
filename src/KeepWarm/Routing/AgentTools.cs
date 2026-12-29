@@ -36,6 +36,9 @@ internal sealed class AgentTools
     /// <summary>
     /// Reads job summaries or one editable job.
     /// </summary>
+    /// <param name="portal">
+    /// Optional portal label.
+    /// </param>
     /// <param name="jobId">
     /// Optional job to edit.
     /// </param>
@@ -44,13 +47,13 @@ internal sealed class AgentTools
     /// </returns>
     [McpServerTool(Name = "jobs", ReadOnly = true)]
     [Description("Inspect schedules. Supply jobId only to retrieve editable settings.")]
-    public async Task<object> JobsAsync(Guid? jobId = null)
+    public async Task<object> JobsAsync(Guid? jobId = null, string? portal = null)
     {
         var state = _service.Read();
         if (jobId == null)
         {
             return await Jobs.SummaryAsync(state, _history,
-                new(null, null, null, null, null, null, null), null,
+                new(null, null, null, null, null, null, null, portal), null,
                 _http.HttpContext!.RequestAborted);
         }
 
@@ -61,6 +64,9 @@ internal sealed class AgentTools
     /// <summary>
     /// Reads recent redacted events for one job or the whole service.
     /// </summary>
+    /// <param name="portal">
+    /// Optional portal label.
+    /// </param>
     /// <param name="jobId">
     /// Optional schedule filter.
     /// </param>
@@ -72,10 +78,10 @@ internal sealed class AgentTools
     /// </returns>
     [McpServerTool(Name = "history", ReadOnly = true)]
     [Description("Inspect recent attempts and skipped slots. Filter by jobId or runId.")]
-    public async Task<object> HistoryAsync(Guid? jobId = null, Guid? runId = null)
+    public async Task<object> HistoryAsync(Guid? jobId = null, Guid? runId = null, string? portal = null)
     {
         var state = _service.Read();
-        var filter = new RunQuery(jobId, null, null, null, null, null, null)
+        var filter = new RunQuery(jobId, null, null, null, null, null, null, portal)
             .Filter(state.Now, "7d", runId);
         var rows = await _history.PageAsync(filter, _http.HttpContext!.RequestAborted);
         return RunQuery.Page(state, filter, rows);

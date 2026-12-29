@@ -26,6 +26,9 @@ namespace KeepWarm.Transport;
 /// <param name="Cursor">
 /// Time and event identifier.
 /// </param>
+/// <param name="Portal">
+/// Optional portal filter.
+/// </param>
 public sealed record RunQuery(
     Guid? JobId,
     DateTimeOffset? From,
@@ -33,7 +36,8 @@ public sealed record RunQuery(
     string? Outcome,
     string? Trigger,
     int? Code,
-    string? Cursor)
+    string? Cursor,
+    string? Portal = null)
 {
     /// <summary>
     /// Validates the range and decodes a stable composite cursor.
@@ -69,7 +73,7 @@ public sealed record RunQuery(
             tie = key;
         }
         return new(period, JobId is { } job ? new JobId(job) : null,
-            runId is { } run ? new RunId(run) : null, Outcome, Trigger, Code, before, tie);
+            runId is { } run ? new RunId(run) : null, Outcome, Trigger, Code, before, tie, Portal);
     }
 
     /// <summary>

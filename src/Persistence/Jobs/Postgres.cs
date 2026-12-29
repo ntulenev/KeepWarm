@@ -51,7 +51,7 @@ public sealed class Postgres : IStorage, IAsyncDisposable
                     new((string)reader["url"]), new((int)reader["interval_seconds"]),
                     new((int)reader["timeout_seconds"]), (bool)reader["enabled"],
                     new((string)reader["method"], reader["body"] as string,
-                        reader["content_type"] as string))));
+                        reader["content_type"] as string), (string)reader["portal"])));
         }
         return jobs;
     }
@@ -75,6 +75,7 @@ public sealed class Postgres : IStorage, IAsyncDisposable
             _ = command.Parameters.AddWithValue("url", after.Spec.Target.Address.OriginalString);
             _ = command.Parameters.AddWithValue("interval", after.Spec.Interval.Seconds);
             _ = command.Parameters.AddWithValue("timeout", after.Spec.Timeout.Seconds);
+            _ = command.Parameters.AddWithValue("portal", after.Spec.Portal);
             var payload = after.Spec.Payload;
             _ = command.Parameters.AddWithValue("method", payload.Method);
             _ = command.Parameters.AddWithValue("body", (object?)payload.Body ?? DBNull.Value);
@@ -97,14 +98,14 @@ public sealed class Postgres : IStorage, IAsyncDisposable
     private const string INSERT = """
         INSERT INTO keepwarm_jobs
           (id, revision, name, description, url, interval_seconds, timeout_seconds, enabled,
-           method, body, content_type)
+           method, body, content_type, portal)
         VALUES (@id, @revision, @name, @description, @url, @interval, @timeout, @enabled,
-                @method, @body, @type)
+                @method, @body, @type, @portal)
         """;
     private const string UPDATE = """
         UPDATE keepwarm_jobs SET revision=@revision, name=@name, description=@description,
             url=@url, interval_seconds=@interval, timeout_seconds=@timeout, enabled=@enabled,
-            method=@method, body=@body, content_type=@type
+            portal=@portal, method=@method, body=@body, content_type=@type
         WHERE id=@id AND revision=@expected
         """;
     private const string DELETE =

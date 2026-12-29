@@ -182,3 +182,5 @@ dialog>p { font-size:14px; color:var(--muted); line-height:1.55; margin:10px 0 1
     header .actions button { padding:8px }
     #windows button { padding-inline:10px }
 }
+#groups { display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-block:14px }
+#groups select { max-width:220px }

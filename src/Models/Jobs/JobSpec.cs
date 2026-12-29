@@ -24,6 +24,9 @@ namespace KeepWarm.Models;
 /// <param name="Payload">
 /// Method and optional request body.
 /// </param>
+/// <param name="Portal">
+/// Portal label.
+/// </param>
 public sealed record JobSpec(
     JobName Name,
     Purpose Description,
@@ -31,4 +34,5 @@ public sealed record JobSpec(
     ScheduleInterval Interval,
     RequestTimeout Timeout,
     bool Enabled,
-    Payload Payload);
+    Payload Payload,
+    string Portal = PortalName.Default);

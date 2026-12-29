@@ -46,5 +46,11 @@ internal sealed class TestArchive(IRegistry registry) : IArchive
         .Where(r => f.Run == null || r.Id == f.Run)
         .Where(r => f.Outcome == null || r.Outcome == f.Outcome);
 
+    public Task<ImmutableArray<Maintenance>> WindowsAsync(CancellationToken token) =>
+        Task.FromResult(ImmutableArray<Maintenance>.Empty);
+
+    public Task WindowAsync(string portal, Maintenance? window, CancellationToken token) =>
+        Task.CompletedTask;
+
     private Retention _policy = new(7, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
 }

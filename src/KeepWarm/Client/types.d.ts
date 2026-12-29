@@ -1,11 +1,11 @@
 export interface EventRow {
-    id:string; jobId:string; name:string; description:string; method:string; url:string;
+    id:string; jobId:string; name:string; portal:string; description:string; method:string; url:string;
     revision:number; trigger:string; timeoutSeconds:number; outcome:string;
     code:number|null; durationMs:number|null; start:string; finish:string; due:string;
     time:string; error:string; recovery:boolean; removed:boolean;
 }
 export interface Job {
-    id:string; name:string; description:string; method:string; url:string; revision:number;
+    id:string; name:string; portal:string; description:string; method:string; url:string; revision:number;
     intervalSeconds:number; timeoutSeconds:number; enabled:boolean; latest:EventRow;
     active:EventRow; success:string; failure:string; streak:number; next:string;
     marks:EventRow[]; body?:string; contentType?:string;
@@ -15,6 +15,7 @@ export interface State {
     instance:string; started:string; now:string; heartbeat:string; from:string; to:string;
     partial:boolean; coverage:string; oldest:string; jobs:Job[]; chart:Bucket[];
     filters:{id:string,name:string}[];
+    portals:{name:string;jobs:number;enabled:number;failing:number;maintenance?:{active:boolean;starts:string;ends:string}}[];
     history:{days:number;cutoff:string;lastCleanup:string;pending:number;dropped:number;deleted:number;writeFailed:boolean;cleanupFailed:boolean};
     totals:{manual:number;scheduled:number;success:number;failed:number;running:number;cancelled:number;skipped:number;
         rate:number;average:number;p95:number};

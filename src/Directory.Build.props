@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <AssemblyName>KeepWarm.$(MSBuildProjectName)</AssemblyName>
     <AssemblyName Condition="$(MSBuildProjectName.StartsWith('KeepWarm'))">$(MSBuildProjectName)</AssemblyName>
     <RootNamespace>$(AssemblyName)</RootNamespace>

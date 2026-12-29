@@ -68,7 +68,7 @@ public sealed class Archive : IArchive, IAsyncDisposable
             outcome = r.Outcome, code = r.Result?.Code, duration_ms = r.Result?.DurationMs,
             reason = r.Skip ?? r.Result?.Error, recovery = r.Recovery, name = r.Name,
             description = r.Description, method = r.Method, safe_url = r.Url,
-            timeout_seconds = r.Timeout
+            timeout_seconds = r.Timeout, portal = r.Portal
         });
         _ = command.Parameters.AddWithValue("rows", JsonSerializer.Serialize(rows));
         _ = await command.ExecuteNonQueryAsync(token);
@@ -213,6 +213,36 @@ public sealed class Archive : IArchive, IAsyncDisposable
     }
 
     /// <inheritdoc/>
+    public async Task<ImmutableArray<Maintenance>> WindowsAsync(CancellationToken token)
+    {
+        await using var query = _pool.CreateCommand("SELECT * FROM keepwarm_maintenance");
+        await using var reader = await query.ExecuteReaderAsync(token);
+        var windows = ImmutableArray.CreateBuilder<Maintenance>();
+        while (await reader.ReadAsync(token))
+            windows.Add(new((string)reader["portal"], Timestamp(reader, "starts")!.Value,
+                Timestamp(reader, "ends")!.Value));
+        return windows.ToImmutable();
+    }
+
+    /// <inheritdoc/>
+    public async Task WindowAsync(string portal, Maintenance? window, CancellationToken token)
+    {
+        await using var query = _pool.CreateCommand();
+        _ = query.Parameters.AddWithValue("portal", portal);
+        query.CommandText = "DELETE FROM keepwarm_maintenance WHERE portal=@portal";
+        if (window != null)
+        {
+            query.CommandText = """
+                INSERT INTO keepwarm_maintenance VALUES (@portal,@starts,@ends)
+                ON CONFLICT (portal) DO UPDATE SET starts=@starts, ends=@ends
+                """;
+            _ = query.Parameters.AddWithValue("starts", window.Starts);
+            _ = query.Parameters.AddWithValue("ends", window.Ends);
+        }
+        _ = await query.ExecuteNonQueryAsync(token);
+    }
+
+    /// <inheritdoc/>
     public ValueTask DisposeAsync() => _pool.DisposeAsync();
 
     private static async Task<Retention> ReadPolicyAsync(NpgsqlCommand query,
@@ -244,7 +274,7 @@ public sealed class Archive : IArchive, IAsyncDisposable
             (string)row["method"], (string)row["safe_url"], (int)row["timeout_seconds"],
             Timestamp(row, "due"), Timestamp(row, "started"), Timestamp(row, "finished"),
             skipped ? null : new(row["code"] as int?, reason, (long)row["duration_ms"]),
-            skipped ? reason : null, (bool)row["recovery"]);
+            skipped ? reason : null, (bool)row["recovery"], (string)row["portal"]);
     }
 
     private static string Conditions(NpgsqlCommand command, HistoryFilter filter)
@@ -261,6 +291,11 @@ public sealed class Archive : IArchive, IAsyncDisposable
         {
             where += " AND event_id=@run";
             _ = command.Parameters.AddWithValue("run", run.Value);
+        }
+        if (filter.Portal != null)
+        {
+            where += " AND portal=@portal";
+            _ = command.Parameters.AddWithValue("portal", filter.Portal);
         }
         if (filter.Outcome != null)
         {

@@ -26,6 +26,9 @@ namespace KeepWarm.Models;
 /// <param name="Runs">
 /// Retained events.
 /// </param>
+/// <param name="Windows">
+/// Portal maintenance windows.
+/// </param>
 public sealed record Snapshot(
     Guid Instance,
     DateTimeOffset Started,
@@ -33,4 +36,5 @@ public sealed record Snapshot(
     DateTimeOffset Heartbeat,
     DateTimeOffset Coverage,
     ImmutableArray<JobView> Jobs,
-    ImmutableArray<Run> Runs);
+    ImmutableArray<Run> Runs,
+    ImmutableArray<Maintenance> Windows = default);

@@ -34,6 +34,9 @@ namespace KeepWarm.Transport;
 /// <param name="ContentType">
 /// Optional body type.
 /// </param>
+/// <param name="Portal">
+/// Optional grouping.
+/// </param>
 public sealed record Draft(
     string? Name,
     string? Description,
@@ -43,7 +46,8 @@ public sealed record Draft(
     int TimeoutSeconds,
     bool Enabled,
     string? Body,
-    string? ContentType)
+    string? ContentType,
+    string? Portal = null)
 {
     /// <summary>
     /// Converts external values to a validated job.
@@ -64,6 +68,6 @@ public sealed record Draft(
             }
         }
         return new(new(Name), new(Description), new(Url), new(IntervalSeconds),
-            new(TimeoutSeconds), Enabled, payload);
+            new(TimeoutSeconds), Enabled, payload, PortalName.Parse(Portal));
     }
 }

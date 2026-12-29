@@ -75,7 +75,7 @@ export function createViews(doc, open, history) {
             const summary = el("div");
             const name = button(j.name,() => open("job",j.id),"link");
             name.dataset.focus = j.id;
-            summary.append(name);
+            summary.append(name,el("small"," · " + j.portal));
             const target = el("div","","target");
             target.append(el("b",j.method),el("code",j.url));
             target.title = j.url;
@@ -127,6 +127,7 @@ export function createViews(doc, open, history) {
         const table = el("dl");
         box.append(el("small","RUN DETAILS" + (run.removed ? " · Removed" : "")),
             el("h2",run.name),badge(run),el("p",run.description),el("code",run.method + " " + run.url));
+        field(table,"Portal",run.portal);
         field(table,"Trigger",run.trigger);
         field(table,"Scheduled UTC",time(run.due,true));
         field(table,"Started UTC",time(run.start,true));
@@ -149,6 +150,7 @@ export function createViews(doc, open, history) {
         box.append(el("small","JOB DETAILS · REVISION " + j.revision),el("h2",j.name),
             badge(j.latest),el("p",j.description),el("code",j.method + " " + j.url));
         if (j.active) box.append(button("Running",() => open("run",j.active.id),"link running"));
+        field(table,"Portal",j.portal);
         field(table,"Interval",interval(j.intervalSeconds));
         field(table,"Timeout",j.timeoutSeconds + " s");
         field(table,"Next due UTC",j.enabled ? time(j.next,true) : "Paused");

@@ -24,6 +24,7 @@ public static class View
         {
             token = error.Challenge,
             error.Action,
+            spec.Portal,
             name = spec.Name.Value,
             method = spec.Payload.Method,
             url = spec.Target.Safe,
@@ -51,6 +52,7 @@ public static class View
         {
             id = job.Id.Value,
             revision = job.Revision.Value,
+            spec.Portal,
             name = spec.Name.Value,
             description = spec.Description.Value,
             spec.Payload.Method,
@@ -81,6 +83,7 @@ public static class View
         jobId = run.JobId.Value,
         revision = run.Revision.Value,
         removed,
+        run.Portal,
         run.Name,
         run.Description,
         run.Method,
@@ -119,6 +122,7 @@ public static class View
         {
             id = job.Id.Value,
             revision = job.Revision.Value,
+            spec.Portal,
             name = spec.Name.Value,
             description = spec.Description.Value,
             spec.Payload.Method,
@@ -162,7 +166,8 @@ public static class View
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(status);
         var period = filter.Period;
-        var jobs = snapshot.Jobs.Where(j => filter.Job == null || j.Job.Id == filter.Job).ToArray();
+        var jobs = snapshot.Jobs.Where(j => (filter.Job == null || j.Job.Id == filter.Job)
+            && (filter.Portal == null || j.Job.Spec.Portal == filter.Portal)).ToArray();
         var byJob = report.Marks.ToLookup(r => r.JobId);
         var byBucket = report.Buckets.ToDictionary(b => b.Key);
         var chart = new List<object>();
@@ -205,6 +210,16 @@ public static class View
                 running = jobs.Count(j => j.Active != null)
             },
             chart,
+            portals = snapshot.Jobs.GroupBy(j => j.Job.Spec.Portal).OrderBy(g => g.Key)
+                .Select(g => new
+                {
+                    name = g.Key,
+                    jobs = g.Count(),
+                    enabled = g.Count(j => j.Job.Spec.Enabled),
+                    failing = g.Count(j => j.Streak > 0),
+                    maintenance = snapshot.Windows.Where(w => w.Portal == g.Key && w.Ends > snapshot.Now)
+                        .Select(w => new { w.Starts, w.Ends, active = w.Includes(snapshot.Now) }).FirstOrDefault()
+                }),
             jobs = jobs.Select(j => Row(j, byJob[j.Job.Id])),
             filters = report.Marks.DistinctBy(r => r.JobId)
                 .Select(r => new { id = r.JobId.Value, r.Name })

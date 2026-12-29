@@ -9,6 +9,7 @@ export function edit(doc, dialog, job, command, saved, now) {
     form.className = "editor";
     form.innerHTML = `<h2></h2>
       <label>Name<input name="name" maxlength="100" required placeholder="Reports API"></label>
+      <label>Portal<input name="portal" maxlength="80" placeholder="Ungrouped"></label>
       <label>Description<textarea name="description" rows="2" maxlength="500" required
         placeholder="Why should this request run?"></textarea></label>
       <div class="request"><label>Method<select name="method"><option>GET</option><option>POST</option>
@@ -34,7 +35,7 @@ export function edit(doc, dialog, job, command, saved, now) {
     let method = job?.method || "GET";
     const seconds = job?.intervalSeconds || 300;
     const unit = seconds % 3600 === 0 ? 3600 : seconds % 60 === 0 ? 60 : 1;
-    const values = { name:job?.name, description:job?.description, method, url:job?.url,
+    const values = { name:job?.name, portal:job?.portal, description:job?.description, method, url:job?.url,
         timeoutSeconds:job?.timeoutSeconds || 10, count:seconds/unit, unit, body:job?.body,
         contentType:job?.contentType || "application/json" };
     for (const [k,v] of Object.entries(values)) input(k).value = String(v ?? "");
@@ -71,7 +72,7 @@ export function edit(doc, dialog, job, command, saved, now) {
         event.preventDefault();
         const enabled = /** @type {HTMLButtonElement} */(event.submitter)?.value === "enabled";
         const body = supportsBody() ? input("body").value || null : null;
-        const data = { name:input("name").value, description:input("description").value,
+        const data = { name:input("name").value, portal:input("portal").value, description:input("description").value,
             method, url:input("url").value, intervalSeconds:delay(),
             timeoutSeconds:Number(input("timeoutSeconds").value),
             enabled, body, contentType:body == null ? null : input("contentType").value };

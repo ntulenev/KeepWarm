@@ -40,6 +40,12 @@ internal static class Jobs
                 ?? throw new RejectedException("missing");
             return Results.Ok(View.Event(run, !snapshot.Jobs.Any(j => j.Job.Id == run.JobId)));
         });
+        _ = app.MapPut("/api/settings/maintenance", async (WindowChange change, IHistory history,
+            CancellationToken token) =>
+        {
+            await history.MaintainAsync(change.Portal, change.Starts, change.Ends, token);
+            return Results.NoContent();
+        });
         _ = app.MapGet("/api/settings/history", async (int? days, IHistory history,
             CancellationToken token) =>
         {
@@ -54,8 +60,9 @@ internal static class Jobs
             return Results.NoContent();
         });
         _ = app.MapGet("/api/jobs", (ISchedules service, string? search, string? method,
-            bool? enabled, string? outcome) =>
+            bool? enabled, string? outcome, string? portal) =>
             Results.Ok(service.Read().Jobs.Where(j =>
+                (portal == null || j.Job.Spec.Portal == portal) &&
                 (method == null || j.Job.Spec.Payload.Method == method) &&
                 (enabled == null || j.Job.Spec.Enabled == enabled) &&
                 (outcome == null || (j.Latest?.Outcome ?? "never") == outcome) &&
@@ -111,7 +118,8 @@ internal static class Jobs
         RunQuery query, string? window, CancellationToken token)
     {
         var filter = query.Filter(snapshot.Now, window);
-        var ids = snapshot.Jobs.Where(j => filter.Job == null || j.Job.Id == filter.Job)
+        var ids = snapshot.Jobs.Where(j => (filter.Job == null || j.Job.Id == filter.Job)
+            && (filter.Portal == null || j.Job.Spec.Portal == filter.Portal))
             .Select(j => j.Job.Id).ToArray();
         return View.Dashboard(snapshot, filter, await history.ReportAsync(filter, ids, token),
             history.Status);

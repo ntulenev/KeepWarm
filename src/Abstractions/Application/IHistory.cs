@@ -110,4 +110,21 @@ public interface IHistory
     /// Aggregate report.
     /// </returns>
     Task<Report> ReportAsync(HistoryFilter filter, IReadOnlyList<JobId> jobs, CancellationToken token);
+
+    /// <summary>
+    /// Applies a timed suppression window to a portal.
+    /// </summary>
+    /// <param name="portal">
+    /// Group label.
+    /// </param>
+    /// <param name="starts">
+    /// Optional start.
+    /// </param>
+    /// <param name="ends">
+    /// End or null to cancel.
+    /// </param>
+    /// <param name="token">
+    /// Cancellation.
+    /// </param>
+    Task MaintainAsync(string portal, DateTimeOffset? starts, DateTimeOffset? ends, CancellationToken token);
 }
