@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <defs>
+    <filter id="heat" x="-35%" y="-50%" width="170%" height="200%"><feGaussianBlur stdDeviation="2.4"/></filter>
+    <linearGradient id="wire" x2="0" y2="1"><stop stop-color="#ff9139"/><stop offset=".48" stop-color="#fff1b3"/><stop offset="1" stop-color="#ff9139"/></linearGradient>
+    <path id="coil" fill="none" stroke-linecap="round" d="M4 28h3q2 0 2-3V15a4 4 0 0 1 8 0v18a4 4 0 0 0 8 0V15a4 4 0 0 1 8 0v13q0 3 3 3h7"/>
+  </defs>
+  <use href="#coil" stroke="#f14528" filter="url(#heat)" stroke-width="6"/>
+  <use href="#coil" stroke="#ff6a27" stroke-width="4"/>
+  <use href="#coil" stroke="url(#wire)" stroke-width="2.5"/>
+</svg>

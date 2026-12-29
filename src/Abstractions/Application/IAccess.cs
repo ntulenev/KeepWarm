@@ -1,0 +1,32 @@
+namespace KeepWarm.Abstractions.Application;
+
+/// <summary>
+/// Verifies the two independent access mechanisms.
+/// </summary>
+public interface IAccess
+{
+    /// <summary>
+    /// Verifies an interactive login.
+    /// </summary>
+    /// <param name="login">
+    /// Submitted name.
+    /// </param>
+    /// <param name="password">
+    /// Submitted password.
+    /// </param>
+    /// <returns>
+    /// Whether the administrator credentials match.
+    /// </returns>
+    bool Verify(string? login, string? password);
+
+    /// <summary>
+    /// Identifies the caller presenting an API key.
+    /// </summary>
+    /// <param name="token">
+    /// Bearer credential.
+    /// </param>
+    /// <returns>
+    /// Configured agent name or null.
+    /// </returns>
+    string? Agent(string token);
+}

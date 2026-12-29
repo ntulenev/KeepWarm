@@ -1,0 +1,16 @@
+{
+  "name": "keepwarm",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:client": "esbuild src/KeepWarm/Client/main.js --bundle --format=esm --outfile=src/KeepWarm/wwwroot/assets/main.js",
+    "typecheck": "tsc -p jsconfig.json",
+    "test:client": "node --test tests/client/*.test.js",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

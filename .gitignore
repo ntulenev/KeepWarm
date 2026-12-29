@@ -424,3 +424,14 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# Local configuration and builds
+appsettings*.json
+!appsettings.example.json
+.env*
+*.pfx
+*.pem
+*.key
+src/KeepWarm/wwwroot/assets/
+playwright-report/
+test-results/
