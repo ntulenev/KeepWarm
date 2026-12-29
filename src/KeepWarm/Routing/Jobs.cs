@@ -146,6 +146,20 @@ internal static class Jobs
                 http.User.FindFirst("actor")!.Value);
             return Results.NoContent();
         });
+        _ = app.MapPost("/api/jobs/preview", (PreviewRequest input, ISchedules service) =>
+        {
+            var ids = (input.Ids ?? []).Select(id => new JobId(id)).ToArray();
+            var preview = service.Preview(ids, input.Draft?.Parse());
+            return Results.Ok(new
+            {
+                preview.Workers,
+                preview.Free,
+                preview.StaggerSeconds,
+                preview.Peak,
+                preview.Missed,
+                preview.Starts
+            });
+        });
         _ = app.MapGet("/api/jobs", (ISchedules service, string? search, string? method,
             bool? enabled, string? outcome, string? portal) =>
         {

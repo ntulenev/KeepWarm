@@ -47,6 +47,9 @@ test("Pip guides an opt-in paused check, follows the active page and respects pe
         await expect(page.locator(".editor .actions")).toHaveClass(/pip-target/);
         await expect(page.getByLabel("Name",{exact:true})).toHaveValue("Trial");
         expect(writes).toEqual([]);
+        await page.getByRole("button",{name:"Preview schedule",exact:true}).click();
+        await expect(page.locator("form.editor output")).toContainText("workers free now");
+        expect(await (await page.request.get(app.url+"/api/jobs")).json()).toEqual([]);
         await page.getByRole("button",{name:"Save paused",exact:true}).click();
         await expect(page.locator("#run-once")).toHaveClass(/pip-target/);
         const jobs = await (await page.request.get(app.url+"/api/jobs")).json();
@@ -86,7 +89,7 @@ test("Pip guides an opt-in paused check, follows the active page and respects pe
         await expect(panel).not.toContainText("multiple jobs");
         await expect(panel).not.toContainText("Configure the service");
         expect(external).toEqual([]);
-        expect(writes).toEqual(["/api/jobs"]);
+        expect(writes).toEqual(["/api/jobs/preview","/api/jobs"]);
         expect(errors).toEqual([]);
     } finally { await app.stop(); }
 });

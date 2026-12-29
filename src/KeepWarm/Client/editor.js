@@ -1,5 +1,6 @@
 import { elements } from "./ui.js";
-import { preview, time, interval } from "./format.js";
+import { capacity } from "./capacity.js";
+import { preview, interval } from "./format.js";
 
 // Textareas display CRLF and bare CR as LF. Keep the saved spelling until the user edits it.
 /** @param {string|null|undefined} original @param {string} current */
@@ -9,8 +10,8 @@ export function wireText(original, current) {
 
 /** @param {Document} doc @param {HTMLDialogElement} dialog @param {import("./types").Job} job
  * @param {import("./types").Command} command @param {(value:import("./types").Job)=>void} saved
- * @param {string} now @param {boolean} [example] */
-export function edit(doc, dialog, job, command, saved, now, example = false) {
+ * @param {import("./types").Request} request @param {boolean} [example] */
+export function edit(doc, dialog, job, command, saved, request, example = false) {
     const {el} = elements(doc);
     const form = doc.createElement("form");
     form.className = "editor";
@@ -45,6 +46,7 @@ export function edit(doc, dialog, job, command, saved, now, example = false) {
       </details>
       <output></output><p role="alert"></p>
       <div class="actions"><button value="paused">Save paused</button>
+        <button value="preview">Preview schedule</button>
         <button class="primary" value="enabled">Save and enable</button></div>`;
     form.querySelector("h2").textContent = job ? "Edit job" : "Add job";
     /** @param {string} key */
@@ -75,7 +77,6 @@ export function edit(doc, dialog, job, command, saved, now, example = false) {
         if (discarded || job?.body == null) return text || null;
         return text || job.body === "" ? wireText(job.body, text) : null;
     }
-    const anchor = Date.parse(now) - Date.now();
     function update() {
         alert.textContent = "";
         method = input("method").value;
@@ -86,12 +87,7 @@ export function edit(doc, dialog, job, command, saved, now, example = false) {
         const duration = delay();
         output.replaceChildren(el("code", method + " " + (url || "Enter a valid request URL")));
         if (duration >= 10 && duration <= 86400 && Number.isInteger(duration)) {
-            const retain = job?.enabled && seconds === duration && job.method === method &&
-                job.url === input("url").value && Number(input("timeoutSeconds").value) === job.timeoutSeconds
-                && job.body === payload() && (job.body == null || job.contentType === input("contentType").value);
-            const first = retain ? Date.parse(job.next) : Date.now() + anchor + duration*1000;
-            output.append(el("small", "Every " + interval(duration) + " · Estimated next runs"),
-                el("div", [0,1,2].map(n => time(new Date(first + n*duration*1000).toISOString())).join("  ·  ")));
+            output.append(el("small","Every " + interval(duration) + " · Preview to check worker capacity."));
         } else output.append(el("span","Choose a valid interval."));
     }
     input("method").oninput = () => {
@@ -106,7 +102,8 @@ export function edit(doc, dialog, job, command, saved, now, example = false) {
     update();
     form.onsubmit = async event => {
         event.preventDefault();
-        const enabled = /** @type {HTMLButtonElement} */(event.submitter)?.value === "enabled";
+        const action = /** @type {HTMLButtonElement} */(event.submitter)?.value;
+        const enabled = action === "enabled" || action === "preview";
         const body = payload();
         const jsonPath = wireText(job?.jsonPath, input("jsonPath").value) || null;
         const data = { name:input("name").value, portal:input("portal").value, description:input("description").value,
@@ -122,6 +119,14 @@ export function edit(doc, dialog, job, command, saved, now, example = false) {
         try {
             if (!Number.isSafeInteger(delay()) || delay() < 10 || delay() > 86400)
                 throw new Error("Choose a whole interval from 10 to 86,400 seconds.");
+            if (enabled) {
+                const plan = await request("jobs/preview","POST",{ids:job ? [job.id] : [],draft:data});
+                const description = capacity(plan,data.intervalSeconds);
+                alert.textContent = "";
+                output.replaceChildren(el("div",description,plan.missed ? "danger" : ""));
+                if (action === "preview" || !form.isConnected ||
+                    (plan.missed && !confirm(description + "\nEnable anyway?"))) return;
+            }
             const result = await command(job ? "jobs/" + job.id : "jobs", job ? "PUT" : "POST", job?.revision, data);
             if (result) saved(result);
         } catch (reason) {

@@ -1,3 +1,4 @@
+import { capacity } from "./capacity.js";
 import { elements } from "./ui.js";
 
 /** @param {Document} doc @param {HTMLDialogElement} dialog
@@ -52,8 +53,11 @@ export function manage(doc,dialog,jobs,command,request,busy) {
         const question = maintenance ? (verb === "start" ? "Start" : "End") +
             " maintenance for all jobs in " + portals.join(", ") + "?" :
             (verb === "pause" ? "Pause " : "Resume ") + eligible.length + " selected jobs?";
-        if (!confirm(question)) return;
         apply(async () => {
+            const plan = verb === "resume" ?
+                await request("jobs/preview","POST",{ids:eligible.map(j => j.id)}) : null;
+            if (!status.isConnected || !confirm((plan ? capacity(plan) + "\n" : "") + question))
+                return "No changes made.";
             /** @type {string[]} */
             const failed = [];
             let done = 0;

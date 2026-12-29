@@ -54,7 +54,7 @@ export function topics(readOnly,example) {
                 ? "This GET reads GitHub’s public status page as JSON. It needs no credentials. Check the URL before sending a request."
                 : "Use GET for a read-only check. Only schedule writes against a service you control. Keep credentials out of job fields."),
             step("Set the interval",".editor > .schedule",
-                "Ten minutes gives 144 scheduled checks per day. The timeout covers the entire request, including any retries."),
+                "Ten minutes gives 144 scheduled checks per day. Preview schedule shows upcoming starts and worker capacity without saving. The timeout includes retries."),
             step("Check the response",".editor details",example
                 ? "Look for HTTP 200 and status.indicator equal to none. A different indicator fails this check even if the status page itself responds."
                 : "By default any 2xx response passes. Require an exact status, text or a JSON value here. Only GET allows retries."),

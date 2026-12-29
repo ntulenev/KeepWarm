@@ -33,11 +33,15 @@ public sealed class Schedules : ISchedules, IDisposable
         _registry = registry;
         _storage = storage;
         _policy = policy;
-        _limit = options.Value.Jobs;
+        _limits = options.Value;
     }
 
     /// <inheritdoc/>
     public Snapshot Read() => _registry.Read();
+
+    /// <inheritdoc/>
+    public CapacityPreview Preview(IReadOnlyList<JobId> ids, JobSpec? draft) =>
+        CapacityPreview.Estimate(Read(), _limits, ids, draft);
 
     /// <inheritdoc/>
     public async Task<Receipt> ExecuteAsync(Change change, CancellationToken token)
@@ -73,7 +77,7 @@ public sealed class Schedules : ISchedules, IDisposable
                     throw new RejectedException("stale");
                 }
             }
-            else if (jobs.Length >= _limit)
+            else if (jobs.Length >= _limits.Jobs)
             {
                 throw new RejectedException("limit");
             }
@@ -146,7 +150,7 @@ public sealed class Schedules : ISchedules, IDisposable
         try
         {
             var current = Read().Jobs;
-            if (specs.Length == 0 || specs.Length > _limit - current.Length)
+            if (specs.Length == 0 || specs.Length > _limits.Jobs - current.Length)
             {
                 throw new RejectedException("limit");
             }
@@ -219,5 +223,5 @@ public sealed class Schedules : ISchedules, IDisposable
     private readonly IRegistry _registry;
     private readonly IStorage _storage;
     private readonly IPolicy _policy;
-    private readonly int _limit;
+    private readonly Limits _limits;
 }
