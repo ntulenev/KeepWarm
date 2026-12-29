@@ -2,6 +2,8 @@
 
 <a href="#meet-pip"><img align="right" src="src/KeepWarm/wwwroot/pip.png" width="80" alt="Meet Pip, KeepWarm’s onboarding guide"></a>
 
+*A little heat for your sleeping apps.*
+
 KeepWarm calls HTTP endpoints on a schedule and shows operators which calls failed, why,
 and when they recovered. Run the .NET 10 host alongside PostgreSQL on an always-on server.
 The backoffice, REST clients and MCP agents share the same schedules and retained results.

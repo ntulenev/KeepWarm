@@ -9,7 +9,7 @@ function step(label,target,text,sample = false) {
 /** @param {boolean} readOnly @param {boolean} example */
 export function topics(readOnly,example) {
     const sample = step("Try a public health check","#add",
-        "I’m Pip. Let’s check GitHub’s public status together. I can fill in a draft. You decide when to save it and send the first request.",true);
+        "A little heat for your sleeping apps. I’m Pip, and I can draft a GitHub status check. You decide when to save it and run it.",true);
     const add = step("Create a schedule","#add",
         "Each job checks one URL on a schedule. Start with a GET to a site you manage, or try my GitHub example.",true);
     const filters = step("Find a job","#filters",
