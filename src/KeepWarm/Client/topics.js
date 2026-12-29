@@ -25,7 +25,9 @@ export function topics(readOnly,example) {
                 "Use the last hour for recent changes or seven days for the weekly view. Custom dates use your local time."),
             step("Understand the numbers","#report .metrics",
                 "Success rate counts completed checks. Skipped slots are separate. The p95 duration is the time that 95% of completed checks finished within."),
-            step("Explore request activity","#report .timeline",
+            step("Spot missed checks","#report .warming",
+            "Ran and Passed count recorded slots in your range, excluding maintenance and manual runs. Needs attention is live. Open View runs to see why a check failed or missed two slots."),
+        step("Explore request activity","#report .timeline",
                 "Green means success and pink means failure. Select a time slot to see its runs. An empty chart means no runs are visible in this range."),
             ...(readOnly ? [] : [step("Configure the service","#settings",
                 "Open settings to inspect the scheduler, adjust history retention, configure alerts or plan maintenance.")])

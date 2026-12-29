@@ -38,6 +38,22 @@ header,.tools,.axis { justify-content:space-between }
 .metrics>div { padding:15px 20px; display:grid; gap:2px }
 .metrics>div+div { border-left:1px solid var(--edge) }
 .metrics strong { font-size:25px; letter-spacing:-.6px; font-weight:600 }
+.warming { border-inline:1px solid var(--edge); background:var(--rail); overflow-wrap:anywhere }
+.slot-counts,.attention-title { display:flex; flex-wrap:wrap; align-items:center; gap:6px 18px;
+    padding:11px 20px; font-size:13px; border-bottom:1px solid var(--edge) }
+.attention-title h2 { font-size:14px; margin:0 }
+.attention-list { max-height:218px; overflow:auto }
+.attention-row { display:grid; grid-template-columns:1fr 1.65fr 1fr auto; gap:10px; align-items:center;
+    padding:12px 20px; font-size:13px; border-bottom:1px solid var(--edge) }
+.attention-row small,.attention-row .signal,.jobrow .signal { display:block; margin-top:3px }
+.signal { font-weight:600; color:var(--muted) }
+.signal.healthy { color:var(--ok) }
+.signal.degraded,.slot-counts .warning,.signal.maintenance { color:var(--accent) }
+.signal.overdue { color:var(--bad) }
+@media (max-width:760px) {
+    .slot-counts,.attention-row,.attention-title { padding:10px }
+    .attention-row { grid-template-columns:1fr 1fr }
+}
 .timeline { padding:14px 20px 10px; border-top:0; border-radius:0 0 10px 10px }
 .timeline .line { gap:18px; font-size:12px }
 .timeline h2 { margin-right:auto; font-size:14px }
