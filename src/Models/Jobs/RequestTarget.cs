@@ -19,7 +19,10 @@ public sealed record RequestTarget
             || uri.Port == 0 || !uri.IsWellFormedOriginalString()
             || uri.UserInfo.Length != 0 || url.Contains('#')
             || url.Split('/')[AUTHORITY].Contains('@'))
+        {
             throw new InvalidFieldException("url", "Use an absolute HTTP(S) URL without credentials or fragments.");
+        }
+
         Address = uri;
     }
 

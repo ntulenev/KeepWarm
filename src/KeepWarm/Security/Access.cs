@@ -17,7 +17,10 @@ internal sealed class Access : IAccess
     /// <param name="options">
     /// Host identities.
     /// </param>
-    public Access(IOptions<AccessOptions> options) => _settings = options.Value;
+    public Access(IOptions<AccessOptions> options)
+    {
+        _settings = options.Value;
+    }
 
     /// <inheritdoc/>
     public bool Verify(string? login, string? password)
@@ -32,8 +35,14 @@ internal sealed class Access : IAccess
     {
         var digest = Convert.FromHexString(Credentials.Digest(token));
         foreach (var pair in _settings.Tokens)
+        {
             if (CryptographicOperations.FixedTimeEquals(
-                digest, Convert.FromHexString(pair.Value))) return pair.Key;
+                digest, Convert.FromHexString(pair.Value)))
+            {
+                return pair.Key;
+            }
+        }
+
         return null;
     }
 

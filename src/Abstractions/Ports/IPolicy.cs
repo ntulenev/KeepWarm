@@ -1,5 +1,3 @@
-using KeepWarm.Models;
-
 namespace KeepWarm.Abstractions.Ports;
 
 /// <summary>

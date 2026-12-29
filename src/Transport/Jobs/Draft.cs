@@ -1,5 +1,6 @@
-using KeepWarm.Models;
 using System.Text.Json;
+
+using KeepWarm.Models;
 
 namespace KeepWarm.Transport;
 
@@ -55,7 +56,8 @@ public sealed record Draft(
         var payload = new Payload(Method, Body, ContentType);
         if (ContentType == "application/json")
         {
-            try { using var valid = JsonDocument.Parse(Body!); }
+            try
+            { using var valid = JsonDocument.Parse(Body!); }
             catch (JsonException)
             {
                 throw new InvalidFieldException("body", "Enter valid JSON.");

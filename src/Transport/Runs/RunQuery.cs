@@ -60,16 +60,21 @@ public sealed record RunQuery(
         {
             if (Cursor.Split('.') is not [var instant, var id] ||
                 !long.TryParse(instant, out var ticks) || !Guid.TryParse(id, out var key))
+            {
                 throw new InvalidFieldException("cursor", "Invalid history cursor.");
+            }
+
             events = events.Where(r => r.Time.UtcTicks < ticks ||
-                r.Time.UtcTicks == ticks && r.Id.Value.CompareTo(key) < 0);
+                (r.Time.UtcTicks == ticks && r.Id.Value.CompareTo(key) < 0));
         }
         var page = events.Take(pageSize + 1).ToArray();
         var last = page.Take(pageSize).LastOrDefault();
         var live = snapshot.Jobs.Select(j => j.Job.Id).ToHashSet();
         return new
         {
-            snapshot.Instance, from = since, to = until,
+            snapshot.Instance,
+            from = since,
+            to = until,
             items = page.Take(pageSize).Select(r => View.Event(r, !live.Contains(r.JobId))),
             cursor = page.Length > pageSize ? $"{last!.Time.UtcTicks}.{last.Id.Value}" : null
         };

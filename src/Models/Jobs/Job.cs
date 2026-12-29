@@ -39,7 +39,7 @@ public sealed class Job
         ArgumentNullException.ThrowIfNull(updated);
         var old = State.Job.Spec;
         var spec = updated.Spec;
-        bool keep = old.Payload == spec.Payload && old.Enabled == spec.Enabled &&
+        var keep = old.Payload == spec.Payload && old.Enabled == spec.Enabled &&
             old.Interval.Seconds == spec.Interval.Seconds &&
             old.Timeout.Seconds == spec.Timeout.Seconds &&
             old.Target.Address.OriginalString == spec.Target.Address.OriginalString;
@@ -74,19 +74,28 @@ public sealed class Job
         DateTimeOffset? due = null;
         if (!manual)
         {
-            if (State.Next is not { } next || next > now) return null;
+            if (State.Next is not { } next || next > now)
+            {
+                return null;
+            }
+
             var step = TimeSpan.FromSeconds(State.Job.Spec.Interval.Seconds);
             var count = (now - next).Ticks / step.Ticks;
             due = next.AddTicks(step.Ticks * count);
             State = State with { Next = due + step };
             for (var slot = due.Value - step; slot >= next && slot >= oldest; slot -= step)
+            {
                 skipped(Run.Create(State.Job, new(Guid.NewGuid()), slot, null, "delayed"));
+            }
         }
         if (State.Active != null || !available)
         {
             if (!manual)
+            {
                 skipped(Run.Create(State.Job, new(Guid.NewGuid()), due, null,
                     State.Active != null ? "busy" : "capacity"));
+            }
+
             return null;
         }
         var claim = new Attempt(new(Guid.NewGuid()), State.Job, due, now);
@@ -112,17 +121,28 @@ public sealed class Job
     public Run? Finish(RunId id, Result result, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(result);
-        if (State.Active is not { } active || id != active.Id) return null;
+        if (State.Active is not { } active || id != active.Id)
+        {
+            return null;
+        }
+
         var run = active with
         {
-            Finish = now, Result = result,
+            Finish = now,
+            Result = result,
             Recovery = State.Streak > 0 && result.Error == null
         };
         State = State with { Active = null };
         if (run.Outcome == "success")
+        {
             State = State with { Success = now, Streak = 0, Latest = run };
+        }
+
         if (run.Outcome == "failure")
+        {
             State = State with { Failure = now, Streak = State.Streak + 1, Latest = run };
+        }
+
         return run;
     }
 

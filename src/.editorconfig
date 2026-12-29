@@ -324,3 +324,7 @@ dotnet_style_coalesce_expression = true:suggestion
 dotnet_style_null_propagation = true:warning
 dotnet_style_prefer_is_null_check_over_reference_equality_method = true:suggestion
 dotnet_style_prefer_auto_properties = true:suggestion
+
+[*.cs]
+# Domain folders group related responsibilities without changing their public namespaces.
+dotnet_style_namespace_match_folder = false

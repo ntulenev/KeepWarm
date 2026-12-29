@@ -1,6 +1,7 @@
 using KeepWarm.Abstractions.Application;
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
+
 using Microsoft.Extensions.Options;
 
 namespace KeepWarm.Hosting;
@@ -44,7 +45,7 @@ internal sealed class Worker : BackgroundService
     }
 
     /// <inheritdoc/>
-    public override async Task StartAsync(CancellationToken cancellationToken)
+    public async override Task StartAsync(CancellationToken cancellationToken)
     {
         await _scheduler.StartAsync(cancellationToken);
         await base.StartAsync(cancellationToken);
@@ -55,11 +56,20 @@ internal sealed class Worker : BackgroundService
         Task.WhenAll(Enumerable.Range(0, _count)
             .Select(_ => ConsumeAsync(stoppingToken)).Append(TickAsync(stoppingToken)));
 
+    /// <inheritdoc/>
+    public override Task StopAsync(CancellationToken cancellationToken)
+    {
+        _registry.StopDispatch();
+        return base.StopAsync(cancellationToken);
+    }
+
     private async Task TickAsync(CancellationToken token)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1), _clock);
         while (await timer.WaitForNextTickAsync(token))
+        {
             await _scheduler.TickAsync(token);
+        }
     }
 
     private async Task ConsumeAsync(CancellationToken token)

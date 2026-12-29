@@ -17,7 +17,10 @@ internal sealed class SessionGate
     /// <param name="next">
     /// Remaining pipeline.
     /// </param>
-    public SessionGate(RequestDelegate next) => _next = next;
+    public SessionGate(RequestDelegate next)
+    {
+        _next = next;
+    }
 
     /// <summary>
     /// Applies access policy before endpoint invocation.

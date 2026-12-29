@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+
 using Xunit;
 
 namespace KeepWarm.Tests;
@@ -25,16 +26,21 @@ public sealed class ControlTests
         });
         using var host = new Portal();
         using var client = Agent(host);
-        string? text = method is "POST" or "PUT" ? "{\"field\":42}" : null;
+        var text = method is "POST" or "PUT" ? /*lang=json,strict*/ "{\"field\":42}" : null;
         var draft = new
         {
-            name = "Alpha", description = "Warm a fixture", method,
-            url = target.Url + "/Cat?x=ABC&z=2", intervalSeconds = 10,
-            timeoutSeconds = 1, body = text,
-            contentType = text == null ? null : "application/json", enabled = false
+            name = "Alpha",
+            description = "Warm a fixture",
+            method,
+            url = target.Url + "/Cat?x=ABC&z=2",
+            intervalSeconds = 10,
+            timeoutSeconds = 1,
+            body = text,
+            contentType = text == null ? null : "application/json",
+            enabled = false
         };
         var created = await client.PostAsJsonAsync("/api/jobs", draft);
-        created.EnsureSuccessStatusCode();
+        _ = created.EnsureSuccessStatusCode();
         var job = created.Headers.Location!;
         var run = job + "/run";
         Assert.Equal((HttpStatusCode)428, (await client.PostAsync(run, null)).StatusCode);
@@ -58,17 +64,21 @@ public sealed class ControlTests
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
         Assert.Equal(accepted.Headers.Location,
             (await client.PostAsync(run, null)).Headers.Location);
-        for (int i = 0; i < 100; i++)
+        for (var i = 0; i < 100; i++)
         {
             var state = await client.GetStringAsync(accepted.Headers.Location);
-            if (state.Contains("success", StringComparison.Ordinal)) break;
+            if (state.Contains("success", StringComparison.Ordinal))
+            {
+                break;
+            }
+
             await Task.Delay(20);
         }
         Assert.Equal(method + " /Cat?x=ABC&z=2 " + text, Assert.Single(received));
-        client.DefaultRequestHeaders.Remove("X-Confirmation");
+        _ = client.DefaultRequestHeaders.Remove("X-Confirmation");
         await ChallengeAsync(client, HttpMethod.Delete, job.ToString());
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(job)).StatusCode);
-        Assert.Single(received);
+        _ = Assert.Single(received);
         var record = await client.GetStringAsync(accepted.Headers.Location);
         Assert.DoesNotContain("ABC", record);
         Assert.DoesNotContain("field", record);
@@ -90,7 +100,9 @@ public sealed class ControlTests
         Assert.Contains("history", body);
         var call = await client.PostAsJsonAsync("/mcp", new
         {
-            jsonrpc = "2.0", id = 2, method = "tools/call",
+            jsonrpc = "2.0",
+            id = 2,
+            method = "tools/call",
             @params = new { name = "jobs", arguments = new { } }
         });
         Assert.Contains("instance", (await call.Content.ReadAsStringAsync()).ToLowerInvariant());
@@ -105,7 +117,7 @@ public sealed class ControlTests
 
     private static async Task ChallengeAsync(HttpClient client, HttpMethod method, string path)
     {
-        client.DefaultRequestHeaders.Remove("X-Confirmation");
+        _ = client.DefaultRequestHeaders.Remove("X-Confirmation");
         var challenge = await client.SendAsync(new HttpRequestMessage(method, path));
         Assert.Equal(HttpStatusCode.Conflict, challenge.StatusCode);
         var body = await challenge.Content.ReadFromJsonAsync<JsonElement>();

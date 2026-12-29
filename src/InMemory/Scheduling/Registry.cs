@@ -1,6 +1,8 @@
 using System.Threading.Channels;
+
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
+
 using Microsoft.Extensions.Options;
 
 namespace KeepWarm.InMemory;
@@ -35,9 +37,18 @@ public sealed class Registry : IRegistry
         lock (_gate)
         {
             var now = _clock.GetUtcNow();
-            if (value == null) _jobs.Remove(id);
-            else if (_jobs.TryGetValue(id, out var job)) job.Apply(value, now);
-            else _jobs.Add(id, new Job(value, now));
+            if (value == null)
+            {
+                _ = _jobs.Remove(id);
+            }
+            else if (_jobs.TryGetValue(id, out var job))
+            {
+                job.Apply(value, now);
+            }
+            else
+            {
+                _jobs.Add(id, new Job(value, now));
+            }
         }
     }
 
@@ -60,17 +71,40 @@ public sealed class Registry : IRegistry
         {
             var now = _clock.GetUtcNow();
             Prune(now);
-            if (manual == null) _heartbeat = now;
+            if (_stopped)
+            {
+                return null;
+            }
+
+            if (manual == null)
+            {
+                _heartbeat = now;
+            }
+
             foreach (var (id, job) in _jobs)
             {
-                if (manual != null && id != manual) continue;
+                if (manual != null && id != manual)
+                {
+                    continue;
+                }
+
                 var attempt = job.Claim(now, _active < _limits.Workers,
                     manual != null, now - _retention, Append);
-                if (attempt == null) continue;
+                if (attempt == null)
+                {
+                    continue;
+                }
+
                 _active++;
                 if (!_queue.Writer.TryWrite(attempt))
+                {
                     throw new InvalidOperationException("Worker capacity exceeded.");
-                if (manual != null) return attempt;
+                }
+
+                if (manual != null)
+                {
+                    return attempt;
+                }
             }
             return null;
         }
@@ -87,25 +121,51 @@ public sealed class Registry : IRegistry
         lock (_gate)
         {
             if (_jobs[attempt.Job.Id].Finish(attempt.Id, result,
-                _clock.GetUtcNow()) is not { } run) return;
+                _clock.GetUtcNow()) is not { } run)
+            {
+                return;
+            }
+
             _active--;
             Append(run);
         }
     }
 
+    /// <inheritdoc/>
+    public void StopDispatch()
+    {
+        lock (_gate)
+        {
+            _stopped = true;
+            while (_queue.Reader.TryRead(out var pending))
+            {
+                Finish(pending, new(null, "cancelled", 0));
+            }
+        }
+    }
+
     private void Append(Run run)
     {
-        _history.Add(run);
-        if (_history.Count <= _limits.History) return;
+        _ = _history.Add(run);
+        if (_history.Count <= _limits.History)
+        {
+            return;
+        }
+
         var first = _history.Min!;
-        _history.Remove(first);
-        if (_coverage <= first.Time) _coverage = first.Time.AddTicks(1);
+        _ = _history.Remove(first);
+        if (_coverage <= first.Time)
+        {
+            _coverage = first.Time.AddTicks(1);
+        }
     }
 
     private void Prune(DateTimeOffset now)
     {
         while (_history.Min is { } first && first.Time < now - _retention)
-            _history.Remove(first);
+        {
+            _ = _history.Remove(first);
+        }
     }
 
     private static readonly TimeSpan _retention = TimeSpan.FromHours(24);
@@ -121,4 +181,5 @@ public sealed class Registry : IRegistry
     private DateTimeOffset _heartbeat;
     private DateTimeOffset _coverage;
     private int _active;
+    private bool _stopped;
 }

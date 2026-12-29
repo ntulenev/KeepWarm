@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
+using KeepWarm.Hosting;
+
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Options;
 
 using Xunit;
@@ -11,10 +14,15 @@ namespace KeepWarm.Tests;
 public sealed class AccessTests
 {
     [Fact]
-    public void InvalidHashPreventsStartup()
+    public async Task InvalidHashPreventsStartupAsync()
     {
-        using var host = new Portal { Invalid = true };
-        Assert.Throws<OptionsValidationException>(() => host.Browser());
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration["Access:Admins:probe"] = "invalid";
+        builder.Configuration["Database:ConnectionString"] = "Host=unused";
+        Composition.Register(builder);
+        await using var app = builder.Build();
+        var error = await Assert.ThrowsAsync<OptionsValidationException>(() => app.StartAsync());
+        Assert.Contains("Access.Admins", error.Message);
     }
 
     [Fact]
@@ -31,20 +39,20 @@ public sealed class AccessTests
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await client.PostAsJsonAsync("/api/session",
                 login with { password = "wrong" })).StatusCode);
-        (await client.PostAsJsonAsync("/api/session", login)).EnsureSuccessStatusCode();
+        _ = (await client.PostAsJsonAsync("/api/session", login)).EnsureSuccessStatusCode();
         await BootstrapAsync(client);
-        (await client.GetAsync("/api/dashboard")).EnsureSuccessStatusCode();
-        (await client.DeleteAsync("/api/session")).EnsureSuccessStatusCode();
+        _ = (await client.GetAsync("/api/dashboard")).EnsureSuccessStatusCode();
+        _ = (await client.DeleteAsync("/api/session")).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await client.GetAsync("/api/dashboard")).StatusCode);
         client.DefaultRequestHeaders.Authorization = new("Bearer", host.Key);
-        (await client.GetAsync("/api/dashboard")).EnsureSuccessStatusCode();
+        _ = (await client.GetAsync("/api/dashboard")).EnsureSuccessStatusCode();
     }
 
     internal static async Task BootstrapAsync(HttpClient client)
     {
         var state = await client.GetFromJsonAsync<JsonElement>("/api/session");
-        client.DefaultRequestHeaders.Remove("X-CSRF");
+        _ = client.DefaultRequestHeaders.Remove("X-CSRF");
         client.DefaultRequestHeaders.Add("X-CSRF", state.GetProperty("csrf").GetString());
     }
 }

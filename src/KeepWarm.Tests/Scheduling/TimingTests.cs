@@ -1,0 +1,131 @@
+using KeepWarm.InMemory;
+using KeepWarm.Models;
+
+using Microsoft.Extensions.Options;
+
+using Xunit;
+
+namespace KeepWarm.Tests;
+
+public sealed class TimingTests
+{
+    [Fact]
+    public async Task CadenceIsIndependentOfBusySlotsAndManualAttemptsAsync()
+    {
+        var clock = new Clock();
+        var store = Create(clock);
+        var job = Add(store);
+        var start = clock.Now;
+        clock.Advance(60);
+        _ = store.Dispatch();
+        var active = store.Read().Jobs.Single().Active!;
+        clock.Advance(60);
+        _ = store.Dispatch();
+        Assert.Equal("busy", Assert.Single(store.Read().Runs).Skip);
+        clock.Advance(15);
+        var attempt = await store.TakeAsync(CancellationToken.None);
+        Assert.Equal(active.Id, attempt.Id);
+        store.Finish(attempt, new(200, null, 75000));
+        store.Finish(attempt, new(500, "http", 1));
+        clock.Advance(15);
+        Assert.NotNull(store.Dispatch(job.Id));
+        Assert.Equal(start.AddSeconds(180), store.Read().Jobs.Single().Next);
+        Assert.Equal(2, store.Read().Runs.Length);
+    }
+
+    [Fact]
+    public async Task RaceAndEditCannotOverwriteAnActiveSnapshotAsync()
+    {
+        var clock = new Clock();
+        var store = Create(clock);
+        var job = Add(store);
+        clock.Advance(60);
+        Parallel.Invoke(() => store.Dispatch(job.Id), () => store.Dispatch());
+        var claim = await store.TakeAsync(CancellationToken.None);
+        Assert.Null(store.Dispatch(job.Id));
+        store.Publish(job.Id, job with
+        {
+            Revision = new(2),
+            Spec = job.Spec with { Enabled = false, Name = new("Changed") }
+        });
+        store.Finish(claim, new(null, "timeout", 90000));
+        var state = store.Read().Jobs.Single();
+        Assert.Null(state.Next);
+        Assert.Equal("Changed", state.Job.Spec.Name.Value);
+        Assert.Equal("Fixture", state.Latest!.Name);
+        Assert.Equal(1, state.Streak);
+        var manual = store.Dispatch(job.Id)!;
+        store.Finish(manual, new(204, null, 20));
+        Assert.True(store.Read().Jobs.Single().Latest!.Recovery);
+        Assert.Equal(0, store.Read().Jobs.Single().Streak);
+    }
+
+    [Fact]
+    public void BoundedHistoryPrunesIdleDataAndIncludesRemovedJobs()
+    {
+        var clock = new Clock();
+        var store = Create(clock);
+        var job = Add(store);
+        var other = Add(store);
+        clock.Advance(240);
+        _ = store.Dispatch();
+        var snapshot = store.Read();
+        _ = Assert.Single(snapshot.Jobs, j => j.Active != null);
+        Assert.Contains(snapshot.Runs, r => r.Skip == "capacity");
+        Assert.Contains(snapshot.Runs, r => r.Skip == "delayed");
+        Assert.Equal(3, snapshot.Runs.Length);
+        Assert.True(snapshot.Coverage > snapshot.Started);
+        store.Publish(other.Id, null);
+        Assert.Contains(store.Read().Runs, r => r.JobId == other.Id);
+        clock.Advance(86401);
+        Assert.Empty(store.Read().Runs);
+        Assert.NotNull(store.Read().Jobs.Single().Active);
+    }
+
+    [Fact]
+    public void StatisticsUseCompletionAndSlotTimeWithExclusiveEnd()
+    {
+        var clock = new Clock();
+        var job = Add(Create(clock));
+        var now = clock.Now;
+        Run Sample(long ms, string? error = null)
+        {
+            return Run.Create(job, new(Guid.NewGuid()), null, now) with
+            { Finish = now, Result = new(null, error, ms) };
+        }
+
+        var skip = Run.Create(job, new(Guid.NewGuid()), now, null, "capacity");
+        var period = Period.Select("1h", now.AddHours(1));
+        Assert.True(period.Includes(skip));
+        Assert.False(period.Includes(skip with { Due = period.To }));
+        Assert.Null(Statistics.Measure([]).Rate);
+        var stats = Statistics.Measure([Sample(100), Sample(200), Sample(900, "timeout"),
+            skip, Sample(10, "cancelled")]);
+        Assert.Equal(new Statistics(2, 1, 1, 1, 66.7, 400, 900), stats);
+    }
+
+    [Fact]
+    public void ShutdownCancelsQueuedClaimsAndBlocksNewAttempts()
+    {
+        var clock = new Clock();
+        var store = Create(clock);
+        var job = Add(store);
+        Assert.NotNull(store.Dispatch(job.Id));
+        store.StopDispatch();
+        Assert.Null(store.Dispatch(job.Id));
+        Assert.Null(store.Read().Jobs.Single().Active);
+        Assert.Equal("cancelled", Assert.Single(store.Read().Runs).Outcome);
+    }
+
+    private static Registry Create(Clock clock) => new(clock,
+        Options.Create(new Limits { Workers = 1, History = 3 }));
+
+    private static Definition Add(Registry registry)
+    {
+        var job = new Definition(new(Guid.NewGuid()), new(1),
+            new(new("Fixture"), new("Test schedule"), new("https://example.test"),
+                new(60), new(90), true, new("GET", null, null)));
+        registry.Publish(job.Id, job);
+        return job;
+    }
+}

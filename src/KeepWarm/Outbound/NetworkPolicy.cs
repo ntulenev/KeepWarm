@@ -1,8 +1,9 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+
 using KeepWarm.Abstractions.Ports;
-using KeepWarm.Models;
+
 using Microsoft.Extensions.Options;
 
 namespace KeepWarm.Outbound;
@@ -21,9 +22,9 @@ internal sealed class NetworkPolicy : IPolicy, IConnector
     public NetworkPolicy(IOptions<NetworkOptions> options)
     {
         _options = options.Value;
-        _local = NetworkInterface.GetAllNetworkInterfaces()
+        _local = [.. NetworkInterface.GetAllNetworkInterfaces()
             .SelectMany(n => n.GetIPProperties().UnicastAddresses)
-            .Select(a => a.Address).ToHashSet();
+            .Select(a => a.Address)];
     }
 
     /// <inheritdoc/>
@@ -35,7 +36,10 @@ internal sealed class NetworkPolicy : IPolicy, IConnector
             || host.Equals("metadata.google.internal", StringComparison.OrdinalIgnoreCase)
             || _options.SelfHosts.Contains(host, StringComparer.OrdinalIgnoreCase)
             || (address.Scheme != Uri.UriSchemeHttps && Rule(address) == null))
+        {
             return false;
+        }
+
         return !IPAddress.TryParse(host, out var ip) || Approved(address, ip);
     }
 
@@ -44,10 +48,16 @@ internal sealed class NetworkPolicy : IPolicy, IConnector
         CancellationToken token)
     {
         var uri = context.InitialRequestMessage.RequestUri!;
-        if (!Allows(uri)) throw new PolicyException();
+        if (!Allows(uri))
+        {
+            throw new PolicyException();
+        }
+
         var addresses = await Dns.GetHostAddressesAsync(uri.IdnHost, token);
         if (addresses.Length == 0 || !addresses.All(ip => Approved(uri, ip)))
+        {
             throw new PolicyException();
+        }
 
         var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
         try
@@ -68,26 +78,37 @@ internal sealed class NetworkPolicy : IPolicy, IConnector
 
     private bool Approved(Uri uri, IPAddress ip)
     {
-        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        if (ip.IsIPv4MappedToIPv6)
+        {
+            ip = ip.MapToIPv4();
+        }
+
         if (IPAddress.IsLoopback(ip) || _local.Contains(ip)
-            || _denied.Any(range => range.Contains(ip))) return false;
+            || _denied.Any(range => range.Contains(ip)))
+        {
+            return false;
+        }
+
         if (_private.Any(range => range.Contains(ip)))
+        {
             return Rule(uri)?.Ranges.Any(range => IPNetwork.Parse(range).Contains(ip)) == true;
+        }
+
         return ip.AddressFamily == AddressFamily.InterNetwork || _global.Contains(ip);
     }
 
     private readonly HashSet<IPAddress> _local;
     private readonly NetworkOptions _options;
     private static readonly IPNetwork _global = IPNetwork.Parse("2000::/3");
-    private static readonly IPNetwork[] _private = new[]
+    private static readonly IPNetwork[] _private = [.. new[]
     {
         "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"
-    }.Select(IPNetwork.Parse).ToArray();
-    private static readonly IPNetwork[] _denied = new[]
+    }.Select(IPNetwork.Parse)];
+    private static readonly IPNetwork[] _denied = [.. new[]
     {
         "0.0.0.0/8", "100.64.0.0/10", "169.254.0.0/16", "168.63.129.16/32",
         "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "198.18.0.0/15",
         "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/3",
         "2001::/23", "2001:db8::/32", "2002::/16", "fd00:ec2::254/128"
-    }.Select(IPNetwork.Parse).ToArray();
+    }.Select(IPNetwork.Parse)];
 }

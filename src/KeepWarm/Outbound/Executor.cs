@@ -1,8 +1,8 @@
-using System.Net;
-using System.Net.NetworkInformation;
 using System.Net.Sockets;
+
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
+
 using Microsoft.Extensions.Options;
 
 namespace KeepWarm.Outbound;
@@ -48,8 +48,11 @@ internal sealed class Executor : IExecutor
             using var request = new HttpRequestMessage(
                 new HttpMethod(spec.Payload.Method), spec.Target.Address);
             if (spec.Payload.Body != null)
+            {
                 request.Content = new StringContent(spec.Payload.Body,
                     System.Text.Encoding.UTF8, spec.Payload.ContentType);
+            }
+
             request.Headers.ConnectionClose = true;
             request.Headers.Add("X-KeepWarm-Run", attempt.Id.Value.ToString());
             using var response = await client.SendAsync(request,
@@ -62,11 +65,18 @@ internal sealed class Executor : IExecutor
             while (await body.ReadAsync(buffer, deadline) is var read && read > 0)
             {
                 total += read;
-                if (total <= _cap) continue;
+                if (total <= _cap)
+                {
+                    continue;
+                }
+
                 failure = "response_limit";
                 break;
             }
-            if (!response.IsSuccessStatusCode) failure ??= "http";
+            if (!response.IsSuccessStatusCode)
+            {
+                failure ??= "http";
+            }
         }
         catch (OperationCanceledException)
         {
@@ -77,15 +87,15 @@ internal sealed class Executor : IExecutor
             failure = ex.GetBaseException() switch
             {
                 PolicyException => "policy",
-                SocketException { SocketErrorCode: SocketError.HostNotFound
-                    or SocketError.TryAgain or SocketError.NoData } => "dns",
-                _ => ex.HttpRequestError switch
+                SocketException
                 {
-                    HttpRequestError.NameResolutionError => "dns",
-                    HttpRequestError.SecureConnectionError => "tls",
-                    HttpRequestError.ConnectionError => "connection",
-                    _ => "transport"
-                }
+                    SocketErrorCode: SocketError.HostNotFound
+                    or SocketError.TryAgain or SocketError.NoData
+                } => "dns",
+                _ when ex.HttpRequestError == HttpRequestError.NameResolutionError => "dns",
+                _ when ex.HttpRequestError == HttpRequestError.SecureConnectionError => "tls",
+                _ when ex.HttpRequestError == HttpRequestError.ConnectionError => "connection",
+                _ => "transport"
             };
         }
         catch (Exception) { failure = "transport"; }
