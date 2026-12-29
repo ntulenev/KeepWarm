@@ -108,7 +108,9 @@ public sealed class History : IHistory, IDisposable
                     await CommitAsync(batch, grace.Token);
                 } while (!grace.IsCancellationRequested);
             }
-            catch (Exception) { lock (_gate)
+            catch (Exception)
+            {
+                lock (_gate)
                 {
                     _failed = true;
                 }
@@ -298,7 +300,7 @@ public sealed class History : IHistory, IDisposable
     private readonly IRegistry _registry;
     private readonly IArchive _archive;
     private readonly TimeProvider _clock;
-    private volatile Retention _policy = new(Retention.DefaultDays, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
+    private volatile Retention _policy = new(Retention.WEEK, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
     private DateTimeOffset? _oldest;
     private int _inFlight;
     private bool _failed;

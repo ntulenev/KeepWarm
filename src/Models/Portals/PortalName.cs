@@ -18,7 +18,7 @@ public static class PortalName
     {
         if (string.IsNullOrWhiteSpace(value))
         {
-            return Default;
+            return DEFAULT;
         }
 
         var name = value.Trim();
@@ -34,5 +34,5 @@ public static class PortalName
     /// <summary>
     /// Default grouping for existing jobs.
     /// </summary>
-    public const string Default = "Ungrouped";
+    public const string DEFAULT = "Ungrouped";
 }

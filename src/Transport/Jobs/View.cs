@@ -265,7 +265,7 @@ public static class View
                 c.JobId,
                 c.Revision
             }),
-            before = changes.Count == HistoryFilter.PageSize ? changes[^1].Sequence : (long?)null
+            before = changes.Count == HistoryFilter.LIMIT ? changes[^1].Sequence : (long?)null
         };
     }
 

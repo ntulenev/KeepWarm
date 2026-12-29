@@ -13,12 +13,12 @@ operator-facing record. No request or response body is saved there.
 defines application and adapter interfaces. `Logic` serializes mutations with ticks,
 checks preconditions, consumes challenges and publishes settings after a successful
 conditional PostgreSQL write. A tick does no database work. `Persistence` applies
-idempotent SQL resources at startup and stores schedule definitions only.
+idempotent SQL resources at startup and stores job definitions, operational settings and redacted events.
 The single-process assumption is essential. Direct database changes are unsupported
 while the process is running. Stop the host before offline recovery or schema maintenance.
 
 `InMemory` owns a locked catalogue, a bounded work channel, immutable redacted records
-and lifetime health summaries. Claims reserve capacity before enqueueing. Execution
+and retained health summaries. Claims reserve capacity before enqueueing. Execution
 uses independent scopes outside both locks. Completion compares the run ID and preserves
 later edits. Manual attempts leave cadence unchanged. Missed slots are recorded as
 skips and coalesced into at most one current attempt. The host drains response streams
@@ -41,3 +41,32 @@ instance on an always-on host. If connectivity is interrupted during a database 
 inspect persisted state and restart the single instance before retrying ambiguous work.
 Do not place target credentials in any job field. Application settings and PostgreSQL
 backups require access controls appropriate for the deployment.
+
+## Metrics, retention and recovery
+
+Attempts use completion time and skipped slots use due time. UTC intervals are half-open.
+A bounded channel decouples completion from PostgreSQL. The writer retries a batch of up to
+128 records under its original event IDs. Duplicate IDs have no effect. Every dashboard
+request aggregates matching events in a repeatable-read transaction. The server fills empty
+time buckets and fetches at most 20 marks per current job. Direct links also consult the
+active requests and a bounded tail of up to 256 recent events.
+
+At startup the host reloads the latest completed attempt, success and failure timestamps and
+failure streak for each retained job. The scheduler starts fresh intervals and never replays
+missed HTTP calls. Increasing the shared retention window preserves a persistent lower
+boundary so that previously hidden rows cannot reappear while waiting for cleanup.
+
+A PostgreSQL trigger records opening and recovery transitions in the same transaction as
+the first insertion of an event. Deleting a metric cascades to its notification. The notifier
+reserves each send in the database, uses the same restricted transport as jobs, and records
+whether the receiver returned a 2xx. Unconfirmed delivery needs operator investigation.
+The single-host worker does not retry an ambiguous webhook.
+
+## Authorization
+
+A named token always permits redacted queries. Separate run and manage grants control
+manual execution and configuration changes. Browser sessions alone can change global
+policy and portal maintenance windows. The audit insert uses the same PostgreSQL statement
+as the revision-checked job mutation. Only a separate, human-readable principal label,
+operation, job ID, revision, sequence and timestamp are written. A session value never
+becomes the audit identity.

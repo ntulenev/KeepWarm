@@ -70,8 +70,14 @@ test("Durable metrics survive restart and follow shared retention", async ({page
         await page.goto(app.url);
         await page.getByLabel("Login").fill("operator");
         await page.getByLabel("Password",{exact:true}).fill(app.password);
-        await page.keyboard.press("Enter");
+        await page.getByRole("button",{name:"Open dashboard"}).click();
         await page.getByText("Scheduler active").waitFor();
+        await page.getByRole("button",{name:"7d",exact:true}).click();
+        await expect(page.getByText("50.0%")).toBeVisible();
+        await expect(page.getByText(/1 manual · 1 scheduled/)).toBeVisible();
+        await page.getByRole("button",{name:"Custom",exact:true}).click();
+        await page.getByRole("button",{name:"Apply range"}).click();
+        await expect(page.locator("dialog")).toBeHidden();
         await page.getByText("Settings",{exact:true}).click();
         await page.getByLabel("Retention in days").fill("2");
         page.once("dialog", async d => { expect(d.message()).toContain("About 1 older"); await d.accept(); });

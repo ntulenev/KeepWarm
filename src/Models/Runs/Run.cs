@@ -63,7 +63,7 @@ public sealed record Run(
     Result? Result,
     string? Skip,
     bool Recovery,
-    string Portal = PortalName.Default)
+    string Portal = PortalName.DEFAULT)
 {
     /// <summary>
     /// Instant used for history windows.

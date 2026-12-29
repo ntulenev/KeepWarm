@@ -96,7 +96,7 @@ public sealed record RunQuery(
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(filter);
         ArgumentNullException.ThrowIfNull(page);
-        const int pageSize = HistoryFilter.PageSize;
+        const int pageSize = HistoryFilter.LIMIT;
         var last = page.Take(pageSize).LastOrDefault();
         var live = snapshot.Jobs.Select(j => j.Job.Id).ToHashSet();
         return new

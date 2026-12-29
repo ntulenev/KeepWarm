@@ -139,7 +139,7 @@ public sealed class Archive : IArchive, IAsyncDisposable
         }
         command.CommandText = $"SELECT * FROM keepwarm_metrics WHERE {where} " +
             "ORDER BY event_time DESC, event_id DESC LIMIT @size";
-        _ = command.Parameters.AddWithValue("size", HistoryFilter.PageSize + 1);
+        _ = command.Parameters.AddWithValue("size", HistoryFilter.LIMIT + 1);
         await using var reader = await command.ExecuteReaderAsync(token);
         return await RowsAsync(reader, token);
     }
