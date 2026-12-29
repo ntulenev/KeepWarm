@@ -1,6 +1,12 @@
 import { elements } from "./ui.js";
 import { preview, time, interval } from "./format.js";
 
+// Textareas display CRLF and bare CR as LF. Keep the saved spelling until the user edits it.
+/** @param {string|null|undefined} original @param {string} current */
+export function wireText(original, current) {
+    return original?.replace(/\r\n?/g, "\n") === current ? original : current;
+}
+
 /** @param {Document} doc @param {HTMLDialogElement} dialog @param {import("./types").Job} job
  * @param {import("./types").Command} command @param {(value:import("./types").Job)=>void} saved
  * @param {string} now @param {boolean} [example] */
@@ -32,9 +38,9 @@ export function edit(doc, dialog, job, command, saved, now, example = false) {
           <label>Slow above (ms)<input name="slowMs" type="number" min="1" max="120000"></label>
           <label>GET retries<input name="retries" type="number" min="0" max="2"></label>
         </div>
-        <label>Required text<input name="contains" maxlength="512"></label>
-        <label>JSON path<input name="jsonPath" placeholder="service.status" maxlength="512"></label>
-        <label>Expected JSON value<input name="jsonValue" maxlength="512"></label>
+        <label>Required text<textarea rows="1" spellcheck="false" name="contains" maxlength="512"></textarea></label>
+        <label>JSON path<textarea rows="1" spellcheck="false" name="jsonPath" placeholder="service.status" maxlength="512"></textarea></label>
+        <label>Expected JSON value<textarea rows="1" spellcheck="false" name="jsonValue" maxlength="512"></textarea></label>
         <small>Checks are case-sensitive. A slow response counts as a failure. All attempts share one timeout.</small>
       </details>
       <output></output><p role="alert"></p>
@@ -62,13 +68,12 @@ export function edit(doc, dialog, job, command, saved, now, example = false) {
     const alert = form.querySelector("p");
     const delay = () => Number(input("count").value) * Number(input("unit").value);
     const supportsBody = () => ["POST","PUT"].includes(method);
-    // Textareas normalize CRLF to LF. Preserve the original wire value until edited.
-    const originalText = input("body").value;
     let discarded = false;
     function payload() {
         if (!supportsBody()) return null;
         const text = input("body").value;
-        return !discarded && job && text === originalText ? job.body ?? null : text || null;
+        if (discarded || job?.body == null) return text || null;
+        return text || job.body === "" ? wireText(job.body, text) : null;
     }
     const anchor = Date.parse(now) - Date.now();
     function update() {
@@ -103,13 +108,14 @@ export function edit(doc, dialog, job, command, saved, now, example = false) {
         event.preventDefault();
         const enabled = /** @type {HTMLButtonElement} */(event.submitter)?.value === "enabled";
         const body = payload();
+        const jsonPath = wireText(job?.jsonPath, input("jsonPath").value) || null;
         const data = { name:input("name").value, portal:input("portal").value, description:input("description").value,
             method, url:input("url").value, intervalSeconds:delay(),
             timeoutSeconds:Number(input("timeoutSeconds").value),
             expectedCode:input("expectedCode").valueAsNumber || null,
             slowMs:input("slowMs").valueAsNumber || null, retries:Number(input("retries").value),
-            contains:input("contains").value || null, jsonPath:input("jsonPath").value || null,
-            jsonValue:input("jsonPath").value ? input("jsonValue").value : null,
+            contains:wireText(job?.contains, input("contains").value) || null, jsonPath,
+            jsonValue:jsonPath ? wireText(job?.jsonValue, input("jsonValue").value) : null,
             enabled, body, contentType:body == null ? null : input("contentType").value };
         const controls = form.querySelectorAll("input,textarea,select,button");
         controls.forEach(c => c.setAttribute("disabled",""));
