@@ -25,6 +25,10 @@ public sealed class CompositionTests
         Composition.Register(builder);
         await using var app = builder.Build();
         var services = app.Services;
+        var scheduler = Assert.Single(services.GetServices<IScheduler>());
+        Assert.Same(scheduler, services.GetRequiredService<IScheduler>());
+        var commands = Assert.Single(services.GetServices<ISchedules>());
+        Assert.False(typeof(IScheduler).IsAssignableFrom(commands.GetType()));
         Assert.Same(services.GetRequiredService<IPolicy>(), services.GetRequiredService<IConnector>());
         Assert.Same(services.GetRequiredService<IHistory>(), services.GetRequiredService<IMetricPipeline>());
         Assert.Same(services.GetRequiredService<IPortalStore>(), services.GetRequiredService<INotificationOutbox>());

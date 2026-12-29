@@ -152,13 +152,13 @@ public sealed class Job
             Recovery = State.Streak > 0 && result.Error == null
         };
         State = State with { Active = null };
-        if (run.Outcome == "success")
+        if (run.Outcome == RunOutcome.SUCCESS)
         {
             _failures.Clear();
             State = State with { Success = now, Streak = 0, Latest = run };
         }
 
-        if (run.Outcome == "failure")
+        if (run.Outcome == RunOutcome.FAILURE)
         {
             _failures.Enqueue(now.UtcTicks);
             State = State with { Failure = now, Streak = _failures.Count, Latest = run };

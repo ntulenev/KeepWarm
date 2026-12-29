@@ -418,7 +418,7 @@ public sealed class Archive : IArchive
 
     private static Run Map(NpgsqlDataReader row)
     {
-        var skipped = (string)row["outcome"] == "skipped";
+        var skipped = (string)row["outcome"] == RunOutcome.SKIPPED;
         var reason = row["reason"] as string;
         return new(new((Guid)row["event_id"]), new((Guid)row["job_id"]),
             new((long)row["revision"]), (string)row["name"], (string)row["description"],

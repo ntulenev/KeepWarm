@@ -8,6 +8,29 @@ namespace KeepWarm.Tests;
 public sealed class InvariantTests
 {
     [Fact]
+    public void RequestAndRetriesCanOnlyChangeTogether()
+    {
+        var spec = new JobSpec(new("Probe"), new("Test schedule"),
+            new("https://example.test/"), new(600), new(10), true,
+            new("GET", null, null), Checks: new(retries: 2));
+        var write = new Payload("POST", null, null);
+        Assert.False(typeof(JobSpec).GetProperty(nameof(JobSpec.Payload))!.CanWrite);
+        Assert.False(typeof(JobSpec).GetProperty(nameof(JobSpec.Checks))!.CanWrite);
+        _ = Assert.Throws<InvalidFieldException>(() =>
+            spec.WithRequest(write, spec.Checks));
+        _ = Assert.Throws<InvalidFieldException>(() => new JobSpec(spec.Name,
+            spec.Description, spec.Target, spec.Interval, spec.Timeout, false,
+            write, Checks: spec.Checks));
+        var paused = spec with { Enabled = false };
+        Assert.Equal(2, paused.Checks.Retries);
+        var updated = paused.WithRequest(write, new());
+        Assert.False(updated.Enabled);
+        Assert.Equal("POST", updated.Payload.Method);
+        Assert.Equal(0, updated.Checks.Retries);
+        Assert.Equal("GET", spec.Payload.Method);
+    }
+
+    [Fact]
     public void PortalLabelsAreCanonicalAndCaseSensitive()
     {
         Assert.Equal(default, new PortalName(" Ungrouped "));

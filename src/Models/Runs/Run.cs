@@ -78,9 +78,10 @@ public sealed record Run(
     /// <summary>
     /// Current state of this record.
     /// </summary>
-    public string Outcome => Skip != null ? "skipped" : Result == null ? "running"
-        : Result.Error == "cancelled" ? "cancelled"
-        : Result.Error == null ? "success" : "failure";
+    public string Outcome => Skip != null ? RunOutcome.SKIPPED
+        : Result == null ? RunOutcome.RUNNING
+        : Result.Error == RunError.CANCELLED ? RunOutcome.CANCELLED
+        : Result.Error == null ? RunOutcome.SUCCESS : RunOutcome.FAILURE;
 
     /// <summary>
     /// Creates a data-minimised record for display or history.

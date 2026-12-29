@@ -5,7 +5,7 @@ namespace KeepWarm.Abstractions.Application;
 /// <summary>
 /// Operates and inspects a single-host catalogue.
 /// </summary>
-public interface ISchedules : IScheduler
+public interface ISchedules
 {
     /// <summary>
     /// Reads the current catalogue and retained events.

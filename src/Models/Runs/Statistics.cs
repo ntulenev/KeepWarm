@@ -53,16 +53,16 @@ public sealed record Statistics(
         {
             switch (run.Outcome)
             {
-                case "skipped":
+                case RunOutcome.SKIPPED:
                     skipped++;
                     continue;
-                case "cancelled":
+                case RunOutcome.CANCELLED:
                     cancelled++;
                     continue;
-                case "success":
+                case RunOutcome.SUCCESS:
                     success++;
                     break;
-                case "failure":
+                case RunOutcome.FAILURE:
                     failed++;
                     break;
                 default:

@@ -9,7 +9,7 @@ namespace KeepWarm.Logic;
 /// <summary>
 /// Serializes configuration changes while unrelated schedules keep running.
 /// </summary>
-public sealed class Schedules : ISchedules, IScheduler, IDisposable
+public sealed class Schedules : ISchedules, IDisposable
 {
     /// <summary>
     /// Connects persistence to process-local execution.
@@ -26,51 +26,18 @@ public sealed class Schedules : ISchedules, IScheduler, IDisposable
     /// <param name="options">
     /// Host limits.
     /// </param>
-    /// <param name="history">
-    /// Restores retained health before accepting work.
-    /// </param>
-    /// <param name="portals">
-    /// Maintenance windows restored before dispatch.
-    /// </param>
     public Schedules(IRegistry registry, IStorage storage, IPolicy policy,
-        IOptions<Limits> options, IMetricPipeline history, IPortalSettings portals)
+        IOptions<Limits> options)
     {
         ArgumentNullException.ThrowIfNull(options);
         _registry = registry;
         _storage = storage;
         _policy = policy;
         _limit = options.Value.Jobs;
-        _history = history;
-        _portals = portals;
-    }
-
-    /// <inheritdoc/>
-    public async Task StartAsync(CancellationToken token)
-    {
-        var jobs = await _storage.LoadAsync(token);
-        if (jobs.Count > _limit)
-        {
-            throw new InvalidOperationException("Catalogue exceeds configured limit.");
-        }
-
-        foreach (var job in jobs)
-        {
-            _registry.Publish(job.Id, job);
-        }
-        await _portals.InitializeAsync(token);
-        await _history.InitializeAsync(token);
     }
 
     /// <inheritdoc/>
     public Snapshot Read() => _registry.Read();
-
-    /// <inheritdoc/>
-    public Task TickAsync(CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        _ = _registry.Dispatch();
-        return Task.CompletedTask;
-    }
 
     /// <inheritdoc/>
     public async Task<Receipt> ExecuteAsync(Change change, CancellationToken token)
@@ -249,8 +216,6 @@ public sealed class Schedules : ISchedules, IScheduler, IDisposable
 
     private readonly Approvals _approvals = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly IMetricPipeline _history;
-    private readonly IPortalSettings _portals;
     private readonly IRegistry _registry;
     private readonly IStorage _storage;
     private readonly IPolicy _policy;
