@@ -9,5 +9,9 @@ internal sealed class TestStorage : IStorage
         Task.FromResult<IReadOnlyList<Definition>>([]);
 
     public Task<bool> CommitAsync(Definition? before, Definition? after,
+        string actor, string action,
         CancellationToken token) => Task.FromResult(true);
+
+    public Task<IReadOnlyList<AuditEntry>> ChangesAsync(long? before, CancellationToken token) =>
+        Task.FromResult<IReadOnlyList<AuditEntry>>([]);
 }

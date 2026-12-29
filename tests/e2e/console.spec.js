@@ -61,6 +61,8 @@ test("Published console persists jobs across restart with a fresh session", asyn
         const [saved] = await jobs.json();
         expect(saved.description).toBe("Edited purpose");
         expect(saved.url).not.toContain("hidden");
+        const changes = await (await page.request.get(app.url + "/api/changes",{headers})).json();
+        expect(changes.items[0]).toMatchObject({actor:"admin:operator",action:"edit",revision:2});
         const endpoint = app.url + "/api/jobs/" + saved.id;
         const current = await page.request.get(endpoint,{headers});
         const data = await current.json();

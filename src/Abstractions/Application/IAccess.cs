@@ -29,4 +29,18 @@ public interface IAccess
     /// Configured agent name or null.
     /// </returns>
     string? Agent(string token);
+
+    /// <summary>
+    /// Checks one named agent's permissions.
+    /// </summary>
+    /// <param name="name">
+    /// Token owner.
+    /// </param>
+    /// <param name="permission">
+    /// Requested operation.
+    /// </param>
+    /// <returns>
+    /// Whether explicitly granted.
+    /// </returns>
+    bool Allows(string name, string permission);
 }

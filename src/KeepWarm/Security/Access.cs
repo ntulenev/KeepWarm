@@ -46,5 +46,9 @@ internal sealed class Access : IAccess
         return null;
     }
 
+    /// <inheritdoc/>
+    public bool Allows(string name, string permission) =>
+        _settings.Permissions.TryGetValue(name, out var grants) && grants.Contains(permission);
+
     private readonly AccessOptions _settings;
 }

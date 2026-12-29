@@ -115,7 +115,7 @@ public sealed class Schedules : ISchedules, IScheduler, IDisposable
                 }
 
                 _approvals.Require(change, prior.Spec, now);
-                if (!await _storage.CommitAsync(prior, null, token))
+                if (!await _storage.CommitAsync(prior, null, change.ActorLabel, change.Action, token))
                 {
                     throw new RejectedException("conflict");
                 }
@@ -158,7 +158,7 @@ public sealed class Schedules : ISchedules, IScheduler, IDisposable
             }
             var next = new Definition(change.Id ?? new(Guid.NewGuid()),
                 new((prior?.Revision.Value ?? 0) + 1), spec);
-            if (!await _storage.CommitAsync(prior, next, token))
+            if (!await _storage.CommitAsync(prior, next, change.ActorLabel, change.Action, token))
             {
                 throw new RejectedException("conflict");
             }
@@ -168,6 +168,10 @@ public sealed class Schedules : ISchedules, IScheduler, IDisposable
         }
         finally { _ = _gate.Release(); }
     }
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<AuditEntry>> ChangesAsync(long? before, CancellationToken token) =>
+        _storage.ChangesAsync(before, token);
 
     /// <inheritdoc/>
     public void Dispose() => _gate.Dispose();

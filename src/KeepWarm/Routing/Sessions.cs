@@ -82,6 +82,8 @@ internal static class Sessions
         }
 
         string? identity = null;
+        string? actor = null;
+        var claims = new List<Claim>();
         var bearer = !session && request.Headers.ContainsKey("Authorization");
         if (bearer)
         {
@@ -90,19 +92,24 @@ internal static class Sessions
             if (header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
                 && access.Agent(header[prefix.Length..]) is { } agent)
             {
-                identity = "agent:" + agent;
+                identity = actor = "agent:" + agent;
+                foreach (var grant in new[] { "run", "manage" })
+                    if (access.Allows(agent, grant)) claims.Add(new Claim(ClaimTypes.Role, grant));
             }
         }
         else if (!mcp && request.Cookies[COOKIE] is { } id &&
             cache.TryGetValue(id, out string? user) && user != null)
         {
             identity = "session:" + id;
+            actor = "admin:" + user;
+            claims.Add(new Claim(ClaimTypes.Role, "admin"));
         }
 
         if (identity != null)
         {
             http.User = new ClaimsPrincipal(new ClaimsIdentity(
-                [new Claim(ClaimTypes.NameIdentifier, identity),
+                [.. claims, new Claim("actor", actor!),
+                 new Claim(ClaimTypes.NameIdentifier, identity),
                  new Claim(ClaimTypes.Name, identity)], "KeepWarm"));
         }
         else if (!session || HttpMethods.IsDelete(request.Method))
@@ -112,7 +119,7 @@ internal static class Sessions
             return;
         }
 
-        if (bearer && request.Path.StartsWithSegments("/api/settings"))
+        if (bearer && !mcp && !Permitted(http))
         {
             await DeniedAsync(http);
             return;
@@ -124,6 +131,21 @@ internal static class Sessions
             return;
         }
         await next(http);
+    }
+
+    private static bool Permitted(HttpContext http)
+    {
+        var route = (http.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText;
+        var read = HttpMethods.IsGet(http.Request.Method);
+        return route switch
+        {
+            "/api/dashboard" or "/api/runs" or "/api/runs/{id:guid}" or "/api/changes" => read,
+            "/api/jobs" => read || http.User.IsInRole("manage"),
+            "/api/jobs/{id:guid}/run" => http.User.IsInRole("run"),
+            "/api/jobs/{id:guid}" or "/api/jobs/{id:guid}/resume" or "/api/jobs/{id:guid}/pause"
+                => http.User.IsInRole("manage"),
+            _ => false
+        };
     }
 
     private static Task DeniedAsync(HttpContext http) =>

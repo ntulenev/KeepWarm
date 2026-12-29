@@ -33,6 +33,8 @@ internal sealed class Portal : WebApplicationFactory<Program>
         });
         _ = builder.UseSetting("Access:Admins:operator",
             new PasswordHasher<string>().HashPassword("", Password));
+        _ = builder.UseSetting("Access:Permissions:robot:0", "run");
+        _ = builder.UseSetting("Access:Permissions:robot:1", "manage");
         _ = builder.UseSetting("Access:Tokens:robot",
             Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Key))));
     }

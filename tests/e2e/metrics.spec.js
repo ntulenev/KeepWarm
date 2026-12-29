@@ -38,6 +38,32 @@ test("Durable metrics survive restart and follow shared retention", async ({page
         expect((await get("dashboard?portal=Other")).totals.failed).toBe(0);
         expect(summary.jobs[0].streak).toBe(1);
         expect(summary.history.days).toBe(7);
+        const reader = {Authorization:"Bearer " + app.reader};
+        const runner = {Authorization:"Bearer " + app.runner};
+        const endpoint = api + "jobs/" + saved.id;
+        for (const identity of [reader,runner]) {
+            expect((await page.request.get(endpoint,{headers:identity})).status()).toBe(403);
+            expect((await page.request.post(api + "jobs",{headers:identity,data:{}})).status()).toBe(403);
+            expect((await page.request.put(api + "settings/history",{headers:identity,data:{}})).status()).toBe(403);
+        }
+        expect((await page.request.post(endpoint+"/run",{headers:reader})).status()).toBe(403);
+        expect((await page.request.post(endpoint+"/run",{headers:runner})).status()).toBe(428);
+        const mcp = async (name,args={}) => {
+            const response = await page.request.post(app.url+"/mcp",{headers:{...reader,
+                Accept:"application/json, text/event-stream"},
+                data:{jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}}});
+            expect(response.status()).toBe(200);
+            const body = await response.text();
+            const result = JSON.parse(body.split(/\r?\n/).find(line => line.startsWith("data:"))?.slice(5) || body);
+            return JSON.parse(result.result.content[0].text);
+        };
+        expect((await mcp("weekly_summary")).totals).toMatchObject({rate:50,manual:1,scheduled:1});
+        expect((await mcp("history",{runId:id})).items[0].outcome).toBe("failure");
+        expect((await mcp("jobs",{jobId:saved.id})).code).toBe("forbidden");
+        expect((await mcp("command",{id:saved.id,action:"run",revision:1})).code).toBe("forbidden");
+        const changes = await mcp("changes");
+        expect(changes.items[0]).toMatchObject({actor:"agent:robot",action:"create",jobId:saved.id});
+        expect(JSON.stringify(changes)).not.toContain("hidden");
         expect((await get("runs/" + id)).outcome).toBe("failure");
         expect((await get("runs/" + old)).code).toBe(200);
         expect((await page.request.get(api+"settings/history",{headers})).status()).toBe(403);

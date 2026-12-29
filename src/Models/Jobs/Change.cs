@@ -30,6 +30,9 @@ namespace KeepWarm.Models;
 /// <param name="TypedName">
 /// Name typed to authorize outbound deletion.
 /// </param>
+/// <param name="ActorLabel">
+/// Non-secret principal for the change log.
+/// </param>
 public sealed record Change(
     string Action,
     JobId? Id,
@@ -39,4 +42,5 @@ public sealed record Change(
     string Fingerprint,
     string? Key,
     string? Confirmation,
-    string? TypedName);
+    string? TypedName,
+    string ActorLabel);
