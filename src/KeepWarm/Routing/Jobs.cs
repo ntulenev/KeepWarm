@@ -65,7 +65,7 @@ internal static class Jobs
         _ = app.MapPut("/api/settings/maintenance", async (WindowChange change, IHistory history,
             CancellationToken token) =>
         {
-            await history.MaintainAsync(change.Portal, change.Starts, change.Ends, token);
+            await history.MaintainAsync(new(change.Portal), change.Starts, change.Ends, token);
             return Results.NoContent();
         });
         _ = app.MapGet("/api/settings/history", async (int? days, IHistory history,
@@ -83,15 +83,18 @@ internal static class Jobs
         });
         _ = app.MapGet("/api/jobs", (ISchedules service, string? search, string? method,
             bool? enabled, string? outcome, string? portal) =>
-            Results.Ok(service.Read().Jobs.Where(j =>
-                (portal == null || j.Job.Spec.Portal == portal) &&
+        {
+            var group = PortalName.Filter(portal);
+            return Results.Ok(service.Read().Jobs.Where(j =>
+                (group == null || j.Job.Spec.Portal == group) &&
                 (method == null || j.Job.Spec.Payload.Method == method) &&
                 (enabled == null || j.Job.Spec.Enabled == enabled) &&
                 (outcome == null || (j.Latest?.Outcome ?? "never") == outcome) &&
                 (search == null || string.Join(' ', j.Job.Spec.Name.Value,
                     j.Job.Spec.Description.Value, j.Job.Spec.Target.Safe)
                     .Contains(search, StringComparison.OrdinalIgnoreCase)))
-                .Select(View.Job)));
+                .Select(View.Job));
+        });
         _ = app.MapGet("/api/jobs/{id:guid}", (Guid id, HttpContext http, ISchedules service) =>
         {
             var job = service.Read().Jobs.FirstOrDefault(j => j.Job.Id.Value == id)

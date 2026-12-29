@@ -73,7 +73,7 @@ public sealed record RunQuery(
             tie = key;
         }
         return new(period, JobId is { } job ? new JobId(job) : null,
-            runId is { } run ? new RunId(run) : null, Outcome, Trigger, Code, before, tie, Portal);
+            runId is { } run ? new RunId(run) : null, Outcome, Trigger, Code, before, tie, PortalName.Filter(Portal));
     }
 
     /// <summary>

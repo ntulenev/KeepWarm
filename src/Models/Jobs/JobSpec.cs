@@ -35,4 +35,4 @@ public sealed record JobSpec(
     RequestTimeout Timeout,
     bool Enabled,
     Payload Payload,
-    string Portal = PortalName.DEFAULT);
+    PortalName Portal = default);

@@ -10,6 +10,42 @@ namespace KeepWarm.Tests;
 public sealed class TimingTests
 {
     [Fact]
+    public void CrossJobUpdatesAndStaleRevisionsLeaveOriginalStateIntact()
+    {
+        var clock = new Clock();
+        var store = Create(clock);
+        var first = Add(store);
+        var second = Add(store);
+        var job = new Job(first, clock.Now);
+        var original = job.State;
+        _ = Assert.Throws<RejectedException>(() => job.Apply(first, clock.Now));
+        _ = Assert.Throws<RejectedException>(() => job.Apply(second with { Revision = new(2) }, clock.Now));
+        _ = Assert.Throws<ArgumentException>(() => store.Publish(first.Id, second));
+        _ = Assert.Throws<ArgumentException>(() => store.SetWindow(new("A"),
+            new(new("B"), clock.Now, clock.Now.AddHours(1))));
+        Assert.Equal(original, job.State);
+    }
+
+    [Fact]
+    public async Task HistoryPolicyRequiresCurrentValueAndReductionConfirmationAsync()
+    {
+        var clock = new Clock { Now = DateTimeOffset.UnixEpoch.AddDays(10) };
+        var store = Create(clock);
+        using var history = new Logic.History(store, new TestArchive(store), clock);
+        await history.InitializeAsync(CancellationToken.None);
+        var cancellation = CancellationToken.None;
+        var (Count, Cutoff) = await history.PreviewAsync(2, cancellation);
+        Assert.Equal(clock.Now.AddDays(-2), Cutoff);
+        var error = await Assert.ThrowsAsync<RejectedException>(() =>
+            history.SetAsync(2, 7, false, cancellation));
+        Assert.Equal("confirm_retention", error.Code);
+        _ = await history.SetAsync(2, 7, true, cancellation);
+        _ = await Assert.ThrowsAsync<RejectedException>(() => history.SetAsync(1, 7, true, cancellation));
+        var increased = await history.SetAsync(30, 2, false, cancellation);
+        Assert.Equal(Cutoff, increased.Cutoff(clock.Now));
+    }
+
+    [Fact]
     public void MaintenanceSkipsSlotsAndResumesOnTime()
     {
         var clock = new Clock();

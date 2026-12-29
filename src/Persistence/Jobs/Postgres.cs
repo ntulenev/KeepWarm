@@ -51,7 +51,7 @@ public sealed class Postgres : IStorage, IAsyncDisposable
                     new((string)reader["url"]), new((int)reader["interval_seconds"]),
                     new((int)reader["timeout_seconds"]), (bool)reader["enabled"],
                     new((string)reader["method"], reader["body"] as string,
-                        reader["content_type"] as string), (string)reader["portal"])));
+                        reader["content_type"] as string), new((string)reader["portal"]))));
         }
         return jobs;
     }
@@ -76,7 +76,7 @@ public sealed class Postgres : IStorage, IAsyncDisposable
             _ = command.Parameters.AddWithValue("url", after.Spec.Target.Address.OriginalString);
             _ = command.Parameters.AddWithValue("interval", after.Spec.Interval.Seconds);
             _ = command.Parameters.AddWithValue("timeout", after.Spec.Timeout.Seconds);
-            _ = command.Parameters.AddWithValue("portal", after.Spec.Portal);
+            _ = command.Parameters.AddWithValue("portal", after.Spec.Portal.Value);
             var payload = after.Spec.Payload;
             _ = command.Parameters.AddWithValue("method", payload.Method);
             _ = command.Parameters.AddWithValue("body", (object?)payload.Body ?? DBNull.Value);
@@ -116,7 +116,7 @@ public sealed class Postgres : IStorage, IAsyncDisposable
         while (await reader.ReadAsync(token))
         {
             changes.Add(new((long)reader["sequence"], new((DateTime)reader["changed"]),
-                (string)reader["actor"], (string)reader["action"], (Guid)reader["job_id"],
+                (string)reader["actor"], (string)reader["action"], new((Guid)reader["job_id"]),
                 (long)reader["revision"]));
         }
 

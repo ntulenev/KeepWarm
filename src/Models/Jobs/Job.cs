@@ -37,11 +37,15 @@ public sealed class Job
     public void Apply(Definition updated, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(updated);
+        if (updated.Id != State.Job.Id || updated.Revision.Value <= State.Job.Revision.Value)
+        {
+            throw new RejectedException("stale");
+        }
+
         var old = State.Job.Spec;
         var spec = updated.Spec;
         var keep = old.Payload == spec.Payload && old.Enabled == spec.Enabled &&
-            old.Interval.Seconds == spec.Interval.Seconds &&
-            old.Timeout.Seconds == spec.Timeout.Seconds &&
+            old.Interval == spec.Interval && old.Timeout == spec.Timeout &&
             old.Target.Address.OriginalString == spec.Target.Address.OriginalString;
         State = State with { Job = updated, Next = keep ? State.Next : First(spec, now) };
     }
@@ -164,6 +168,12 @@ public sealed class Job
     public void Restore(Health health)
     {
         ArgumentNullException.ThrowIfNull(health);
+        if (health.Job != State.Job.Id || health.Latest?.JobId != State.Job.Id ||
+            health.Streak < 0 || State.Active != null)
+        {
+            throw new ArgumentException("Incompatible job history.", nameof(health));
+        }
+
         State = State with
         {
             Latest = health.Latest,

@@ -18,6 +18,30 @@ public sealed record Retention(
     DateTimeOffset Floor)
 {
     /// <summary>
+    /// Validated number of whole days of history.
+    /// </summary>
+    public int Days { get; } = CheckedDays(Days);
+
+    /// <summary>
+    /// Calculates the irreversible boundary before applying a change.
+    /// </summary>
+    /// <param name="days">
+    /// Proposed days.
+    /// </param>
+    /// <param name="now">
+    /// Server timestamp.
+    /// </param>
+    /// <returns>
+    /// Earliest readable timestamp after the change.
+    /// </returns>
+    public DateTimeOffset Boundary(int days, DateTimeOffset now)
+    {
+        var proposed = now.AddDays(-CheckedDays(days));
+        var existing = Cutoff(now);
+        return proposed > existing ? proposed : existing;
+    }
+
+    /// <summary>
     /// Computes the oldest readable event.
     /// </summary>
     /// <param name="now">
@@ -42,6 +66,12 @@ public sealed record Retention(
         {
             throw new InvalidFieldException("days", "Choose 1 to 365 whole days.");
         }
+    }
+
+    private static int CheckedDays(int days)
+    {
+        Validate(days);
+        return days;
     }
 
     /// <summary>

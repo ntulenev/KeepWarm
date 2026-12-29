@@ -127,7 +127,7 @@ public interface IHistory
     /// <param name="token">
     /// Cancellation.
     /// </param>
-    Task MaintainAsync(string portal, DateTimeOffset? starts, DateTimeOffset? ends, CancellationToken token);
+    Task MaintainAsync(PortalName portal, DateTimeOffset? starts, DateTimeOffset? ends, CancellationToken token);
 
     /// <summary>
     /// Reads incident settings.

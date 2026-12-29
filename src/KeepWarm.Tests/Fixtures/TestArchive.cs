@@ -9,8 +9,8 @@ internal sealed class TestArchive(IRegistry registry) : IArchive
 {
     public Task<Retention> PolicyAsync(CancellationToken token) => Task.FromResult(_policy);
 
-    public Task<Retention> ChangeAsync(int days, int expected, DateTimeOffset now,
-        CancellationToken token) => Task.FromResult(_policy = _policy with { Days = days });
+    public Task<Retention> ChangeAsync(int days, int expected, DateTimeOffset boundary,
+        CancellationToken token) => Task.FromResult(_policy = new Retention(days, _policy.Coverage, boundary));
 
     public Task<long> CountAsync(DateTimeOffset before, CancellationToken token) => Task.FromResult(0L);
 
@@ -54,7 +54,7 @@ internal sealed class TestArchive(IRegistry registry) : IArchive
     public Task<ImmutableArray<Maintenance>> WindowsAsync(CancellationToken token) =>
         Task.FromResult(ImmutableArray<Maintenance>.Empty);
 
-    public Task WindowAsync(string portal, Maintenance? window, CancellationToken token) =>
+    public Task WindowAsync(PortalName portal, Maintenance? window, CancellationToken token) =>
         Task.CompletedTask;
 
     public Task<AlertRule> AlertsAsync(CancellationToken token) =>
@@ -64,7 +64,7 @@ internal sealed class TestArchive(IRegistry registry) : IArchive
 
     public Task<Notice?> ClaimAsync(CancellationToken token) => Task.FromResult<Notice?>(null);
 
-    public Task AcknowledgeAsync(Guid id, bool success, CancellationToken token) => Task.CompletedTask;
+    public Task AcknowledgeAsync(RunId id, bool success, CancellationToken token) => Task.CompletedTask;
 
     public Task ProbeAsync(CancellationToken token) => Task.CompletedTask;
 

@@ -19,8 +19,8 @@ namespace KeepWarm.Models;
 /// Completion timestamp.
 /// </param>
 public sealed record Notice(
-    Guid EventId,
-    Guid JobId,
-    string Portal,
+    RunId EventId,
+    JobId JobId,
+    PortalName Portal,
     string Kind,
     DateTimeOffset Time);

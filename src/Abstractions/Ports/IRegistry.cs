@@ -121,5 +121,5 @@ public interface IRegistry
     /// <param name="window">
     /// New time bounds or null to resume.
     /// </param>
-    void SetWindow(string portal, Maintenance? window);
+    void SetWindow(PortalName portal, Maintenance? window);
 }

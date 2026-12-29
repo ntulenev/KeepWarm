@@ -145,9 +145,7 @@ public sealed class History : IHistory, IDisposable
     public async Task<(long Count, DateTimeOffset Cutoff)> PreviewAsync(int days,
         CancellationToken token)
     {
-        Retention.Validate(days);
-        var now = _clock.GetUtcNow();
-        var cutoff = (_policy with { Days = Math.Min(days, _policy.Days) }).Cutoff(now);
+        var cutoff = _policy.Boundary(days, _clock.GetUtcNow());
         return (await _archive.CountAsync(cutoff, token), cutoff);
     }
 
@@ -169,7 +167,7 @@ public sealed class History : IHistory, IDisposable
                 throw new RejectedException("confirm_retention");
             }
 
-            _policy = await _archive.ChangeAsync(days, expected, _clock.GetUtcNow(), token);
+            _policy = await _archive.ChangeAsync(days, expected, _policy.Boundary(days, _clock.GetUtcNow()), token);
             _registry.Configure(_policy);
             return _policy;
         }
@@ -194,12 +192,11 @@ public sealed class History : IHistory, IDisposable
     }
 
     /// <inheritdoc/>
-    public async Task MaintainAsync(string portal, DateTimeOffset? starts, DateTimeOffset? ends,
+    public async Task MaintainAsync(PortalName portal, DateTimeOffset? starts, DateTimeOffset? ends,
         CancellationToken token)
     {
-        var name = PortalName.Parse(portal);
         var snapshot = _registry.Read();
-        if (!snapshot.Jobs.Any(j => j.Job.Spec.Portal == name) && ends != null)
+        if (!snapshot.Jobs.Any(j => j.Job.Spec.Portal == portal) && ends != null)
         {
             throw new RejectedException("missing");
         }
@@ -213,13 +210,13 @@ public sealed class History : IHistory, IDisposable
                 throw new InvalidFieldException("ends", "Choose a future end after the start.");
             }
 
-            window = new(name, start.ToUniversalTime(), end.ToUniversalTime());
+            window = new(portal, start, end);
         }
         await _changes.WaitAsync(token);
         try
         {
-            await _archive.WindowAsync(name, window, token);
-            _registry.SetWindow(name, window);
+            await _archive.WindowAsync(portal, window, token);
+            _registry.SetWindow(portal, window);
         }
         finally { _ = _changes.Release(); }
     }

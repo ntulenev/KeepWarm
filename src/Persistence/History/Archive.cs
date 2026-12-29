@@ -35,7 +35,7 @@ public sealed class Archive : IArchive, IAsyncDisposable
     }
 
     /// <inheritdoc/>
-    public async Task<Retention> ChangeAsync(int days, int expected, DateTimeOffset now,
+    public async Task<Retention> ChangeAsync(int days, int expected, DateTimeOffset boundary,
         CancellationToken token)
     {
         await using var query = _pool.CreateCommand("""
@@ -46,7 +46,7 @@ public sealed class Archive : IArchive, IAsyncDisposable
             """);
         _ = query.Parameters.AddWithValue("days", days);
         _ = query.Parameters.AddWithValue("expected", expected);
-        _ = query.Parameters.AddWithValue("boundary", now.AddDays(-Math.Min(days, expected)));
+        _ = query.Parameters.AddWithValue("boundary", boundary);
         return await ReadPolicyAsync(query, token);
     }
 
@@ -83,7 +83,7 @@ public sealed class Archive : IArchive, IAsyncDisposable
             method = r.Method,
             safe_url = r.Url,
             timeout_seconds = r.Timeout,
-            portal = r.Portal
+            portal = r.Portal.Value
         });
         _ = command.Parameters.AddWithValue("rows", JsonSerializer.Serialize(rows));
         _ = await command.ExecuteNonQueryAsync(token);
@@ -267,7 +267,7 @@ public sealed class Archive : IArchive, IAsyncDisposable
         var windows = ImmutableArray.CreateBuilder<Maintenance>();
         while (await reader.ReadAsync(token))
         {
-            windows.Add(new((string)reader["portal"], Timestamp(reader, "starts")!.Value,
+            windows.Add(new(new((string)reader["portal"]), Timestamp(reader, "starts")!.Value,
                 Timestamp(reader, "ends")!.Value));
         }
 
@@ -275,10 +275,10 @@ public sealed class Archive : IArchive, IAsyncDisposable
     }
 
     /// <inheritdoc/>
-    public async Task WindowAsync(string portal, Maintenance? window, CancellationToken token)
+    public async Task WindowAsync(PortalName portal, Maintenance? window, CancellationToken token)
     {
         await using var query = _pool.CreateCommand();
-        _ = query.Parameters.AddWithValue("portal", portal);
+        _ = query.Parameters.AddWithValue("portal", portal.Value);
         query.CommandText = "DELETE FROM keepwarm_maintenance WHERE portal=@portal";
         if (window != null)
         {
@@ -344,16 +344,17 @@ public sealed class Archive : IArchive, IAsyncDisposable
             return null;
         }
 
-        return new((Guid)reader["event_id"], (Guid)reader["job_id"], (string)reader["portal"],
+        return new(new((Guid)reader["event_id"]), new((Guid)reader["job_id"]),
+            new((string)reader["portal"]),
             (string)reader["kind"], Timestamp(reader, "event_time")!.Value);
     }
 
     /// <inheritdoc/>
-    public async Task AcknowledgeAsync(Guid id, bool success, CancellationToken token)
+    public async Task AcknowledgeAsync(RunId id, bool success, CancellationToken token)
     {
         await using var query = _pool.CreateCommand(
             "UPDATE keepwarm_notifications SET delivered=@success WHERE event_id=@id");
-        _ = query.Parameters.AddWithValue("id", id);
+        _ = query.Parameters.AddWithValue("id", id.Value);
         _ = query.Parameters.AddWithValue("success", success);
         _ = await query.ExecuteNonQueryAsync(token);
     }
@@ -408,7 +409,7 @@ public sealed class Archive : IArchive, IAsyncDisposable
             (string)row["method"], (string)row["safe_url"], (int)row["timeout_seconds"],
             Timestamp(row, "due"), Timestamp(row, "started"), Timestamp(row, "finished"),
             skipped ? null : new(row["code"] as int?, reason, (long)row["duration_ms"]),
-            skipped ? reason : null, (bool)row["recovery"], (string)row["portal"]);
+            skipped ? reason : null, (bool)row["recovery"], new((string)row["portal"]));
     }
 
     private static string Conditions(NpgsqlCommand command, HistoryFilter filter)
@@ -426,10 +427,10 @@ public sealed class Archive : IArchive, IAsyncDisposable
             where += " AND event_id=@run";
             _ = command.Parameters.AddWithValue("run", run.Value);
         }
-        if (filter.Portal != null)
+        if (filter.Portal is { } portal)
         {
             where += " AND portal=@portal";
-            _ = command.Parameters.AddWithValue("portal", filter.Portal);
+            _ = command.Parameters.AddWithValue("portal", portal.Value);
         }
         if (filter.Outcome != null)
         {
