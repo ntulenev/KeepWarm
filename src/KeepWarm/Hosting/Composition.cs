@@ -70,6 +70,10 @@ internal static class Composition
                     MaxResponseDrainSize = 0,
                     ConnectCallback = sp.GetRequiredService<IConnector>().OpenAsync
                 });
+        _ = services.AddSingleton<IArchive, Archive>();
+        _ = services.AddSingleton<IHistory, History>();
+        _ = services.AddHostedService<MetricWriter>();
+        _ = services.AddHostedService<HistoryCleanup>();
         _ = services.AddHostedService<Worker>();
         _ = services.AddDataProtection().UseEphemeralDataProtectionProvider();
         _ = services.AddAntiforgery(options =>

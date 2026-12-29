@@ -27,6 +27,7 @@ internal sealed class Portal : WebApplicationFactory<Program>
         _ = builder.ConfigureServices(services =>
         {
             _ = services.AddSingleton<IStorage, TestStorage>();
+            _ = services.AddSingleton<IArchive, TestArchive>();
             _ = services.AddSingleton<IPolicy, FixturePolicy>();
             _ = services.AddSingleton<IConnector, FixturePolicy>();
         });

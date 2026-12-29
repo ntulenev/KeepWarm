@@ -146,6 +146,35 @@ public sealed class Job
         return run;
     }
 
+    /// <summary>
+    /// Restores retained health without disturbing cadence or claims.
+    /// </summary>
+    /// <param name="health">
+    /// Previous job health.
+    /// </param>
+    public void Restore(Health health)
+    {
+        ArgumentNullException.ThrowIfNull(health);
+        State = State with
+        {
+            Latest = health.Latest, Success = health.Success,
+            Failure = health.Failure, Streak = health.Streak
+        };
+    }
+
+    /// <summary>
+    /// Hides stale lifetime values past the retention window.
+    /// </summary>
+    /// <param name="cutoff">
+    /// Earliest valid timestamp.
+    /// </param>
+    public void Expire(DateTimeOffset cutoff)
+    {
+        if (State.Success < cutoff) State = State with { Success = null };
+        if (State.Failure < cutoff) State = State with { Failure = null, Streak = 0 };
+        if (State.Latest?.Time < cutoff) State = State with { Latest = null };
+    }
+
     private static DateTimeOffset? First(JobSpec spec, DateTimeOffset now) =>
         spec.Enabled ? now.AddSeconds(spec.Interval.Seconds) : null;
 }

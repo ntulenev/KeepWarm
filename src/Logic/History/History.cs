@@ -1,0 +1,196 @@
+using System.Collections.Immutable;
+using KeepWarm.Abstractions.Application;
+using KeepWarm.Abstractions.Ports;
+using KeepWarm.Models;
+
+namespace KeepWarm.Logic;
+
+/// <summary>
+/// Keeps metric I/O and cleanup off the scheduler lock.
+/// </summary>
+public sealed class History : IHistory, IDisposable
+{
+    /// <summary>
+    /// Connects the live event buffer to durable storage.
+    /// </summary>
+    /// <param name="registry">
+    /// Scheduler state.
+    /// </param>
+    /// <param name="archive">
+    /// Metrics storage.
+    /// </param>
+    /// <param name="clock">
+    /// Shared server clock.
+    /// </param>
+    public History(IRegistry registry, IArchive archive, TimeProvider clock)
+    {
+        _registry = registry;
+        _archive = archive;
+        _clock = clock;
+    }
+
+    /// <inheritdoc/>
+    public HistoryStatus Status
+    {
+        get
+        {
+            lock (_gate)
+                return new(_policy, _registry.Pending + _inFlight, _registry.Dropped,
+                    _failed, _cleaned, _deleted, _cleanupFailed);
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task InitializeAsync(CancellationToken token)
+    {
+        _policy = await _archive.PolicyAsync(token);
+        _registry.Configure(_policy);
+        var cutoff = _policy.Cutoff(_clock.GetUtcNow());
+        foreach (var item in await _archive.RestoreAsync(cutoff, token))
+            _registry.Restore(item);
+        _ready.TrySetResult();
+    }
+
+    /// <inheritdoc/>
+    public async Task DrainAsync(CancellationToken token)
+    {
+        await _ready.Task.WaitAsync(token);
+        const int batchSize = 128;
+        var batch = new List<Run>(batchSize);
+        try
+        {
+            while (true)
+            {
+                if (batch.Count == 0) batch.Add(await _registry.DequeueAsync(token));
+                Fill(batch, batchSize);
+                try { await CommitAsync(batch, token); }
+                catch (Exception) when (!token.IsCancellationRequested)
+                {
+                    lock (_gate) _failed = true;
+                    await Task.Delay(_retry, _clock, token);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            using var grace = new CancellationTokenSource(_shutdown);
+            try
+            {
+                do
+                {
+                    Fill(batch, batchSize);
+                    if (batch.Count == 0) break;
+                    await CommitAsync(batch, grace.Token);
+                } while (!grace.IsCancellationRequested);
+            }
+            catch (Exception) { lock (_gate) _failed = true; }
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task CleanAsync(CancellationToken token)
+    {
+        await _ready.Task.WaitAsync(token);
+        try
+        {
+            var deleted = await _archive.PurgeAsync(_policy.Cutoff(_clock.GetUtcNow()), token);
+            lock (_gate)
+            {
+                _cleaned = _clock.GetUtcNow();
+                _deleted = deleted;
+                _cleanupFailed = false;
+            }
+        }
+        catch (Exception) when (!token.IsCancellationRequested)
+        {
+            lock (_gate) _cleanupFailed = true;
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task<(long Count, DateTimeOffset Cutoff)> PreviewAsync(int days,
+        CancellationToken token)
+    {
+        Retention.Validate(days);
+        var now = _clock.GetUtcNow();
+        var cutoff = (_policy with { Days = Math.Min(days, _policy.Days) }).Cutoff(now);
+        return (await _archive.CountAsync(cutoff, token), cutoff);
+    }
+
+    /// <inheritdoc/>
+    public async Task<Retention> SetAsync(int days, int expected, bool confirmed,
+        CancellationToken token)
+    {
+        Retention.Validate(days);
+        await _changes.WaitAsync(token);
+        try
+        {
+            if (_policy.Days != expected) throw new RejectedException("stale");
+            if (days < expected && !confirmed)
+                throw new RejectedException("confirm_retention");
+            _policy = await _archive.ChangeAsync(days, expected, _clock.GetUtcNow(), token);
+            _registry.Configure(_policy);
+            return _policy;
+        }
+        finally { _ = _changes.Release(); }
+    }
+
+    /// <inheritdoc/>
+    public Task<ImmutableArray<Run>> PageAsync(HistoryFilter filter, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        var cutoff = _policy.Cutoff(_clock.GetUtcNow());
+        return _archive.PageAsync(Restrict(filter, cutoff), token);
+    }
+
+    /// <inheritdoc/>
+    public Task<Report> ReportAsync(HistoryFilter filter, IReadOnlyList<JobId> jobs,
+        CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        var cutoff = _policy.Cutoff(_clock.GetUtcNow());
+        return _archive.MeasureAsync(Restrict(filter, cutoff), cutoff, jobs, token);
+    }
+
+    /// <inheritdoc/>
+    public void Dispose() => _changes.Dispose();
+
+    private static HistoryFilter Restrict(HistoryFilter filter, DateTimeOffset cutoff) =>
+        filter.Period.From < cutoff
+            ? filter with { Period = filter.Period with { From = cutoff } } : filter;
+
+    private void Fill(List<Run> batch, int size)
+    {
+        while (batch.Count < size && _registry.TryDequeue(out var next))
+            batch.Add(next!);
+        lock (_gate) _inFlight = batch.Count;
+    }
+
+    private async Task CommitAsync(List<Run> batch, CancellationToken token)
+    {
+        var cutoff = _policy.Cutoff(_clock.GetUtcNow());
+        _ = batch.RemoveAll(r => r.Time < cutoff);
+        if (batch.Count != 0) await _archive.AppendAsync(batch, token);
+        batch.Clear();
+        lock (_gate)
+        {
+            _inFlight = 0;
+            _failed = false;
+        }
+    }
+
+    private static readonly TimeSpan _retry = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _shutdown = TimeSpan.FromSeconds(10);
+    private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly SemaphoreSlim _changes = new(1,1);
+    private readonly Lock _gate = new();
+    private readonly IRegistry _registry;
+    private readonly IArchive _archive;
+    private readonly TimeProvider _clock;
+    private volatile Retention _policy = new(Retention.DefaultDays, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
+    private int _inFlight;
+    private bool _failed;
+    private bool _cleanupFailed;
+    private long _deleted;
+    private DateTimeOffset? _cleaned;
+}

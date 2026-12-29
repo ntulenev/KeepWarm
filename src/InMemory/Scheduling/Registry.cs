@@ -29,6 +29,8 @@ public sealed class Registry : IRegistry
         _limits = options.Value;
         _start = _heartbeat = _coverage = clock.GetUtcNow();
         _queue = Channel.CreateBounded<Attempt>(_limits.Workers);
+        _pending = Channel.CreateBounded<Run>(_limits.History);
+        _policy = new(1, _start, DateTimeOffset.UnixEpoch);
     }
 
     /// <inheritdoc/>
@@ -89,7 +91,7 @@ public sealed class Registry : IRegistry
                 }
 
                 var attempt = job.Claim(now, _active < _limits.Workers,
-                    manual != null, now - _retention, Append);
+                    manual != null, _policy.Cutoff(now), Append);
                 if (attempt == null)
                 {
                     continue;
@@ -144,10 +146,43 @@ public sealed class Registry : IRegistry
         }
     }
 
+    /// <inheritdoc/>
+    public void Configure(Retention policy)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        lock (_gate)
+        {
+            _policy = policy;
+            Prune(_clock.GetUtcNow());
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Restore(Health health)
+    {
+        ArgumentNullException.ThrowIfNull(health);
+        lock (_gate)
+            if (_jobs.TryGetValue(health.Job, out var job)) job.Restore(health);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<Run> DequeueAsync(CancellationToken token) =>
+        _pending.Reader.ReadAsync(token);
+
+    /// <inheritdoc/>
+    public bool TryDequeue(out Run? item) => _pending.Reader.TryRead(out item);
+
+    /// <inheritdoc/>
+    public int Pending => _pending.Reader.Count;
+
+    /// <inheritdoc/>
+    public long Dropped => Interlocked.Read(ref _dropped);
+
     private void Append(Run run)
     {
+        if (!_pending.Writer.TryWrite(run)) Interlocked.Increment(ref _dropped);
         _ = _history.Add(run);
-        if (_history.Count <= _limits.History)
+        if (_history.Count <= Math.Min(RECENT, _limits.History))
         {
             return;
         }
@@ -162,13 +197,18 @@ public sealed class Registry : IRegistry
 
     private void Prune(DateTimeOffset now)
     {
-        while (_history.Min is { } first && first.Time < now - _retention)
+        var cutoff = _policy.Cutoff(now);
+        foreach (var job in _jobs.Values) job.Expire(cutoff);
+        while (_history.Min is { } first && first.Time < cutoff)
         {
             _ = _history.Remove(first);
         }
     }
 
-    private static readonly TimeSpan _retention = TimeSpan.FromHours(24);
+    private const int RECENT = 256;
+    private readonly Channel<Run> _pending;
+    private Retention _policy;
+    private long _dropped;
     private readonly Guid _instance = Guid.NewGuid();
     private readonly DateTimeOffset _start;
     private readonly TimeProvider _clock;

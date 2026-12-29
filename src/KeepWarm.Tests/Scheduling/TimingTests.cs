@@ -10,6 +10,36 @@ namespace KeepWarm.Tests;
 public sealed class TimingTests
 {
     [Fact]
+    public async Task HistoryRetriesStorageWithoutRedispatchingAndKeepsTheBoundaryAsync()
+    {
+        var clock = new Clock();
+        var store = Create(clock);
+        var job = Add(store);
+        var archive = new TestArchive(store) { Offline = true };
+        using var history = new Logic.History(store, archive, clock);
+        await history.InitializeAsync(CancellationToken.None);
+        var attempt = store.Dispatch(job.Id)!;
+        store.Finish(attempt, new(503, "http", 12));
+        using var stop = new CancellationTokenSource();
+        var writer = history.DrainAsync(stop.Token);
+        Assert.True(history.Status.WriteFailed);
+        await history.CleanAsync(CancellationToken.None);
+        Assert.True(history.Status.CleanupFailed);
+        archive.Offline = false;
+        await stop.CancelAsync();
+        await writer;
+        Assert.Equal(attempt.Id, Assert.Single(archive.Writes));
+        Assert.False(history.Status.WriteFailed);
+        await history.CleanAsync(CancellationToken.None);
+        Assert.False(history.Status.CleanupFailed);
+        clock.Now = clock.Now.AddDays(7);
+        Assert.Single(store.Read().Runs);
+        clock.Now = clock.Now.AddTicks(1);
+        Assert.Empty(store.Read().Runs);
+        Assert.Null(Assert.Single(store.Read().Jobs).Latest);
+    }
+
+    [Fact]
     public async Task CadenceIsIndependentOfBusySlotsAndManualAttemptsAsync()
     {
         var clock = new Clock();

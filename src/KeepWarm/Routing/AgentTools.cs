@@ -23,8 +23,12 @@ internal sealed class AgentTools
     /// <param name="service">
     /// Application boundary.
     /// </param>
-    public AgentTools(IHttpContextAccessor http, ISchedules service)
+    /// <param name="history">
+    /// Durable run queries.
+    /// </param>
+    public AgentTools(IHttpContextAccessor http, ISchedules service, IHistory history)
     {
+        _history = history;
         _http = http;
         _service = service;
     }
@@ -40,12 +44,14 @@ internal sealed class AgentTools
     /// </returns>
     [McpServerTool(Name = "jobs", ReadOnly = true)]
     [Description("Inspect schedules. Supply jobId only to retrieve editable settings.")]
-    public object Jobs(Guid? jobId = null)
+    public async Task<object> JobsAsync(Guid? jobId = null)
     {
         var state = _service.Read();
         if (jobId == null)
         {
-            return View.Dashboard(state);
+            return await Jobs.SummaryAsync(state, _history,
+                new(null, null, null, null, null, null, null), null,
+                _http.HttpContext!.RequestAborted);
         }
 
         var job = state.Jobs.FirstOrDefault(j => j.Job.Id.Value == jobId);
@@ -66,16 +72,13 @@ internal sealed class AgentTools
     /// </returns>
     [McpServerTool(Name = "history", ReadOnly = true)]
     [Description("Inspect recent attempts and skipped slots. Filter by jobId or runId.")]
-    public object History(Guid? jobId = null, Guid? runId = null)
+    public async Task<object> HistoryAsync(Guid? jobId = null, Guid? runId = null)
     {
-        const int pageSize = 100;
         var state = _service.Read();
-        return state.Jobs.Select(j => j.Active).OfType<Run>()
-            .Concat(state.Runs.Reverse())
-            .Where(r => jobId == null || r.JobId.Value == jobId)
-            .Where(r => runId == null || r.Id.Value == runId)
-            .Take(pageSize).Select(r => View.Event(r,
-                !state.Jobs.Any(j => j.Job.Id == r.JobId))).ToArray();
+        var filter = new RunQuery(jobId, null, null, null, null, null, null)
+            .Filter(state.Now, "7d", runId);
+        var rows = await _history.PageAsync(filter, _http.HttpContext!.RequestAborted);
+        return RunQuery.Page(state, filter, rows);
     }
 
     /// <summary>
@@ -135,6 +138,7 @@ internal sealed class AgentTools
         catch (RejectedException error) { return new { error.Code }; }
     }
 
+    private readonly IHistory _history;
     private readonly IHttpContextAccessor _http;
     private readonly ISchedules _service;
 }

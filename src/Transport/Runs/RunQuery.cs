@@ -36,47 +36,72 @@ public sealed record RunQuery(
     string? Cursor)
 {
     /// <summary>
-    /// Reads one newest-first page using event time and identifier.
+    /// Validates the range and decodes a stable composite cursor.
+    /// </summary>
+    /// <param name="now">
+    /// Current UTC instant.
+    /// </param>
+    /// <param name="window">
+    /// Optional preset.
+    /// </param>
+    /// <param name="runId">
+    /// Direct event lookup.
+    /// </param>
+    /// <returns>
+    /// Storage query.
+    /// </returns>
+    public HistoryFilter Filter(DateTimeOffset now, string? window = null, Guid? runId = null)
+    {
+        var until = To?.ToUniversalTime() ?? now;
+        var period = runId != null ? new Period(DateTimeOffset.UnixEpoch, now, TimeSpan.FromDays(1))
+            : From != null ? Period.Custom(From.Value, until) : Period.Select(window, until);
+        DateTimeOffset? before = null;
+        Guid? tie = null;
+        if (Cursor != null)
+        {
+            if (Cursor.Split('.') is not [var instant, var id] ||
+                !long.TryParse(instant, out var ticks) || !Guid.TryParse(id, out var key)
+                || ticks < 0 || ticks > DateTimeOffset.MaxValue.Ticks)
+            {
+                throw new InvalidFieldException("cursor", "Invalid history cursor.");
+            }
+            before = new DateTimeOffset(ticks, TimeSpan.Zero);
+            tie = key;
+        }
+        return new(period, JobId is { } job ? new JobId(job) : null,
+            runId is { } run ? new RunId(run) : null, Outcome, Trigger, Code, before, tie);
+    }
+
+    /// <summary>
+    /// Renders a bounded page in descending order.
     /// </summary>
     /// <param name="snapshot">
     /// Current server state.
     /// </param>
+    /// <param name="filter">
+    /// Validated range.
+    /// </param>
+    /// <param name="page">
+    /// Matching events with a lookahead row.
+    /// </param>
     /// <returns>
-    /// Paged records with the next cursor.
+    /// Redacted results and continuation cursor.
     /// </returns>
-    public object Page(Snapshot snapshot)
+    public static object Page(Snapshot snapshot, HistoryFilter filter, IReadOnlyList<Run> page)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        const int pageSize = 100;
-        var until = To ?? snapshot.Now;
-        var since = From ?? until.AddHours(-1);
-        var events = snapshot.Runs.Reverse()
-            .Where(r => r.Time >= since && r.Time < until)
-            .Where(r => JobId == null || r.JobId.Value == JobId)
-            .Where(r => Outcome == null || r.Outcome == Outcome)
-            .Where(r => Code == null || r.Result?.Code == Code)
-            .Where(r => Trigger == null || Trigger == (r.Due == null ? "manual" : "scheduled"));
-        if (Cursor != null)
-        {
-            if (Cursor.Split('.') is not [var instant, var id] ||
-                !long.TryParse(instant, out var ticks) || !Guid.TryParse(id, out var key))
-            {
-                throw new InvalidFieldException("cursor", "Invalid history cursor.");
-            }
-
-            events = events.Where(r => r.Time.UtcTicks < ticks ||
-                (r.Time.UtcTicks == ticks && r.Id.Value.CompareTo(key) < 0));
-        }
-        var page = events.Take(pageSize + 1).ToArray();
+        ArgumentNullException.ThrowIfNull(filter);
+        ArgumentNullException.ThrowIfNull(page);
+        const int pageSize = HistoryFilter.PageSize;
         var last = page.Take(pageSize).LastOrDefault();
         var live = snapshot.Jobs.Select(j => j.Job.Id).ToHashSet();
         return new
         {
             snapshot.Instance,
-            from = since,
-            to = until,
+            filter.Period.From,
+            filter.Period.To,
             items = page.Take(pageSize).Select(r => View.Event(r, !live.Contains(r.JobId))),
-            cursor = page.Length > pageSize ? $"{last!.Time.UtcTicks}.{last.Id.Value}" : null
+            cursor = page.Count > pageSize ? $"{last!.Time.UtcTicks}.{last.Id.Value}" : null
         };
     }
 }

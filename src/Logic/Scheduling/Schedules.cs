@@ -26,14 +26,18 @@ public sealed class Schedules : ISchedules, IScheduler, IDisposable
     /// <param name="options">
     /// Host limits.
     /// </param>
+    /// <param name="history">
+    /// Restores retained health before accepting work.
+    /// </param>
     public Schedules(IRegistry registry, IStorage storage, IPolicy policy,
-        IOptions<Limits> options)
+        IOptions<Limits> options, IHistory history)
     {
         ArgumentNullException.ThrowIfNull(options);
         _registry = registry;
         _storage = storage;
         _policy = policy;
         _limit = options.Value.Jobs;
+        _history = history;
     }
 
     /// <inheritdoc/>
@@ -49,6 +53,7 @@ public sealed class Schedules : ISchedules, IScheduler, IDisposable
         {
             _registry.Publish(job.Id, job);
         }
+        await _history.InitializeAsync(token);
     }
 
     /// <inheritdoc/>
@@ -169,6 +174,7 @@ public sealed class Schedules : ISchedules, IScheduler, IDisposable
 
     private readonly Approvals _approvals = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly IHistory _history;
     private readonly IRegistry _registry;
     private readonly IStorage _storage;
     private readonly IPolicy _policy;

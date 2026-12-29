@@ -142,40 +142,42 @@ public static class View
     /// <param name="snapshot">
     /// State at cutoff.
     /// </param>
-    /// <param name="window">
-    /// Requested duration.
+    /// <param name="filter">
+    /// Requested range.
     /// </param>
-    /// <param name="jobId">
-    /// Optional job filter.
+    /// <param name="report">
+    /// Retained aggregates.
+    /// </param>
+    /// <param name="status">
+    /// Persistence diagnostics.
     /// </param>
     /// <returns>
     /// Dashboard data.
     /// </returns>
-    public static object Dashboard(Snapshot snapshot, string? window = null, Guid? jobId = null)
+    public static object Dashboard(Snapshot snapshot, HistoryFilter filter, Report report,
+        HistoryStatus status)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        var period = Period.Select(window, snapshot.Now);
-        var jobs = snapshot.Jobs.Where(j => jobId == null ||
-            j.Job.Id.Value == jobId).ToArray();
-        var events = snapshot.Runs.Where(period.Includes)
-            .Where(r => jobId == null || r.JobId.Value == jobId).ToArray();
-        var byJob = events.Reverse().ToLookup(r => r.JobId);
-        var byBucket = events.ToLookup(r => r.Time.UtcTicks / period.Step.Ticks);
+        ArgumentNullException.ThrowIfNull(filter);
+        ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(status);
+        var period = filter.Period;
+        var jobs = snapshot.Jobs.Where(j => filter.Job == null || j.Job.Id == filter.Job).ToArray();
+        var byJob = report.Marks.ToLookup(r => r.JobId);
+        var byBucket = report.Buckets.ToDictionary(b => b.Key);
         var chart = new List<object>();
         for (var start = period.From; start < period.To;)
         {
-            var key = start.UtcTicks / period.Step.Ticks;
-            var end = new DateTimeOffset((key + 1) * period.Step.Ticks, TimeSpan.Zero);
-            if (end > period.To)
-            {
-                end = period.To;
-            }
-
-            var stats = Statistics.Measure(byBucket[key]);
+            var key = (long)Math.Floor((start - DateTimeOffset.UnixEpoch) / period.Step);
+            var end = DateTimeOffset.UnixEpoch.AddTicks((key + 1) * period.Step.Ticks);
+            if (end > period.To) end = period.To;
+            var stats = byBucket.GetValueOrDefault(key) ?? new Bucket(key, 0, 0, 0);
             chart.Add(new { start, end, stats.Success, stats.Failed, stats.Skipped });
             start = end;
         }
-        var totals = Statistics.Measure(events);
+        var totals = report.Totals;
+        var cutoff = status.Policy.Cutoff(snapshot.Now);
+        var coverage = status.Policy.Coverage > cutoff ? status.Policy.Coverage : cutoff;
         return new
         {
             snapshot.Instance,
@@ -184,11 +186,15 @@ public static class View
             snapshot.Heartbeat,
             period.From,
             period.To,
-            snapshot.Coverage,
-            partial = snapshot.Coverage > period.From,
-            oldest = snapshot.Runs.FirstOrDefault()?.Time,
+            coverage,
+            partial = coverage > period.From || status.Dropped > 0 || status.WriteFailed,
+            history = new { status.Policy.Days, cutoff, status.Pending, status.Dropped,
+                status.WriteFailed, status.CleanupFailed, status.LastCleanup, status.Deleted },
+            report.Oldest,
             totals = new
             {
+                report.Manual,
+                report.Scheduled,
                 totals.Success,
                 totals.Failed,
                 totals.Skipped,
@@ -200,7 +206,7 @@ public static class View
             },
             chart,
             jobs = jobs.Select(j => Row(j, byJob[j.Job.Id])),
-            filters = snapshot.Runs.Reverse().DistinctBy(r => r.JobId)
+            filters = report.Marks.DistinctBy(r => r.JobId)
                 .Select(r => new { id = r.JobId.Value, r.Name })
         };
     }

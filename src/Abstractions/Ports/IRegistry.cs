@@ -63,4 +63,52 @@ public interface IRegistry
     /// Stops accepting claims and cancels work still waiting for a worker.
     /// </summary>
     void StopDispatch();
+
+    /// <summary>
+    /// Sets the active retention boundary.
+    /// </summary>
+    /// <param name="policy">
+    /// Current global retention.
+    /// </param>
+    void Configure(Retention policy);
+
+    /// <summary>
+    /// Rehydrates a job's retained health.
+    /// </summary>
+    /// <param name="health">
+    /// Previous results.
+    /// </param>
+    void Restore(Health health);
+
+    /// <summary>
+    /// Returns a queued event, waiting if needed.
+    /// </summary>
+    /// <param name="token">
+    /// Host cancellation.
+    /// </param>
+    /// <returns>
+    /// Next redacted event.
+    /// </returns>
+    ValueTask<Run> DequeueAsync(CancellationToken token);
+
+    /// <summary>
+    /// Takes another event if ready.
+    /// </summary>
+    /// <param name="item">
+    /// Next event.
+    /// </param>
+    /// <returns>
+    /// Whether an event was available.
+    /// </returns>
+    bool TryDequeue(out Run? item);
+
+    /// <summary>
+    /// Records awaiting persistence.
+    /// </summary>
+    int Pending { get; }
+
+    /// <summary>
+    /// Number of events lost to buffer saturation.
+    /// </summary>
+    long Dropped { get; }
 }

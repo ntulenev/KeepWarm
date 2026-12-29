@@ -112,6 +112,11 @@ internal static class Sessions
             return;
         }
 
+        if (bearer && request.Path.StartsWithSegments("/api/settings"))
+        {
+            await DeniedAsync(http);
+            return;
+        }
         if (!bearer && !HttpMethods.IsGet(request.Method)
             && !await csrf.IsRequestValidAsync(http))
         {
