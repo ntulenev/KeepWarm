@@ -17,9 +17,13 @@ internal sealed class Access : IAccess
     /// <param name="options">
     /// Host identities.
     /// </param>
-    public Access(IOptions<AccessOptions> options)
+    /// <param name="clock">
+    /// Host clock for token expiry.
+    /// </param>
+    public Access(IOptions<AccessOptions> options, TimeProvider clock)
     {
         _settings = options.Value;
+        _clock = clock;
     }
 
     /// <inheritdoc/>
@@ -39,7 +43,8 @@ internal sealed class Access : IAccess
             if (CryptographicOperations.FixedTimeEquals(
                 digest, Convert.FromHexString(pair.Value)))
             {
-                return pair.Key;
+                return _settings.Expires.TryGetValue(pair.Key, out var expiry) &&
+                    _clock.GetUtcNow() >= expiry ? null : pair.Key;
             }
         }
 
@@ -50,5 +55,10 @@ internal sealed class Access : IAccess
     public bool Allows(string name, string permission) =>
         _settings.Permissions.TryGetValue(name, out var grants) && grants.Contains(permission);
 
+    /// <inheritdoc/>
+    public bool IsReadOnly(string login) =>
+        _settings.ReadOnlyAdmins.Contains(login, StringComparer.OrdinalIgnoreCase);
+
+    private readonly TimeProvider _clock;
     private readonly AccessOptions _settings;
 }

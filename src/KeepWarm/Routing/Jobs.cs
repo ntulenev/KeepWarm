@@ -18,6 +18,16 @@ internal static class Jobs
     /// </param>
     internal static void Map(WebApplication app)
     {
+        _ = app.MapGet("/api/configuration", (ISchedules service) =>
+            Results.Ok(new { format = 1, jobs = service.Read().Jobs.Select(View.Edit) }));
+        _ = app.MapPost("/api/configuration", async (ScheduleBundle file, HttpContext http,
+            ISchedules service, CancellationToken token) =>
+        {
+            var jobs = file.Validate().Select(draft =>
+                Commands.Create(http, "create", null, null, draft, null, null, null).Draft!).ToArray();
+            await service.ImportAsync(jobs, http.User.FindFirst("actor")!.Value, token);
+            return Results.Ok(new { imported = jobs.Length });
+        });
         _ = app.MapGet("/api/changes", async (long? before, ISchedules service,
             CancellationToken token) => Results.Ok(View.Changes(await service.ChangesAsync(before, token))));
         _ = app.MapGet("/api/dashboard", async (ISchedules service, IHistory history,
@@ -108,16 +118,18 @@ internal static class Jobs
             var rule = await settings.AlertsAsync(token);
             return Results.Ok(new { settings.Configured, rule.Enabled, rule.Threshold, rule.Pending, rule.Failed, rule.Daily, rule.Weekly });
         });
-        _ = app.MapPut("/api/settings/alerts", async (AlertChange rule, IPortalSettings settings,
+        _ = app.MapPut("/api/settings/alerts", async (HttpContext http, AlertChange rule, IPortalSettings settings,
             CancellationToken token) =>
         {
-            await settings.AlertsAsync(rule.Enabled, rule.Threshold, token, rule.Daily, rule.Weekly);
+            await settings.AlertsAsync(rule.Enabled, rule.Threshold, token, rule.Daily, rule.Weekly,
+                http.User.FindFirst("actor")!.Value);
             return Results.NoContent();
         });
-        _ = app.MapPut("/api/settings/maintenance", async (WindowChange change, IPortalSettings settings,
+        _ = app.MapPut("/api/settings/maintenance", async (HttpContext http, WindowChange change, IPortalSettings settings,
             CancellationToken token) =>
         {
-            await settings.MaintainAsync(new(change.Portal), change.Starts, change.Ends, token);
+            await settings.MaintainAsync(new(change.Portal), change.Starts, change.Ends, token,
+                http.User.FindFirst("actor")!.Value);
             return Results.NoContent();
         });
         _ = app.MapGet("/api/settings/history", async (int? days, IHistory history,
@@ -127,10 +139,11 @@ internal static class Jobs
             var (count, cutoff) = await history.PreviewAsync(days ?? expected, token);
             return Results.Ok(new { expected, count, cutoff });
         });
-        _ = app.MapPut("/api/settings/history", async (HistoryChange change, IHistory history,
+        _ = app.MapPut("/api/settings/history", async (HttpContext http, HistoryChange change, IHistory history,
             CancellationToken token) =>
         {
-            _ = await history.SetAsync(change.Days, change.Expected, change.Confirmed, token);
+            _ = await history.SetAsync(change.Days, change.Expected, change.Confirmed, token,
+                http.User.FindFirst("actor")!.Value);
             return Results.NoContent();
         });
         _ = app.MapGet("/api/jobs", (ISchedules service, string? search, string? method,

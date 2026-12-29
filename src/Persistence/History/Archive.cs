@@ -34,14 +34,21 @@ public sealed class Archive : IArchive
 
     /// <inheritdoc/>
     public async Task<Retention> ChangeAsync(int days, int expected, DateTimeOffset boundary,
-        CancellationToken token)
+        CancellationToken token, string actor = "system")
     {
         await using var query = _pool.CreateCommand("""
+            WITH changed AS (
             UPDATE keepwarm_settings
             SET metrics_retention_days=@days,
                 history_floor=greatest(history_floor, @boundary)
             WHERE metrics_retention_days=@expected RETURNING *
+            ), audit AS (
+                INSERT INTO keepwarm_changes(actor,action,detail)
+                SELECT @actor,'retention',concat(@expected,' to ',@days,' days') FROM changed
+            )
+            SELECT * FROM changed
             """);
+        _ = query.Parameters.AddWithValue("actor", actor);
         _ = query.Parameters.AddWithValue("days", days);
         _ = query.Parameters.AddWithValue("expected", expected);
         _ = query.Parameters.AddWithValue("boundary", boundary);
@@ -185,6 +192,28 @@ public sealed class Archive : IArchive
         }
 
         return totals;
+    }
+
+    /// <inheritdoc/>
+    public async Task<IncidentSummary> IncidentsAsync(HistoryFilter filter, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        await using var query = _pool.CreateCommand();
+        var where = Conditions(query, filter);
+        query.CommandText = $"""
+            SELECT count(DISTINCT job_id) FILTER (WHERE outcome='failure')::int AS affected,
+                count(*) FILTER (WHERE outcome='failure')::int AS failures,
+                count(*) FILTER (WHERE recovery)::int AS recoveries,
+                count(*) FILTER (WHERE kind='opened')::int AS opened,
+                count(*) FILTER (WHERE kind='recovered')::int AS resolved,
+                count(*) FILTER (WHERE attempted IS NOT NULL AND delivered IS DISTINCT FROM true)::int AS unconfirmed,
+                max(event_time) FILTER (WHERE outcome='failure') AS latest
+            FROM keepwarm_metrics LEFT JOIN keepwarm_notifications USING(event_id) WHERE {where}
+            """;
+        await using var reader = await query.ExecuteReaderAsync(token);
+        _ = await reader.ReadAsync(token);
+        return new((int)reader["affected"], (int)reader["failures"], (int)reader["recoveries"],
+            (int)reader["opened"], (int)reader["resolved"], (int)reader["unconfirmed"], Timestamp(reader, "latest"));
     }
 
     /// <inheritdoc/>

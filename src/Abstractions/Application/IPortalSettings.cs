@@ -35,7 +35,10 @@ public interface IPortalSettings
     /// <param name="token">
     /// Cancellation.
     /// </param>
-    Task MaintainAsync(PortalName portal, DateTimeOffset? starts, DateTimeOffset? ends, CancellationToken token);
+    /// <param name="actor">
+    /// Responsible account or system task.
+    /// </param>
+    Task MaintainAsync(PortalName portal, DateTimeOffset? starts, DateTimeOffset? ends, CancellationToken token, string actor = "system");
 
     /// <summary>
     /// Reads incident settings.
@@ -66,6 +69,9 @@ public interface IPortalSettings
     /// <param name="weekly">
     /// Optional weekly digest toggle.
     /// </param>
+    /// <param name="actor">
+    /// Responsible account or system task.
+    /// </param>
     Task AlertsAsync(bool enabled, int threshold, CancellationToken token,
-        bool? daily = null, bool? weekly = null);
+        bool? daily = null, bool? weekly = null, string actor = "system");
 }

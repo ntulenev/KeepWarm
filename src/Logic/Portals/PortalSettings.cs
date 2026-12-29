@@ -46,7 +46,7 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
 
     /// <inheritdoc/>
     public async Task MaintainAsync(PortalName portal, DateTimeOffset? starts, DateTimeOffset? ends,
-        CancellationToken token)
+        CancellationToken token, string actor = "system")
     {
         var snapshot = _registry.Read();
         if (!snapshot.Jobs.Any(j => j.Job.Spec.Portal == portal) && ends != null)
@@ -68,7 +68,7 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
         await _changes.WaitAsync(token);
         try
         {
-            await _store.WindowAsync(portal, window, token);
+            await _store.WindowAsync(portal, window, token, actor);
             _registry.SetWindow(portal, window);
         }
         finally { _ = _changes.Release(); }
@@ -79,7 +79,7 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
 
     /// <inheritdoc/>
     public Task AlertsAsync(bool enabled, int threshold, CancellationToken token,
-        bool? daily = null, bool? weekly = null)
+        bool? daily = null, bool? weekly = null, string actor = "system")
     {
         if ((enabled || daily == true || weekly == true) && !Configured)
         {
@@ -92,7 +92,7 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
             throw new InvalidFieldException("threshold", "Choose 1 to 100 consecutive failures.");
         }
 
-        return _store.AlertsAsync(enabled, threshold, token, daily, weekly);
+        return _store.AlertsAsync(enabled, threshold, token, daily, weekly, actor);
     }
 
     /// <inheritdoc/>

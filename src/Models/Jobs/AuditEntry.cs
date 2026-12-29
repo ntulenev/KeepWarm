@@ -21,10 +21,14 @@ namespace KeepWarm.Models;
 /// <param name="Revision">
 /// Applied or deleted revision.
 /// </param>
+/// <param name="Detail">
+/// Redacted configuration change description.
+/// </param>
 public sealed record AuditEntry(
     long Sequence,
     DateTimeOffset Changed,
     string Actor,
     string Action,
-    JobId JobId,
-    long Revision);
+    JobId? JobId,
+    long? Revision,
+    string? Detail = null);

@@ -210,6 +210,31 @@ public sealed class StorageTests
         Assert.False(await restarted.ReserveAsync(false, end.AddDays(1), token));
     }
 
+    [PostgresFact]
+    public async Task ImportConflictRollsBackJobsAndAuditTogetherAsync()
+    {
+        await using var pool = await LocalDatabase.CreatePoolAsync();
+        var token = CancellationToken.None;
+        var storage = new Postgres(pool);
+        _ = await storage.LoadAsync(token);
+        var job = Definition();
+        var paused = job with { Spec = job.Spec with { Enabled = false } };
+        Assert.False(await storage.ImportAsync([paused, paused], "admin:tester", token));
+        Assert.Empty(await storage.LoadAsync(token));
+        Assert.Empty(await storage.ChangesAsync(null, token));
+        Assert.True(await storage.ImportAsync([paused], "admin:tester", token));
+        var settings = new PortalStore(pool);
+        var archive = new Archive(pool);
+        await settings.AlertsAsync(false, 4, token, true, true, "admin:tester");
+        await settings.WindowAsync(default, null, token, "admin:tester");
+        _ = await archive.ChangeAsync(8, 7, DateTimeOffset.UnixEpoch, token, "admin:tester");
+        var changes = await storage.ChangesAsync(null, token);
+        Assert.Equal(["retention", "maintenance", "notifications", "import"], changes.Select(c => c.Action));
+        Assert.All(changes, c => Assert.Equal("admin:tester", c.Actor));
+        Assert.Null(changes[0].JobId);
+        Assert.Equal(job.Id, changes[^1].JobId);
+    }
+
     private static Definition Definition() =>
         new(new(Guid.NewGuid()), new(1), new(new("Fixture"), new("Test schedule"),
             new("https://example.test/health?omitted=1"), new(60), new(10), true,

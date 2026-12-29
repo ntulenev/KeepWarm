@@ -43,4 +43,15 @@ public interface IAccess
     /// Whether explicitly granted.
     /// </returns>
     bool Allows(string name, string permission);
+
+    /// <summary>
+    /// Determines whether an authenticated browser operator can only read.
+    /// </summary>
+    /// <param name="login">
+    /// Configured operator name.
+    /// </param>
+    /// <returns>
+    /// True for read-only access.
+    /// </returns>
+    bool IsReadOnly(string login);
 }

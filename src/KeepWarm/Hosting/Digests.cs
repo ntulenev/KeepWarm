@@ -24,7 +24,7 @@ internal sealed class Digests(INotificationOutbox archive, IHistory history,
     IDelivery channels, TimeProvider clock) : BackgroundService
 {
     /// <inheritdoc/>
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected async override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!channels.Configured)
         {
@@ -84,8 +84,17 @@ internal sealed class Digests(INotificationOutbox archive, IHistory history,
             $"{counts.Skipped} skipped · {counts.Cancelled} cancelled" + (partial ? " · partial coverage" : "");
         var sent = await channels.SendAsync(text, new
         {
-            kind, period.From, period.To, partial, counts.Success, counts.Failed,
-            counts.Skipped, counts.Cancelled, counts.Rate, counts.Average, counts.P95
+            kind,
+            period.From,
+            period.To,
+            partial,
+            counts.Success,
+            counts.Failed,
+            counts.Skipped,
+            counts.Cancelled,
+            counts.Rate,
+            counts.Average,
+            counts.P95
         }, $"{kind}-{end:yyyyMMdd}", token);
         await archive.RecordAsync(weekly, end, sent, token);
     }

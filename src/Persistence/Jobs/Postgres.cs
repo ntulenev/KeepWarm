@@ -63,6 +63,31 @@ public sealed class Postgres : IStorage
         CancellationToken token)
     {
         await using var command = _pool.CreateCommand();
+        return await CommitAsync(command, before, after, actor, action, token);
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> ImportAsync(IReadOnlyList<Definition> jobs, string actor, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(jobs);
+        await using var connection = await _pool.OpenConnectionAsync(token);
+        await using var transaction = await connection.BeginTransactionAsync(token);
+        foreach (var job in jobs)
+        {
+            await using var command = connection.CreateCommand();
+            if (job.Spec.Enabled || !await CommitAsync(command, null, job, actor, "import", token))
+            {
+                return false;
+            }
+        }
+
+        await transaction.CommitAsync(token);
+        return true;
+    }
+
+    private static async Task<bool> CommitAsync(NpgsqlCommand command, Definition? before, Definition? after,
+        string actor, string action, CancellationToken token)
+    {
         _ = command.Parameters.AddWithValue("id", (before ?? after ?? throw new ArgumentNullException(nameof(after))).Id.Value);
         if (before != null)
         {
@@ -113,7 +138,7 @@ public sealed class Postgres : IStorage
         CancellationToken token)
     {
         await using var query = _pool.CreateCommand("""
-            SELECT sequence, changed, actor, action, job_id, revision
+            SELECT sequence, changed, actor, action, job_id, revision, detail
             FROM keepwarm_changes CROSS JOIN keepwarm_settings WHERE sequence<@before
                 AND changed>=greatest(history_floor, now()-metrics_retention_days*interval '24 hours')
             ORDER BY sequence DESC LIMIT 100
@@ -124,8 +149,8 @@ public sealed class Postgres : IStorage
         while (await reader.ReadAsync(token))
         {
             changes.Add(new((long)reader["sequence"], new((DateTime)reader["changed"]),
-                (string)reader["actor"], (string)reader["action"], new((Guid)reader["job_id"]),
-                (long)reader["revision"]));
+                (string)reader["actor"], (string)reader["action"], reader["job_id"] is Guid id ? new JobId(id) : null,
+                reader["revision"] as long?, reader["detail"] as string));
         }
 
         return changes;

@@ -64,7 +64,7 @@ export async function provision({legacy=false,storageTests=false,statistics=fals
         const [reader,readerHash] = cli("api-key");
         const [runner,runnerHash] = cli("api-key");
         writeFileSync(join(work,"appsettings.json"),JSON.stringify({
-            Access:{Admins:{operator:hash},Tokens:{robot:digest,reader:readerHash,runner:runnerHash},
+            Access:{Admins:{operator:hash,observer:hash},ReadOnlyAdmins:["observer"],Tokens:{robot:digest,reader:readerHash,runner:runnerHash},
                 Permissions:{robot:["read","run","manage"],runner:["read","run"]}},
             Database:{ConnectionString:"Host=127.0.0.1;Port=" + dbPort +
                 ";Database=postgres;Username=testuser;Password=" + secret}
@@ -120,7 +120,15 @@ export async function provision({legacy=false,storageTests=false,statistics=fals
         const pauseDatabase = () => run(join(bin,"pg_ctl"),["-D",pg,"-m","fast","-w","stop"]);
         const resumeDatabase = () => run(join(bin,"pg_ctl"),["-D",pg,"-l",join(root,"postgres.log"),"-o", "-p " + dbPort + " -h 127.0.0.1","-w","start"]);
         await start();
-        return {url,password,key,reader,runner,start,stop,sql,restore,pauseDatabase,resumeDatabase,
+        async function rotate() {
+            await stopHost();
+            const future = new Date(Date.now()+3600000).toISOString();
+            const output = run("pwsh",["-NoProfile","-File",resolve("build/Rotate-Token.ps1"),
+                "-Settings",join(work,"appsettings.json"),"-Package",work,"-Name","reader","-Expires",future]);
+            await start();
+            return output.trim().split(/\r?\n/)[0].split(" = ")[1];
+        }
+        return {url,password,key,reader,runner,start,stop,sql,restore,pauseDatabase,resumeDatabase,rotate,
             stopHost,originalIds,pid:()=>server.pid};
     } catch (error) {
         await stop();

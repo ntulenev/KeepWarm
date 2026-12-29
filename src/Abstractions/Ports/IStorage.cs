@@ -55,4 +55,21 @@ public interface IStorage
     /// Newest first.
     /// </returns>
     Task<IReadOnlyList<AuditEntry>> ChangesAsync(long? before, CancellationToken token);
+
+    /// <summary>
+    /// Atomically inserts a set of paused definitions and their audit records.
+    /// </summary>
+    /// <param name="jobs">
+    /// New paused schedules.
+    /// </param>
+    /// <param name="actor">
+    /// Account responsible.
+    /// </param>
+    /// <param name="token">
+    /// Request cancellation.
+    /// </param>
+    /// <returns>
+    /// False on a uniqueness conflict.
+    /// </returns>
+    Task<bool> ImportAsync(IReadOnlyList<Definition> jobs, string actor, CancellationToken token);
 }

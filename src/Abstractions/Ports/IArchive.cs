@@ -38,7 +38,10 @@ public interface IArchive
     /// <returns>
     /// Committed rule.
     /// </returns>
-    Task<Retention> ChangeAsync(int days, int expected, DateTimeOffset boundary, CancellationToken token);
+    /// <param name="actor">
+    /// Responsible account or system task.
+    /// </param>
+    Task<Retention> ChangeAsync(int days, int expected, DateTimeOffset boundary, CancellationToken token, string actor = "system");
 
     /// <summary>
     /// Estimates the scope of a retention reduction.
@@ -206,4 +209,18 @@ public interface IArchive
     /// Probe deadline.
     /// </param>
     Task ProbeAsync(CancellationToken token);
+
+    /// <summary>
+    /// Reads incident counts and transitions in one period.
+    /// </summary>
+    /// <param name="filter">
+    /// Retained history selection.
+    /// </param>
+    /// <param name="token">
+    /// Request cancellation.
+    /// </param>
+    /// <returns>
+    /// Failure and delivery totals.
+    /// </returns>
+    Task<IncidentSummary> IncidentsAsync(HistoryFilter filter, CancellationToken token);
 }

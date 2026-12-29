@@ -42,4 +42,21 @@ public interface ISchedules : IScheduler
     /// Newest first.
     /// </returns>
     Task<IReadOnlyList<AuditEntry>> ChangesAsync(long? before, CancellationToken token);
+
+    /// <summary>
+    /// Creates a validated set of paused schedules as one operation.
+    /// </summary>
+    /// <param name="jobs">
+    /// Validated job settings.
+    /// </param>
+    /// <param name="actor">
+    /// Account responsible.
+    /// </param>
+    /// <param name="token">
+    /// Request cancellation.
+    /// </param>
+    /// <returns>
+    /// Completion after persistence and publication.
+    /// </returns>
+    Task ImportAsync(IReadOnlyList<JobSpec> jobs, string actor, CancellationToken token);
 }
