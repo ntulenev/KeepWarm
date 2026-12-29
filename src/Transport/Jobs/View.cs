@@ -22,9 +22,13 @@ public static class View
         var spec = error.Spec;
         return new
         {
-            token = error.Challenge, error.Action, name = spec.Name.Value,
-            method = spec.Payload.Method, url = spec.Target.Safe,
-            description = spec.Description.Value, intervalSeconds = spec.Interval.Seconds,
+            token = error.Challenge,
+            error.Action,
+            name = spec.Name.Value,
+            method = spec.Payload.Method,
+            url = spec.Target.Safe,
+            description = spec.Description.Value,
+            intervalSeconds = spec.Interval.Seconds,
             typed = error.Action != "remove" && spec.Payload.Method == "DELETE"
         };
     }
@@ -45,10 +49,16 @@ public static class View
         var spec = job.Spec;
         return new
         {
-            id = job.Id.Value, revision = job.Revision.Value, name = spec.Name.Value,
-            description = spec.Description.Value, spec.Payload.Method,
-            spec.Payload.Body, spec.Payload.ContentType, url = spec.Target.Address.OriginalString,
-            intervalSeconds = spec.Interval.Seconds, timeoutSeconds = spec.Timeout.Seconds,
+            id = job.Id.Value,
+            revision = job.Revision.Value,
+            name = spec.Name.Value,
+            description = spec.Description.Value,
+            spec.Payload.Method,
+            spec.Payload.Body,
+            spec.Payload.ContentType,
+            url = spec.Target.Address.OriginalString,
+            intervalSeconds = spec.Interval.Seconds,
+            timeoutSeconds = spec.Timeout.Seconds,
             spec.Enabled
         };
     }
@@ -67,12 +77,25 @@ public static class View
     /// </param>
     public static object? Event(Run? run, bool removed = false) => run == null ? null : new
     {
-        id = run.Id.Value, jobId = run.JobId.Value, revision = run.Revision.Value,
-        removed, run.Name, run.Description, run.Method, run.Url, timeoutSeconds = run.Timeout,
+        id = run.Id.Value,
+        jobId = run.JobId.Value,
+        revision = run.Revision.Value,
+        removed,
+        run.Name,
+        run.Description,
+        run.Method,
+        run.Url,
+        timeoutSeconds = run.Timeout,
         trigger = run.Due == null ? "manual" : "scheduled",
-        run.Due, run.Start, run.Finish, run.Outcome, run.Recovery,
-        code = run.Result?.Code, durationMs = run.Result?.DurationMs,
-        error = run.Skip ?? run.Result?.Error, run.Time,
+        run.Due,
+        run.Start,
+        run.Finish,
+        run.Outcome,
+        run.Recovery,
+        code = run.Result?.Code,
+        durationMs = run.Result?.DurationMs,
+        error = run.Skip ?? run.Result?.Error,
+        run.Time,
         type = run.Skip == null ? "attempt" : "skip"
     };
 
@@ -94,12 +117,22 @@ public static class View
         var spec = job.Spec;
         return new
         {
-            id = job.Id.Value, revision = job.Revision.Value, name = spec.Name.Value,
-            description = spec.Description.Value, spec.Payload.Method, url = spec.Target.Safe,
-            intervalSeconds = spec.Interval.Seconds, timeoutSeconds = spec.Timeout.Seconds,
+            id = job.Id.Value,
+            revision = job.Revision.Value,
+            name = spec.Name.Value,
+            description = spec.Description.Value,
+            spec.Payload.Method,
+            url = spec.Target.Safe,
+            intervalSeconds = spec.Interval.Seconds,
+            timeoutSeconds = spec.Timeout.Seconds,
             marks = events.Take(MARKS).Select(r => Event(r)),
-            spec.Enabled, view.Next, active = Event(view.Active), latest = Event(view.Latest),
-            view.Success, view.Failure, view.Streak
+            spec.Enabled,
+            view.Next,
+            active = Event(view.Active),
+            latest = Event(view.Latest),
+            view.Success,
+            view.Failure,
+            view.Streak
         };
     }
 
@@ -131,9 +164,13 @@ public static class View
         var chart = new List<object>();
         for (var start = period.From; start < period.To;)
         {
-            long key = start.UtcTicks / period.Step.Ticks;
+            var key = start.UtcTicks / period.Step.Ticks;
             var end = new DateTimeOffset((key + 1) * period.Step.Ticks, TimeSpan.Zero);
-            if (end > period.To) end = period.To;
+            if (end > period.To)
+            {
+                end = period.To;
+            }
+
             var stats = Statistics.Measure(byBucket[key]);
             chart.Add(new { start, end, stats.Success, stats.Failed, stats.Skipped });
             start = end;
@@ -141,13 +178,25 @@ public static class View
         var totals = Statistics.Measure(events);
         return new
         {
-            snapshot.Instance, snapshot.Started, snapshot.Now, snapshot.Heartbeat,
-            period.From, period.To, snapshot.Coverage, partial = snapshot.Coverage > period.From,
+            snapshot.Instance,
+            snapshot.Started,
+            snapshot.Now,
+            snapshot.Heartbeat,
+            period.From,
+            period.To,
+            snapshot.Coverage,
+            partial = snapshot.Coverage > period.From,
             oldest = snapshot.Runs.FirstOrDefault()?.Time,
             totals = new
             {
-                totals.Success, totals.Failed, totals.Skipped, totals.Cancelled, totals.Rate,
-                totals.Average, totals.P95, running = jobs.Count(j => j.Active != null)
+                totals.Success,
+                totals.Failed,
+                totals.Skipped,
+                totals.Cancelled,
+                totals.Rate,
+                totals.Average,
+                totals.P95,
+                running = jobs.Count(j => j.Active != null)
             },
             chart,
             jobs = jobs.Select(j => Row(j, byJob[j.Job.Id])),

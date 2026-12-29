@@ -29,7 +29,7 @@ public sealed class ProjectRules : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(start =>
         {
             var options = start.Options.AnalyzerConfigOptionsProvider.GlobalOptions;
-            options.TryGetValue("build_property.IsTestProject", out var test);
+            _ = options.TryGetValue("build_property.IsTestProject", out var test);
             var tests = bool.TryParse(test, out var value) && value;
             start.RegisterSyntaxNodeAction(c => Member(c, tests),
                 SyntaxKind.ClassDeclaration,
@@ -64,28 +64,38 @@ public sealed class ProjectRules : DiagnosticAnalyzer
         if (node is BaseMethodDeclarationSyntax &&
             node.Parent is TypeDeclarationSyntax owner &&
             owner.Members.TakeWhile(m => m != node).Any(m => m is FieldDeclarationSyntax))
+        {
             Report(context, _ordering,
                 "Place methods and constructors before fields and constants.");
+        }
 
         if (node is BaseTypeDeclarationSyntax or DelegateDeclarationSyntax)
         {
             var firstType = node.SyntaxTree.GetRoot().DescendantNodes()
                 .First(n => n is BaseTypeDeclarationSyntax or DelegateDeclarationSyntax);
             if (node != firstType)
+            {
                 Report(context, _typeCount, "Move this declaration to a separate file.");
+            }
         }
         if (tests)
+        {
             return;
+        }
+
         var docs = node.GetLeadingTrivia().Select(t => t.GetStructure())
             .OfType<DocumentationCommentTriviaSyntax>().LastOrDefault();
         var symbol = context.SemanticModel
             .GetDeclaredSymbol(node is BaseFieldDeclarationSyntax field
-            ? field.Declaration.Variables.First() : (SyntaxNode)node);
+            ? field.Declaration.Variables.First() : node);
         if (node is not (BaseTypeDeclarationSyntax or DelegateDeclarationSyntax) &&
             symbol?.DeclaredAccessibility is not (
                 Accessibility.Public or Accessibility.Internal or
                 Accessibility.ProtectedOrInternal) && docs is null)
+        {
             return;
+        }
+
         if (docs is null)
         {
             Report(context, _documentation, "Add XML documentation.");
@@ -94,7 +104,7 @@ public sealed class ProjectRules : DiagnosticAnalyzer
 
         var tree = node.SyntaxTree;
         var options = context.Options.AnalyzerConfigOptionsProvider.GetOptions(tree);
-        options.TryGetValue("max_line_length", out var configured);
+        _ = options.TryGetValue("max_line_length", out var configured);
         var limit = int.TryParse(configured, out var length) ? length : DEFAULT_WIDTH;
         var lines = tree.GetText().Lines;
         var declaration = lines.GetLineFromPosition(node.SpanStart);
@@ -123,9 +133,11 @@ public sealed class ProjectRules : DiagnosticAnalyzer
             }
 
             if (span.StartLinePosition.Line == span.EndLinePosition.Line ||
-                (Markup(span.StartLinePosition.Line) != tag.StartTag.ToString()
-                || Markup(span.EndLinePosition.Line) != tag.EndTag.ToString()))
+                Markup(span.StartLinePosition.Line) != tag.StartTag.ToString()
+                || Markup(span.EndLinePosition.Line) != tag.EndTag.ToString())
+            {
                 Report(context, _documentation, "Put paired XML tags on separate lines.");
+            }
         }
         XElement xml;
         try
@@ -140,7 +152,10 @@ public sealed class ProjectRules : DiagnosticAnalyzer
         if (xml.Element("inheritdoc") != null && symbol is INamedTypeSymbol inherited &&
             (inherited.Interfaces.Length > 0 ||
                 inherited.BaseType?.SpecialType == SpecialType.None))
+        {
             return;
+        }
+
         if (xml.Element("inheritdoc") != null &&
             symbol is { ContainingType: not null } method &&
             (method.IsOverride || method is IMethodSymbol
@@ -152,27 +167,43 @@ public sealed class ProjectRules : DiagnosticAnalyzer
                 .Any(m => method.Equals(method.ContainingType
                     .FindImplementationForInterfaceMember(m),
                     SymbolEqualityComparer.Default))))
+        {
             return;
+        }
+
         if (string.IsNullOrWhiteSpace(xml.Element("summary")?.Value))
+        {
             Report(context, _documentation,
                 "Provide a meaningful summary or inherit the contract.");
+        }
+
         var names = node.ChildNodes().OfType<BaseParameterListSyntax>()
             .SelectMany(p => p.Parameters).Select(p => p.Identifier.ValueText).ToList();
         foreach (var param in xml.Elements("param"))
+        {
             if (!names.Remove((string?)param.Attribute("name") ?? "") ||
                 string.IsNullOrWhiteSpace(param.Value))
+            {
                 Report(context, _documentation,
                     "Use a unique parameter name and nonempty description.");
+            }
+        }
+
         if (names.Count > 0)
+        {
             Report(context, _documentation,
                 "Document parameters " + string.Join(", ", names));
+        }
     }
 
     private static void Services(SymbolAnalysisContext context)
     {
         if (context.Symbol is not IMethodSymbol
             { MethodKind: MethodKind.Constructor, IsImplicitlyDeclared: false } ctor)
+        {
             return;
+        }
+
         foreach (var parameter in ctor.Parameters)
         {
             var type = parameter.Type;
@@ -180,8 +211,10 @@ public sealed class ProjectRules : DiagnosticAnalyzer
             if (type.TypeKind == TypeKind.Class && !type.IsRecord &&
                 ns.StartsWith("KeepWarm.", StringComparison.Ordinal) &&
                 !IsContract(ns) && !ns.StartsWith(MODEL_NAMESPACE, StringComparison.Ordinal))
+            {
                 context.ReportDiagnostic(Diagnostic.Create(_services,
                     parameter.Locations.FirstOrDefault(), "Inject a service interface."));
+            }
         }
     }
 
@@ -192,15 +225,19 @@ public sealed class ProjectRules : DiagnosticAnalyzer
         var member = context.Symbol;
         if (member.DeclaredAccessibility != Accessibility.Public || member.IsStatic ||
             !IsContract(member.ContainingNamespace.ToDisplayString()))
+        {
             return;
+        }
 
         var type = member is IPropertySymbol property
             ? property.Type
             : ((IFieldSymbol)member).Type;
         if (ContainsModel(type))
+        {
             context.ReportDiagnostic(Diagnostic.Create(_contracts,
                 member.Locations.FirstOrDefault(),
                 "Map domain values to explicit transport members."));
+        }
     }
 
     private static bool ContainsModel(ITypeSymbol type) =>
@@ -213,33 +250,55 @@ public sealed class ProjectRules : DiagnosticAnalyzer
     private static bool ContainsModel(ITypeSymbol type, HashSet<ITypeSymbol> visited)
     {
         if (type is IArrayTypeSymbol array)
+        {
             return ContainsModel(array.ElementType, visited);
+        }
+
         if (type is not INamedTypeSymbol named)
+        {
             return false;
+        }
 
         var ns = named.ContainingNamespace?.ToDisplayString() ?? "";
         if (ns == MODEL_NAMESPACE ||
             ns.StartsWith(MODEL_NAMESPACE + ".", StringComparison.Ordinal))
+        {
             return true;
+        }
+
         if (named.TypeArguments.Any(t => ContainsModel(t, visited)))
+        {
             return true;
+        }
 
         // Follow DTOs, including anonymous payloads and base records. Avoid expanding
         // framework implementation details and recursive generic member graphs.
         if (!named.IsAnonymousType && !IsContract(ns) &&
             !named.Locations.Any(location => location.IsInSource))
+        {
             return false;
+        }
+
         if (!visited.Add(named.OriginalDefinition))
+        {
             return false;
+        }
+
         try
         {
             if (named.BaseType is { } parent && ContainsModel(parent, visited))
+            {
                 return true;
+            }
+
             foreach (var member in named.GetMembers())
             {
                 if (member.IsStatic ||
                     member.DeclaredAccessibility != Accessibility.Public)
+                {
                     continue;
+                }
+
                 var memberType = member switch
                 {
                     IPropertySymbol { IsIndexer: false } property => property.Type,
@@ -247,13 +306,15 @@ public sealed class ProjectRules : DiagnosticAnalyzer
                     _ => null
                 };
                 if (memberType != null && ContainsModel(memberType, visited))
+                {
                     return true;
+                }
             }
             return false;
         }
         finally
         {
-            visited.Remove(named.OriginalDefinition);
+            _ = visited.Remove(named.OriginalDefinition);
         }
     }
 
@@ -267,21 +328,32 @@ public sealed class ProjectRules : DiagnosticAnalyzer
             foreach (var argument in call.Arguments)
             {
                 if (argument.Parameter?.Name is not ("value" or "data"))
+                {
                     continue;
+                }
+
                 if (PayloadHasModel(argument.Value, context.CancellationToken))
+                {
                     ReportResponse(context, argument);
+                }
             }
             return;
         }
         if (call.TargetMethod.ContainingNamespace
             .ToDisplayString() != "Microsoft.AspNetCore.Builder" ||
             !call.TargetMethod.Name.StartsWith("Map", StringComparison.Ordinal))
+        {
             return;
+        }
+
         foreach (var argument in call.Arguments)
         {
             var value = Unwrap(argument.Value, context.CancellationToken);
             if (value is IDelegateCreationOperation creation)
+            {
                 value = creation.Target;
+            }
+
             var handler = value switch
             {
                 IAnonymousFunctionOperation lambda => lambda.Symbol,
@@ -289,16 +361,25 @@ public sealed class ProjectRules : DiagnosticAnalyzer
                 _ => (value.Type as INamedTypeSymbol)?.DelegateInvokeMethod
             };
             if (handler is null)
+            {
                 continue;
+            }
+
             if (ContainsModel(handler.ReturnType) ||
                 (value is IAnonymousFunctionOperation body &&
                     MayWrapPayload(handler.ReturnType) &&
                     ReturnsModel(body.Body, context.CancellationToken)))
+            {
                 ReportResponse(context, argument);
+            }
+
             foreach (var parameter in handler.Parameters)
             {
                 if (PermittedParameter(parameter.Type))
+                {
                     continue;
+                }
+
                 context.ReportDiagnostic(Diagnostic.Create(
                     _routes, argument.Syntax.GetLocation(),
                     "Only application interfaces and transport contracts" +
@@ -328,10 +409,15 @@ public sealed class ProjectRules : DiagnosticAnalyzer
         token.ThrowIfCancellationRequested();
         var value = Unwrap(result, token);
         if (value.Type is { } type && ContainsModel(type))
+        {
             return true;
-        seen ??= new();
+        }
+
+        seen ??= [];
         if (!seen.Add(value.Syntax))
+        {
             return false;
+        }
 
         // Only inspect values that can reach the wire. The condition, pattern
         // and switch input can legally read a model to compute a scalar response.
@@ -371,12 +457,23 @@ public sealed class ProjectRules : DiagnosticAnalyzer
     private static bool ReturnsModel(IOperation operation, CancellationToken token)
     {
         if (operation is IAnonymousFunctionOperation or ILocalFunctionOperation)
+        {
             return false;
+        }
+
         if (operation is IReturnOperation { ReturnedValue: { } result })
+        {
             return PayloadHasModel(result, token);
+        }
+
         foreach (var child in operation.ChildOperations)
+        {
             if (ReturnsModel(child, token))
+            {
                 return true;
+            }
+        }
+
         return false;
     }
 
@@ -393,11 +490,17 @@ public sealed class ProjectRules : DiagnosticAnalyzer
             if (value is not ILocalReferenceOperation reference ||
                 (!MayWrapPayload(reference.Type) &&
                     reference.Type?.SpecialType != SpecialType.System_Delegate))
+            {
                 return value;
+            }
+
             visited ??= new(SymbolEqualityComparer.Default);
             if (!visited.Add(reference.Local) ||
                 InitialValue(reference, token) is not { } initial)
+            {
                 return value;
+            }
+
             value = initial;
         }
     }
@@ -415,16 +518,24 @@ public sealed class ProjectRules : DiagnosticAnalyzer
             } ||
             declaration.Parent is not BlockSyntax block ||
             declaration.Declaration.Variables.Count != 1)
+        {
             return null;
+        }
 
         var following = block.Statements.IndexOf(declaration) + 1;
         if (following >= block.Statements.Count)
+        {
             return null;
+        }
+
         var flow = model.AnalyzeDataFlow(
             block.Statements[following], block.Statements.Last());
         if (flow is not { Succeeded: true } ||
             flow.WrittenInside.Contains(reference.Local, SymbolEqualityComparer.Default))
+        {
             return null;
+        }
+
         return model.GetOperation(initializer, token);
     }
 
@@ -438,15 +549,24 @@ public sealed class ProjectRules : DiagnosticAnalyzer
     private static bool PermittedParameter(ITypeSymbol type)
     {
         if (type is IArrayTypeSymbol array)
+        {
             return PermittedParameter(array.ElementType);
+        }
+
         if (type is not INamedTypeSymbol named)
+        {
             return true;
+        }
+
         var ns = type.ContainingNamespace?.ToDisplayString() ?? "";
         if (ns.StartsWith("KeepWarm", StringComparison.Ordinal) &&
             !IsContract(ns) &&
             !(ns == "KeepWarm.Abstractions.Application" &&
                 type.TypeKind == TypeKind.Interface))
+        {
             return false;
+        }
+
         return named.TypeArguments.All(PermittedParameter);
     }
 
@@ -458,27 +578,42 @@ public sealed class ProjectRules : DiagnosticAnalyzer
             parameter.Type.Name != "ILogger" ||
             parameter.Type.ContainingNamespace
                 .ToDisplayString() != "Microsoft.Extensions.Logging")
+        {
             return;
+        }
+
         if (parameter.NullableAnnotation == NullableAnnotation.Annotated ||
             parameter.IsOptional)
+        {
             Report(context, _logging, "Require a non-nullable logger.");
+        }
+
         if (p.Parent?.Parent is TypeDeclarationSyntax)
+        {
             Report(context, _logging,
                 "Use an explicit constructor to guard the logger before initialization.");
+        }
+
         if (p.Parent?.Parent is ConstructorDeclarationSyntax
             {
                 Initializer: { } initializer
             } &&
             initializer.ArgumentList.Arguments.Any(a =>
                 a.Expression.ToString() == parameter.Name))
+        {
             return;
+        }
+
         var owner = p.Parent is SimpleLambdaExpressionSyntax simple
             ? simple : p.Parent?.Parent;
         if (owner is not (BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax
             or AnonymousFunctionExpressionSyntax)
             or BaseMethodDeclarationSyntax { Body: null, ExpressionBody: null }
             or LocalFunctionStatementSyntax { Body: null, ExpressionBody: null })
+        {
             return;
+        }
+
         var body = owner switch
         {
             BaseMethodDeclarationSyntax method => method.Body,
@@ -492,7 +627,10 @@ public sealed class ProjectRules : DiagnosticAnalyzer
             if (expression is not InvocationExpressionSyntax call ||
                 context.SemanticModel.GetSymbolInfo(call).Symbol is not IMethodSymbol
                 { Name: "ThrowIfNull", ContainingType.Name: "ArgumentNullException" })
+            {
                 return false;
+            }
+
             var argument = call.ArgumentList.Arguments.FirstOrDefault()?.Expression;
             matches = argument != null &&
                 parameter.Equals(context.SemanticModel.GetSymbolInfo(argument).Symbol,
@@ -502,16 +640,27 @@ public sealed class ProjectRules : DiagnosticAnalyzer
 
         if (owner is LambdaExpressionSyntax { ExpressionBody: { } expression } &&
             IsGuard(expression, out var guarded) && guarded)
+        {
             return;
+        }
+
         if (body != null)
+        {
             foreach (var statement in body.Statements)
             {
                 if (statement is not ExpressionStatementSyntax invocation ||
                     !IsGuard(invocation.Expression, out var matches))
+                {
                     break;
+                }
+
                 if (matches)
+                {
                     return;
+                }
             }
+        }
+
         Report(context, _logging,
             "Check the logger with ArgumentNullException.ThrowIfNull before use.");
     }
@@ -520,8 +669,11 @@ public sealed class ProjectRules : DiagnosticAnalyzer
     {
         var name = ((SimpleNameSyntax)context.Node).Identifier.ValueText;
         if (name is "NullLogger" or "NullLoggerFactory")
+        {
             Report(context, _logging,
                 "Use a configured logger or an explicit test logger.");
+        }
+
         if (tests || name is not ("GetEnvironmentVariable"
             or "GetEnvironmentVariables" or "BindConfiguration" or
             "IConfiguration" or "IConfigurationSection" or "IConfigurationRoot" or
@@ -530,7 +682,10 @@ public sealed class ProjectRules : DiagnosticAnalyzer
             "ConfigurationManager" or "ConfigurationBuilder"
                 or "ConfigurationBinder" or "GetSection" or
             "GetRequiredSection" or "GetValue" or "Bind" or "Get" or "Configuration"))
+        {
             return;
+        }
+
         var symbol = context.SemanticModel.GetSymbolInfo(context.Node).Symbol;
         var ns = symbol?.ContainingNamespace?.ToDisplayString();
         if (ns != "Microsoft.Extensions.Configuration" &&
@@ -538,12 +693,17 @@ public sealed class ProjectRules : DiagnosticAnalyzer
                 ns == "Microsoft.Extensions.DependencyInjection") &&
             symbol?.ContainingType?.ToDisplayString() != "System.Environment" &&
             symbol is not IPropertySymbol { Type.Name: "IConfiguration" })
+        {
             return;
+        }
+
         var type = context.ContainingSymbol?.ContainingType;
         if (type?.ToDisplayString() is not ("KeepWarm.Hosting.Composition" or
             "KeepWarm.Hosting.ServiceCollectionExtensions"))
+        {
             Report(context, _configuration,
                 "Read configuration only in the host or DI registration.");
+        }
     }
 
     private static void Number(SyntaxNodeAnalysisContext context)
@@ -551,13 +711,16 @@ public sealed class ProjectRules : DiagnosticAnalyzer
         if (context.Node.ToString() is "0" or "1" || context.Node.Ancestors().Any(n =>
             n is AttributeSyntax or EnumMemberDeclarationSyntax or ParameterSyntax
                 or PropertyDeclarationSyntax { Initializer: not null } ||
-            n is LocalDeclarationStatementSyntax local &&
+            (n is LocalDeclarationStatementSyntax local &&
             (local.Modifiers.Any(SyntaxKind.ConstKeyword) ||
-                IsNamedLiteral(context.Node)) ||
-            n is FieldDeclarationSyntax field &&
+                IsNamedLiteral(context.Node))) ||
+            (n is FieldDeclarationSyntax field &&
             (field.Modifiers.Any(SyntaxKind.ConstKeyword) ||
-                field.Modifiers.Any(SyntaxKind.ReadOnlyKeyword))))
+                field.Modifiers.Any(SyntaxKind.ReadOnlyKeyword)))))
+        {
             return;
+        }
+
         Report(context, _literal, "Give the numeric value a descriptive name.");
     }
 
@@ -566,7 +729,10 @@ public sealed class ProjectRules : DiagnosticAnalyzer
         if (node.Parent is PrefixUnaryExpressionSyntax unary &&
             (unary.IsKind(SyntaxKind.UnaryMinusExpression) ||
              unary.IsKind(SyntaxKind.UnaryPlusExpression)))
+        {
             node = unary;
+        }
+
         return node.Parent is EqualsValueClauseSyntax
         {
             Parent: VariableDeclaratorSyntax

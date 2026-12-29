@@ -1,9 +1,9 @@
+using System.ComponentModel;
+
 using KeepWarm.Abstractions.Application;
 using KeepWarm.Models;
 using KeepWarm.Transport;
-using System.ComponentModel;
-using System.Security.Cryptography;
-using System.Text.Json;
+
 using ModelContextProtocol.Server;
 
 namespace KeepWarm.Routing;
@@ -43,7 +43,11 @@ internal sealed class AgentTools
     public object Jobs(Guid? jobId = null)
     {
         var state = _service.Read();
-        if (jobId == null) return View.Dashboard(state);
+        if (jobId == null)
+        {
+            return View.Dashboard(state);
+        }
+
         var job = state.Jobs.FirstOrDefault(j => j.Job.Id.Value == jobId);
         return job == null ? new { code = "missing" } : View.Edit(job);
     }

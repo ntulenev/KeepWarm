@@ -23,16 +23,16 @@ internal static class Sessions
     /// </param>
     internal static void Map(WebApplication app)
     {
-        app.MapGet("/health", () => Results.Ok(new { version = _version }));
-        app.MapGet("/api/session", (HttpContext http, IAntiforgery csrf) =>
+        _ = app.MapGet("/health", () => Results.Ok(new { version = _version }));
+        _ = app.MapGet("/api/session", (HttpContext http, IAntiforgery csrf) =>
             Results.Ok(new
             {
                 signedIn = http.User.Identity?.IsAuthenticated == true,
                 csrf = csrf.GetAndStoreTokens(http).RequestToken,
                 version = _version
             }));
-        app.MapPost("/api/session", SignIn).RequireRateLimiting("login");
-        app.MapDelete("/api/session", (HttpContext http, IMemoryCache cache) =>
+        _ = app.MapPost("/api/session", SignIn).RequireRateLimiting("login");
+        _ = app.MapDelete("/api/session", (HttpContext http, IMemoryCache cache) =>
         {
             Revoke(http, cache);
             http.Response.Cookies.Delete(COOKIE, Cookie());
@@ -89,16 +89,22 @@ internal static class Sessions
             const string prefix = "Bearer ";
             if (header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
                 && access.Agent(header[prefix.Length..]) is { } agent)
+            {
                 identity = "agent:" + agent;
+            }
         }
         else if (!mcp && request.Cookies[COOKIE] is { } id &&
             cache.TryGetValue(id, out string? user) && user != null)
+        {
             identity = "session:" + id;
+        }
 
         if (identity != null)
+        {
             http.User = new ClaimsPrincipal(new ClaimsIdentity(
                 [new Claim(ClaimTypes.NameIdentifier, identity),
                  new Claim(ClaimTypes.Name, identity)], "KeepWarm"));
+        }
         else if (!session || HttpMethods.IsDelete(request.Method))
         {
             await Errors.Problem(http, StatusCodes.Status401Unauthorized,
@@ -123,12 +129,14 @@ internal static class Sessions
         IMemoryCache cache)
     {
         if (!access.Verify(input.LoginName, input.Password))
+        {
             return Errors.Problem(http, StatusCodes.Status401Unauthorized,
                 "invalid_login", "Incorrect login or password.");
+        }
 
         Revoke(http, cache);
         var id = Credentials.Generate();
-        cache.Set(id, input.LoginName!, _lifetime);
+        _ = cache.Set(id, input.LoginName, _lifetime);
         var cookie = Cookie();
         cookie.MaxAge = _lifetime;
         http.Response.Cookies.Append(COOKIE, id, cookie);
@@ -137,7 +145,10 @@ internal static class Sessions
 
     private static void Revoke(HttpContext http, IMemoryCache cache)
     {
-        if (http.Request.Cookies[COOKIE] is { } old) cache.Remove(old);
+        if (http.Request.Cookies[COOKIE] is { } old)
+        {
+            cache.Remove(old);
+        }
     }
 
     private static CookieOptions Cookie() => new()

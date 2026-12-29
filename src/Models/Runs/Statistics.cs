@@ -53,16 +53,25 @@ public sealed record Statistics(
         {
             switch (run.Outcome)
             {
-                case "skipped": skipped++; continue;
-                case "cancelled": cancelled++; continue;
-                case "success": success++; break;
-                case "failure": failed++; break;
-                default: continue;
+                case "skipped":
+                    skipped++;
+                    continue;
+                case "cancelled":
+                    cancelled++;
+                    continue;
+                case "success":
+                    success++;
+                    break;
+                case "failure":
+                    failed++;
+                    break;
+                default:
+                    continue;
             }
             times.Add(run.Result!.DurationMs);
         }
         times.Sort();
-        int count = times.Count;
+        var count = times.Count;
         return new(success, failed, skipped, cancelled,
             count == 0 ? null : Math.Round((double)success * percent / count, 1),
             count == 0 ? null : Math.Round(times.Average(), 1),

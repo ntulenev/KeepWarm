@@ -58,4 +58,9 @@ public interface IRegistry
     /// Final transport outcome.
     /// </param>
     void Finish(Attempt attempt, Result result);
+
+    /// <summary>
+    /// Stops accepting claims and cancels work still waiting for a worker.
+    /// </summary>
+    void StopDispatch();
 }

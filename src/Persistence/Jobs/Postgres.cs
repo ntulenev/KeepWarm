@@ -1,6 +1,8 @@
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
+
 using Microsoft.Extensions.Options;
+
 using Npgsql;
 
 namespace KeepWarm.Persistence;
@@ -34,7 +36,7 @@ public sealed class Postgres : IStorage, IAsyncDisposable
             using var sql = new StreamReader(assembly.GetManifestResourceStream(name)!);
             await using var migration = connection.CreateCommand();
             migration.CommandText = await sql.ReadToEndAsync(token);
-            await migration.ExecuteNonQueryAsync(token);
+            _ = await migration.ExecuteNonQueryAsync(token);
         }
         await transaction.CommitAsync(token);
 
@@ -59,26 +61,30 @@ public sealed class Postgres : IStorage, IAsyncDisposable
         CancellationToken token)
     {
         await using var command = _pool.CreateCommand();
-        command.Parameters.AddWithValue("id", (before ?? after ?? throw new ArgumentNullException(nameof(after))).Id.Value);
+        _ = command.Parameters.AddWithValue("id", (before ?? after ?? throw new ArgumentNullException(nameof(after))).Id.Value);
         if (before != null)
-            command.Parameters.AddWithValue("expected", before.Revision.Value);
+        {
+            _ = command.Parameters.AddWithValue("expected", before.Revision.Value);
+        }
+
         if (after != null)
         {
-            command.Parameters.AddWithValue("revision", after.Revision.Value);
-            command.Parameters.AddWithValue("name", after.Spec.Name.Value);
-            command.Parameters.AddWithValue("description", after.Spec.Description.Value);
-            command.Parameters.AddWithValue("url", after.Spec.Target.Address.OriginalString);
-            command.Parameters.AddWithValue("interval", after.Spec.Interval.Seconds);
-            command.Parameters.AddWithValue("timeout", after.Spec.Timeout.Seconds);
+            _ = command.Parameters.AddWithValue("revision", after.Revision.Value);
+            _ = command.Parameters.AddWithValue("name", after.Spec.Name.Value);
+            _ = command.Parameters.AddWithValue("description", after.Spec.Description.Value);
+            _ = command.Parameters.AddWithValue("url", after.Spec.Target.Address.OriginalString);
+            _ = command.Parameters.AddWithValue("interval", after.Spec.Interval.Seconds);
+            _ = command.Parameters.AddWithValue("timeout", after.Spec.Timeout.Seconds);
             var payload = after.Spec.Payload;
-            command.Parameters.AddWithValue("method", payload.Method);
-            command.Parameters.AddWithValue("body", (object?)payload.Body ?? DBNull.Value);
-            command.Parameters.AddWithValue("type",
+            _ = command.Parameters.AddWithValue("method", payload.Method);
+            _ = command.Parameters.AddWithValue("body", (object?)payload.Body ?? DBNull.Value);
+            _ = command.Parameters.AddWithValue("type",
                 (object?)payload.ContentType ?? DBNull.Value);
-            command.Parameters.AddWithValue("enabled", after.Spec.Enabled);
+            _ = command.Parameters.AddWithValue("enabled", after.Spec.Enabled);
         }
         command.CommandText = after == null ? DELETE : before == null ? INSERT : UPDATE;
-        try { return await command.ExecuteNonQueryAsync(token) == 1; }
+        try
+        { return await command.ExecuteNonQueryAsync(token) == 1; }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
         {
             return false;

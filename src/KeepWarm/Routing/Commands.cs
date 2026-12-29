@@ -1,10 +1,8 @@
-using KeepWarm.Abstractions.Application;
-using KeepWarm.Models;
-using KeepWarm.Transport;
-using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text.Json;
-using ModelContextProtocol.Server;
+
+using KeepWarm.Models;
+using KeepWarm.Transport;
 
 namespace KeepWarm.Routing;
 
@@ -47,9 +45,19 @@ internal static class Commands
         Draft? draft, string? key, string? confirmation, string? typedName)
     {
         if (action is not ("create" or "edit" or "pause" or "resume" or "run" or "remove")
-            || (action == "create") != (id == null)
+            || action == "create" != (id == null)
             || (action is "create" or "edit") != (draft != null))
+        {
             throw new InvalidFieldException("action", "Check action, id and draft.");
+        }
+
+        if (draft != null && Uri.TryCreate(draft.Url, UriKind.Absolute, out var address)
+            && address.IdnHost.TrimEnd('.').Equals(http.Request.Host.Host.TrimEnd('.'),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidFieldException("url", "KeepWarm cannot call itself.");
+        }
+
         var digest = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(draft));
         return new(action, id == null ? null : new(id.Value),
             revision == null ? null : new(revision.Value), draft?.Parse(),

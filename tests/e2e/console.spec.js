@@ -55,6 +55,27 @@ test("Published console persists jobs across restart with a fresh session", asyn
         await login();
         await page.getByText("Sign out").click();
         await expect(page.getByLabel("Login")).toBeVisible();
+        const headers = {Authorization:"Bearer " + app.key};
+        const jobs = await page.request.get(app.url + "/api/jobs",{headers});
+        expect(jobs.status()).toBe(200);
+        const [saved] = await jobs.json();
+        expect(saved.description).toBe("Edited purpose");
+        expect(saved.url).not.toContain("hidden");
+        const endpoint = app.url + "/api/jobs/" + saved.id;
+        const current = await page.request.get(endpoint,{headers});
+        const data = await current.json();
+        expect(data.url).toContain("?q=hidden");
+        const version = current.headers().etag;
+        const remove = await page.request.delete(endpoint,{headers:{...headers,"If-Match":version}});
+        expect(remove.status()).toBe(409);
+        const approval = (await remove.json()).confirmation.token;
+        const removed = await page.request.delete(endpoint,{headers:{
+            ...headers,"If-Match":version,"X-Confirmation":approval
+        }});
+        expect(removed.status()).toBe(204);
+        await app.start();
+        const empty = await page.request.get(app.url + "/api/jobs",{headers});
+        expect(await empty.json()).toEqual([]);
         expect(errors).toEqual([]);
     } finally { await app.stop(); }
 });
