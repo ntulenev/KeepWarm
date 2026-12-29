@@ -244,11 +244,12 @@ public sealed class Archive : IArchive
 
     /// <inheritdoc/>
     public async Task<JobActivity> ActivityAsync(HistoryFilter filter,
-        IReadOnlyList<JobId> jobs, CancellationToken token)
+        IReadOnlyList<JobId> jobs, CancellationToken token, DateTimeOffset? cutoff = null)
     {
         ArgumentNullException.ThrowIfNull(filter);
         ArgumentNullException.ThrowIfNull(jobs);
         await using var command = _pool.CreateCommand();
+        _ = command.Parameters.AddWithValue("cutoff", cutoff ?? filter.Period.From);
         command.CommandText = ActivitySql(command, Conditions(command, filter), jobs);
         await using var reader = await command.ExecuteReaderAsync(token);
         return await ReadActivityAsync(reader, token);
@@ -327,10 +328,39 @@ public sealed class Archive : IArchive
         _ = command.Parameters.AddWithValue("ids", jobs.Select(j => j.Value).ToArray());
         _ = command.Parameters.AddWithValue("marks", JobActivity.LIMIT);
         return $"""
-            SELECT m.* FROM unnest(@ids) j(id) CROSS JOIN LATERAL (
-                SELECT * FROM keepwarm_metrics WHERE job_id=j.id AND {where}
+            SELECT m.*, j.id AS schedule_id, slot.event_id AS slot_id, slot.due AS slot_due,
+                   slot.outcome AS slot_outcome, slot.reason AS slot_reason,
+                   attempt.started AS last_attempt, success.event_time AS last_success, missed.streak
+            FROM unnest(@ids) j(id)
+            LEFT JOIN keepwarm_jobs d ON d.id=j.id
+            LEFT JOIN LATERAL (
+                SELECT event_id,due,outcome,reason FROM keepwarm_metrics
+                WHERE {SCHEDULE}
+                ORDER BY due DESC,event_id DESC LIMIT 1
+            ) slot ON true
+            LEFT JOIN LATERAL (
+                SELECT started FROM keepwarm_metrics WHERE {SCHEDULE} AND outcome<>'skipped'
+                ORDER BY due DESC,event_id DESC LIMIT 1
+            ) attempt ON true
+            LEFT JOIN LATERAL (
+                SELECT event_time FROM keepwarm_metrics WHERE {SCHEDULE} AND outcome='success'
+                ORDER BY due DESC,event_id DESC LIMIT 1
+            ) success ON true
+            LEFT JOIN LATERAL (
+                SELECT count(*)::int AS streak FROM keepwarm_metrics
+                WHERE {SCHEDULE} AND outcome='skipped' AND reason<>'maintenance'
+                AND due>coalesce((
+                    SELECT due FROM keepwarm_metrics WHERE {SCHEDULE}
+                    AND (outcome<>'skipped' OR reason='maintenance')
+                    ORDER BY due DESC,event_id DESC LIMIT 1
+                ), '-infinity'::timestamptz)
+            ) missed ON slot.outcome='skipped'
+            LEFT JOIN LATERAL (
+                SELECT * FROM keepwarm_metrics
+                WHERE job_id=j.id AND revision>=coalesce(d.health_revision,1) AND {where}
                 ORDER BY event_time DESC, event_id DESC LIMIT @marks
-            ) m ORDER BY m.event_time DESC, m.event_id DESC
+            ) m ON true
+            ORDER BY m.event_time DESC, m.event_id DESC
             """;
     }
 
@@ -342,11 +372,37 @@ public sealed class Archive : IArchive
         var totals = new Statistics(ok, failed, (int)reader["skipped"], (int)reader["cancelled"],
             ok + failed == 0 ? null : Math.Round(percent * ok / (ok + failed), 1),
             reader["mean"] is double mean ? Math.Round(mean, 1) : null, reader["p95"] as long?);
-        return new(totals, (int)reader["manual"], (int)reader["scheduled"]);
+        var scheduled = (int)reader["scheduled"];
+        return new(totals, (int)reader["manual"], scheduled)
+        {
+            Schedule = new(scheduled, (int)reader["passed_slots"], (int)reader["missed_slots"])
+        };
     }
 
     private static async Task<JobActivity> ReadActivityAsync(NpgsqlDataReader reader,
-        CancellationToken token) => new(await RowsAsync(reader, token));
+        CancellationToken token)
+    {
+        var marks = ImmutableArray.CreateBuilder<Run>();
+        var schedules = ImmutableDictionary.CreateBuilder<JobId, ScheduleEvidence>();
+        while (await reader.ReadAsync(token))
+        {
+            if (reader["event_id"] is Guid)
+            {
+                marks.Add(Map(reader));
+            }
+
+            var job = new JobId((Guid)reader["schedule_id"]);
+            if (!schedules.ContainsKey(job) && reader["slot_id"] is Guid id)
+            {
+                schedules.Add(job, new(new(id), Timestamp(reader, "slot_due")!.Value,
+                    (string)reader["slot_outcome"], reader["slot_reason"] as string,
+                    Timestamp(reader, "last_attempt"), Timestamp(reader, "last_success"),
+                    reader["streak"] as int? ?? 0));
+            }
+        }
+
+        return new(marks.ToImmutable()) { Schedules = schedules.ToImmutable() };
+    }
 
     /// <inheritdoc/>
     public async Task<ImmutableArray<Health>> RestoreAsync(DateTimeOffset cutoff,
@@ -499,6 +555,10 @@ public sealed class Archive : IArchive
     private const string OLDEST = """
         (SELECT min(event_time) FROM keepwarm_metrics WHERE event_time>=@cutoff) AS oldest
         """;
+    private const string SCHEDULE = """
+        job_id=j.id AND revision>=coalesce(d.health_revision,1)
+        AND due IS NOT NULL AND event_time>=@cutoff
+        """;
     private const string TRIGGERS = """
         count(*) FILTER (WHERE due IS NULL)::int AS manual,
         count(*) FILTER (WHERE due IS NOT NULL AND outcome<>'skipped')::int AS scheduled
@@ -509,6 +569,9 @@ public sealed class Archive : IArchive
         count(*) FILTER (WHERE outcome='skipped')::int AS skipped
         """;
     private const string MEASUREMENTS = $"""
+        count(*) FILTER (WHERE due IS NOT NULL AND outcome='success')::int AS passed_slots,
+        count(*) FILTER (WHERE due IS NOT NULL AND outcome='skipped'
+            AND reason<>'maintenance')::int AS missed_slots,
         count(*) FILTER (WHERE outcome='cancelled')::int AS cancelled,
         avg(duration_ms::float8) FILTER (WHERE outcome IN ('success','failure')) AS mean,
         percentile_disc(0.95) WITHIN GROUP (ORDER BY duration_ms)

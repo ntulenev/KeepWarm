@@ -71,6 +71,12 @@ async function exercise(sites) {
     const dashboard = () => get("dashboard?window=7d");
     const data = await dashboard();
     assert.equal(data.totals.scheduled,sites*slots);
+    if (!baseline) {
+        assert.equal(data.warming.slots.eligible,sites*slots);
+        assert.equal(data.warming.slots.executionRate,100);
+        assert.equal(data.warming.slots.succeeded,data.totals.success);
+        assert.equal(data.warming.jobs.length,sites);
+    }
     assert.equal(data.totals.failed,sites*Math.ceil(slots/29));
     assert.equal(data.jobs.length,sites);
     assert(data.jobs.every(j => j.marks.length===20 && j.streak===1));
