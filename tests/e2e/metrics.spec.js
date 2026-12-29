@@ -95,6 +95,7 @@ test("Durable metrics survive restart and follow shared retention", async ({page
         await page.getByLabel("Password",{exact:true}).fill(app.password);
         await page.getByRole("button",{name:"Open dashboard"}).click();
         await page.getByText("Scheduler active").waitFor();
+        await page.getByRole("button",{name:"Close guide"}).click();
         const reports = [];
         page.on("request",request => {
             const url = new URL(request.url());

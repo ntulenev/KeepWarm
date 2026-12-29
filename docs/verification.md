@@ -4,7 +4,21 @@ Run the [local release checks](../README.md#verification-and-release) from the r
 Version 1.4.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
 All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
 
-## What was exercised
+## Companion and health checks
+
+The v1.5.0 Release run passed 81 .NET tests including database integration, six client
+tests and five published-host Playwright scenarios. The new walkthrough covers the first
+visit, topic navigation, form edits, saving a paused draft, switching to a mobile viewport,
+signing out and read-only access. The automated test ends the example before sending a
+public request. Local HTTP fixtures cover the JSON match and mismatch cases introduced
+with the v1.4.1 fix for numeric, boolean and null values.
+
+In a separate manual check with a disposable database, Pip prepared the GitHub Status
+example. Saving paused produced zero events. One explicit manual run returned HTTP 200,
+matched `status.indicator` against `none` and left the schedule paused. The result describes
+one observation. GitHub’s reported status can change.
+
+## What was exercised in v1.4.0
 
 | Area | Evidence |
 | --- | --- |
@@ -19,6 +33,8 @@ All test credentials were generated locally. Fixtures use disposable databases a
 | Operations | Database stopped and restarted during readiness checks. PowerShell deployment and Docker Compose smoke tests with a disposable PostgreSQL 17 database, HTTPS readiness and a clean writer shutdown. Backoffice version checked while generating screenshots |
 
 ## .NET coverage
+
+The v1.5.0 Release run covered 2,439 of 2,880 production lines (84.69%) with no skipped tests.
 
 The v1.4.0 Release run exercised 2,436 of 2,883 production lines (84.5%), including 519 of
 556 persistence lines (93.3%). There were no skipped tests. Coverage excludes the browser
