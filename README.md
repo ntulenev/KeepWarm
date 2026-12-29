@@ -231,6 +231,12 @@ Failed cleanup retries after one minute. Records exactly at the cutoff remain vi
   `time` and `history`. The history link is relative when the console origin is unset.
   The event ID is also the `Idempotency-Key`. A committed reservation precedes each send.
   Delivery is at most once. A crash or failed request can leave an unconfirmed notification.
+  KeepWarm reserves each configured channel before sending and stores its result for
+  the shared retention period. **Accepted** means the provider accepted the request
+  or the SMTP relay accepted the message. Inbox delivery is outside KeepWarm’s view.
+  **Rejected** means the provider returned a negative response. Timeouts and interrupted
+  sends remain **unknown**. The host never retries an ambiguous delivery. Receipts
+  exclude destinations, request bodies, tokens and provider responses.
   Disabling the rule clears active incident state and unsent alerts.
 
 ## Response checks and notification channels

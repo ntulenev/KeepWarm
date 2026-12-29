@@ -73,7 +73,7 @@ internal sealed class Notifier(INotificationOutbox archive, IDelivery channels,
             notice.Kind,
             notice.Time,
             history
-        }, notice.EventId.Value.ToString(), token);
+        }, new(notice.EventId.Value.ToString(), notice.Kind, notice.Time), token);
     }
 
     private static readonly TimeSpan _poll = TimeSpan.FromSeconds(2);

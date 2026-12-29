@@ -95,7 +95,7 @@ internal sealed class Digests(INotificationOutbox archive, IHistory history,
             counts.Rate,
             counts.Average,
             counts.P95
-        }, $"{kind}-{end:yyyyMMdd}", token);
+        }, new($"{kind}-{end:yyyyMMdd}", kind, end), token);
         await archive.RecordAsync(weekly, end, sent, token);
     }
 }
