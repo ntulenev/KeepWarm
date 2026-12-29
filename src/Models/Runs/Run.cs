@@ -45,6 +45,9 @@ namespace KeepWarm.Models;
 /// <param name="Recovery">
 /// Success immediately following failure.
 /// </param>
+/// <param name="Portal">
+/// Portal at dispatch.
+/// </param>
 public sealed record Run(
     RunId Id,
     JobId JobId,
@@ -59,7 +62,8 @@ public sealed record Run(
     DateTimeOffset? Finish,
     Result? Result,
     string? Skip,
-    bool Recovery)
+    bool Recovery,
+    string Portal = PortalName.Default)
 {
     /// <summary>
     /// Instant used for history windows.
@@ -101,6 +105,6 @@ public sealed record Run(
         var spec = job.Spec;
         return new(id, job.Id, job.Revision, spec.Name.Value, spec.Description.Value,
             spec.Payload.Method, spec.Target.Safe, spec.Timeout.Seconds, due, start, null,
-            null, skip, false);
+            null, skip, false, spec.Portal);
     }
 }

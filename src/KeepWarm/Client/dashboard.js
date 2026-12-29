@@ -28,7 +28,7 @@ export function mount(doc, root, request, version, logout) {
           <button class="primary" id="add">+ Add job</button></div></header>
       <div class="line tools"><small id="updated" role="status"></small><div id="windows"></div></div>
       <p role="alert" id="message"></p><div id="report"></div>
-      <div id="filters"></div><div id="list"></div>
+      <div id="groups"></div><div id="filters"></div><div id="list"></div>
     </main>
     <dialog aria-label="Details"></dialog>`;
     /** @param {string} id */
@@ -50,7 +50,7 @@ export function mount(doc, root, request, version, logout) {
     let events = [];
     /** @type {string} */
     let loadedPage;
-    const views = createViews(doc, open, data => go("history",data));
+    const views = createViews(doc, open, data => go("history",{portal:params.get("portal") || "",...data}));
     /** @param {string} view @param {Record<string,string>} [data] */
     function go(view, data = {}) {
         location.hash = view + "?" + new URLSearchParams({window:range,...data});
@@ -254,6 +254,30 @@ export function mount(doc, root, request, version, logout) {
         get("updated").className = "";
         report.replaceChildren();
         const h = state.history;
+        const groups = get("groups");
+        groups.replaceChildren();
+        const portal = params.get("portal");
+        if (state.portals.length || portal) {
+            const select = doc.createElement("select");
+            select.ariaLabel = "Portal filter";
+            select.add(new Option("All portals",""));
+            for (const p of state.portals) select.add(new Option(p.name,p.name));
+            if (portal && !state.portals.some(p => p.name === portal)) select.add(new Option(portal,portal));
+            select.value = portal || "";
+            select.onchange = () => {
+                params.delete("jobId");
+                update("portal",select.value);
+                refresh();
+            };
+            groups.append(select);
+            const relevant = state.portals.filter(p => !portal || p.name === portal);
+            const failed = relevant.reduce((n,p) => n + p.failing,0);
+            groups.append(el("small",relevant.reduce((n,p) => n + p.enabled,0) + " enabled · " +
+                failed + " failing",failed ? "failure" : ""));
+            for (const p of relevant) if (p.maintenance)
+                groups.append(el("small",p.name + (p.maintenance.active ? " · Maintenance until " :
+                    " · Maintenance starts ") + time(p.maintenance.active ? p.maintenance.ends : p.maintenance.starts)));
+        }
         get("message").textContent = h.writeFailed || h.cleanupFailed || h.dropped ?
             "Check history in Settings · " + h.pending + " queued · " + h.dropped + " dropped" : "";
         if (section === "dashboard") report.append(views.metrics(state),views.timeline(state));
@@ -263,7 +287,7 @@ export function mount(doc, root, request, version, logout) {
             (state.oldest ? "Oldest record " + time(state.oldest) : "No retained records"),"coverage"));
         list.replaceChildren();
         if (section === "history") {
-            const select = root.querySelector("select");
+            const select = /** @type {HTMLSelectElement} */(root.querySelector("#filters select"));
             const choices = new Map([...state.filters,...state.jobs].map(j => [j.id,j.name]));
             select.length = 1;
             choices.forEach((name,id) => select.add(new Option(name,id)));
@@ -301,7 +325,7 @@ export function mount(doc, root, request, version, logout) {
                 .map(j => j.marks[0].id));
             if (section === "history") {
                 const query = new URLSearchParams();
-                for (const k of ["jobId","outcome","trigger","code","from","to"])
+                for (const k of ["portal","jobId","outcome","trigger","code","from","to"])
                     if (params.get(k)) query.set(k,params.get(k));
                 query.set("window",range);
                 const page = query.toString();
@@ -347,7 +371,7 @@ export function mount(doc, root, request, version, logout) {
     }
     function summaryQuery() {
         const query = new URLSearchParams({window:range});
-        for (const k of ["from","to"]) if (params.get(k)) query.set(k,params.get(k));
+        for (const k of ["from","to","portal"]) if (params.get(k)) query.set(k,params.get(k));
         return query;
     }
     function custom() {
@@ -416,6 +440,37 @@ export function mount(doc, root, request, version, logout) {
                 (h.writeFailed ? "Retrying writes" : "Writer active")),
             el("p","Last cleanup · " + (h.lastCleanup ? time(h.lastCleanup) : "Pending") +
                 " · " + h.deleted + " deleted" + (h.cleanupFailed ? " · Cleanup failed" : "")));
+        if (state.portals.length) {
+            dialog.append(el("h3","Portal maintenance"),el("p","Scheduled slots are skipped. Manual runs remain available."));
+            const portals = doc.createElement("select");
+            portals.ariaLabel = "Maintenance portal";
+            for (const p of state.portals) portals.add(new Option(p.name,p.name));
+            if (params.get("portal")) portals.value = params.get("portal");
+            const status = el("p");
+            const duration = doc.createElement("input");
+            duration.type = "number"; duration.min = "1"; duration.value = "30"; duration.required = true;
+            const label = el("label","Minutes from now");
+            label.append(duration);
+            /** @param {boolean} start */
+            async function change(start) {
+                if (start && !duration.reportValidity()) return;
+                const ends = start ? new Date(Date.parse(state.now)+60000*Number(duration.value)).toISOString() : null;
+                if (!confirm((start ? "Start maintenance for " : "End maintenance for ") + portals.value + "?")) return;
+                try {
+                    await request("settings/maintenance","PUT",{portal:portals.value,ends});
+                    dismiss();
+                } catch (e) { status.textContent = e.message; }
+            }
+            const actions = el("div","","actions");
+            actions.append(button("Start maintenance",() => change(true)),button("End maintenance",() => change(false)));
+            function describe() {
+                const w = state.portals.find(p => p.name === portals.value)?.maintenance;
+                status.textContent = w ? time(w.starts) + " – " + time(w.ends) : "No maintenance scheduled";
+            }
+            portals.onchange = describe;
+            describe();
+            dialog.append(portals,status,label,actions);
+        }
     };
     get("refresh").onclick = () => refresh();
     get("add").onclick = () => editor();

@@ -10,6 +10,24 @@ namespace KeepWarm.Tests;
 public sealed class TimingTests
 {
     [Fact]
+    public void MaintenanceSkipsSlotsAndResumesOnTime()
+    {
+        var clock = new Clock();
+        var store = Create(clock);
+        var job = Add(store);
+        store.SetWindow(job.Spec.Portal, new(job.Spec.Portal, clock.Now, clock.Now.AddSeconds(180)));
+        clock.Advance(120);
+        _ = store.Dispatch();
+        var state = store.Read();
+        Assert.Null(state.Jobs.Single().Active);
+        Assert.Equal(2, state.Runs.Length);
+        Assert.All(state.Runs, run => Assert.Equal("maintenance", run.Skip));
+        clock.Advance(60);
+        _ = store.Dispatch();
+        Assert.Equal(clock.Now, store.Read().Jobs.Single().Active!.Due);
+    }
+
+    [Fact]
     public async Task HistoryRetriesStorageWithoutRedispatchingAndKeepsTheBoundaryAsync()
     {
         var clock = new Clock();

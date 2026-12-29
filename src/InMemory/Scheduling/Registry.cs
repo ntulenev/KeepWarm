@@ -62,7 +62,7 @@ public sealed class Registry : IRegistry
             var now = _clock.GetUtcNow();
             Prune(now);
             return new(_instance, _start, now, _heartbeat, _coverage,
-                [.. _jobs.Values.Select(j => j.State)], [.. _history]);
+                [.. _jobs.Values.Select(j => j.State)], [.. _history], [.. _windows.Values]);
         }
     }
 
@@ -91,7 +91,8 @@ public sealed class Registry : IRegistry
                 }
 
                 var attempt = job.Claim(now, _active < _limits.Workers,
-                    manual != null, _policy.Cutoff(now), Append);
+                    manual != null, _policy.Cutoff(now), Append,
+                    _windows.GetValueOrDefault(job.State.Job.Spec.Portal));
                 if (attempt == null)
                 {
                     continue;
@@ -178,6 +179,16 @@ public sealed class Registry : IRegistry
     /// <inheritdoc/>
     public long Dropped => Interlocked.Read(ref _dropped);
 
+    /// <inheritdoc/>
+    public void SetWindow(string portal, Maintenance? window)
+    {
+        lock (_gate)
+        {
+            if (window == null) _ = _windows.Remove(portal);
+            else _windows[portal] = window;
+        }
+    }
+
     private void Append(Run run)
     {
         if (!_pending.Writer.TryWrite(run)) Interlocked.Increment(ref _dropped);
@@ -207,6 +218,7 @@ public sealed class Registry : IRegistry
 
     private const int RECENT = 256;
     private readonly Channel<Run> _pending;
+    private readonly Dictionary<string, Maintenance> _windows = [];
     private Retention _policy;
     private long _dropped;
     private readonly Guid _instance = Guid.NewGuid();

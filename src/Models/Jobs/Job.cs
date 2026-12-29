@@ -61,6 +61,9 @@ public sealed class Job
     /// <param name="oldest">
     /// Earliest slot worth retaining.
     /// </param>
+    /// <param name="maintenance">
+    /// Suppression window for this portal.
+    /// </param>
     /// <param name="skipped">
     /// Records a skipped slot.
     /// </param>
@@ -68,7 +71,7 @@ public sealed class Job
     /// Accepted work or null.
     /// </returns>
     public Attempt? Claim(DateTimeOffset now, bool available, bool manual,
-        DateTimeOffset oldest, Action<Run> skipped)
+        DateTimeOffset oldest, Action<Run> skipped, Maintenance? maintenance = null)
     {
         ArgumentNullException.ThrowIfNull(skipped);
         DateTimeOffset? due = null;
@@ -85,7 +88,13 @@ public sealed class Job
             State = State with { Next = due + step };
             for (var slot = due.Value - step; slot >= next && slot >= oldest; slot -= step)
             {
-                skipped(Run.Create(State.Job, new(Guid.NewGuid()), slot, null, "delayed"));
+                skipped(Run.Create(State.Job, new(Guid.NewGuid()), slot, null,
+                    maintenance?.Includes(slot) == true ? "maintenance" : "delayed"));
+            }
+            if (maintenance != null && (maintenance.Includes(due.Value) || maintenance.Includes(now)))
+            {
+                skipped(Run.Create(State.Job, new(Guid.NewGuid()), due, null, "maintenance"));
+                return null;
             }
         }
         if (State.Active != null || !available)

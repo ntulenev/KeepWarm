@@ -29,6 +29,9 @@ namespace KeepWarm.Models;
 /// <param name="Tie">
 /// Identifier at the cursor.
 /// </param>
+/// <param name="Portal">
+/// Optional grouping.
+/// </param>
 public sealed record HistoryFilter(
     Period Period,
     JobId? Job,
@@ -37,7 +40,8 @@ public sealed record HistoryFilter(
     string? Trigger,
     int? Code,
     DateTimeOffset? Before,
-    Guid? Tie)
+    Guid? Tie,
+    string? Portal = null)
 {
     /// <summary>
     /// Maximum number of returned events per request.

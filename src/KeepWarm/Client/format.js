@@ -40,7 +40,7 @@ export function preview(url) {
 export function diagnostic(event) {
     /** @type {Record<string,string>} */
     const reasons = {
-        busy:"Previous attempt still running", capacity:"Worker pool full",
+        maintenance:"Scheduled maintenance", busy:"Previous attempt still running", capacity:"Worker pool full",
         delayed:"Earlier slot missed", policy:"Blocked by destination policy",
         connection:"Connection failed", tls:"TLS handshake failed", dns:"DNS resolution failed",
         response_limit:"Response exceeded the size limit", transport:"Transport error",

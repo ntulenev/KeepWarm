@@ -129,4 +129,29 @@ public interface IArchive
     /// Current health by job.
     /// </returns>
     Task<ImmutableArray<Health>> RestoreAsync(DateTimeOffset cutoff, CancellationToken token);
+
+    /// <summary>
+    /// Loads persisted maintenance windows.
+    /// </summary>
+    /// <param name="token">
+    /// Cancellation.
+    /// </param>
+    /// <returns>
+    /// Stored portal windows.
+    /// </returns>
+    Task<ImmutableArray<Maintenance>> WindowsAsync(CancellationToken token);
+
+    /// <summary>
+    /// Stores one maintenance window.
+    /// </summary>
+    /// <param name="portal">
+    /// Name.
+    /// </param>
+    /// <param name="window">
+    /// Bounds or null to clear.
+    /// </param>
+    /// <param name="token">
+    /// Cancellation.
+    /// </param>
+    Task WindowAsync(string portal, Maintenance? window, CancellationToken token);
 }

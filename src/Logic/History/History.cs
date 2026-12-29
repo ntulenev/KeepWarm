@@ -48,6 +48,8 @@ public sealed class History : IHistory, IDisposable
         var cutoff = _policy.Cutoff(_clock.GetUtcNow());
         foreach (var item in await _archive.RestoreAsync(cutoff, token))
             _registry.Restore(item);
+        foreach (var window in await _archive.WindowsAsync(token))
+            _registry.SetWindow(window.Portal, window);
         _ready.TrySetResult();
     }
 
@@ -150,6 +152,31 @@ public sealed class History : IHistory, IDisposable
         ArgumentNullException.ThrowIfNull(filter);
         var cutoff = _policy.Cutoff(_clock.GetUtcNow());
         return _archive.MeasureAsync(Restrict(filter, cutoff), cutoff, jobs, token);
+    }
+
+    /// <inheritdoc/>
+    public async Task MaintainAsync(string portal, DateTimeOffset? starts, DateTimeOffset? ends,
+        CancellationToken token)
+    {
+        var name = PortalName.Parse(portal);
+        var snapshot = _registry.Read();
+        if (!snapshot.Jobs.Any(j => j.Job.Spec.Portal == name) && ends != null)
+            throw new RejectedException("missing");
+        Maintenance? window = null;
+        if (ends is { } end)
+        {
+            var start = starts ?? snapshot.Now;
+            if (end <= start || end <= snapshot.Now)
+                throw new InvalidFieldException("ends", "Choose a future end after the start.");
+            window = new(name, start.ToUniversalTime(), end.ToUniversalTime());
+        }
+        await _changes.WaitAsync(token);
+        try
+        {
+            await _archive.WindowAsync(name, window, token);
+            _registry.SetWindow(name, window);
+        }
+        finally { _ = _changes.Release(); }
     }
 
     /// <inheritdoc/>

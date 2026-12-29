@@ -12,7 +12,7 @@ test("Durable metrics survive restart and follow shared retention", async ({page
             return response.json();
         };
         const job = await page.request.post(api + "jobs",{headers,data:{
-            name:"Catalogue",description:"Readiness check",url:"https://fixture.invalid/?secret=hidden",
+            name:"Catalogue",portal:"Shop",description:"Readiness check",url:"https://fixture.invalid/?secret=hidden",
             method:"GET",intervalSeconds:10,timeoutSeconds:2,enabled:false
         }});
         expect(job.status()).toBe(201);
@@ -33,6 +33,9 @@ test("Durable metrics survive restart and follow shared retention", async ({page
         await app.start();
         const summary = await get("dashboard?window=7d");
         expect(summary.totals).toMatchObject({manual:1,scheduled:1,rate:50});
+        expect(summary.portals[0]).toMatchObject({name:"Shop",failing:1});
+        expect((await get("dashboard?portal=Shop")).totals.failed).toBe(1);
+        expect((await get("dashboard?portal=Other")).totals.failed).toBe(0);
         expect(summary.jobs[0].streak).toBe(1);
         expect(summary.history.days).toBe(7);
         expect((await get("runs/" + id)).outcome).toBe("failure");
