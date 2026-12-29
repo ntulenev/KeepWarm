@@ -5,7 +5,7 @@ using KeepWarm.Models;
 
 namespace KeepWarm.Tests;
 
-internal sealed class TestArchive(IRegistry registry) : IArchive
+internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, INotificationOutbox
 {
     public Task<Retention> PolicyAsync(CancellationToken token) => Task.FromResult(_policy);
 

@@ -5,7 +5,7 @@ using KeepWarm.Models;
 namespace KeepWarm.Abstractions.Ports;
 
 /// <summary>
-/// PostgreSQL history data operations and aggregate queries.
+/// Redacted history storage, retention and aggregate queries.
 /// </summary>
 public interface IArchive
 {
@@ -130,81 +130,6 @@ public interface IArchive
     /// Current health by job.
     /// </returns>
     Task<ImmutableArray<Health>> RestoreAsync(DateTimeOffset cutoff, CancellationToken token);
-
-    /// <summary>
-    /// Loads persisted maintenance windows.
-    /// </summary>
-    /// <param name="token">
-    /// Cancellation.
-    /// </param>
-    /// <returns>
-    /// Stored portal windows.
-    /// </returns>
-    Task<ImmutableArray<Maintenance>> WindowsAsync(CancellationToken token);
-
-    /// <summary>
-    /// Stores one maintenance window.
-    /// </summary>
-    /// <param name="portal">
-    /// Name.
-    /// </param>
-    /// <param name="window">
-    /// Bounds or null to clear.
-    /// </param>
-    /// <param name="token">
-    /// Cancellation.
-    /// </param>
-    Task WindowAsync(PortalName portal, Maintenance? window, CancellationToken token);
-
-    /// <summary>
-    /// Reads alert configuration and counts.
-    /// </summary>
-    /// <param name="token">
-    /// Cancellation.
-    /// </param>
-    /// <returns>
-    /// Current policy.
-    /// </returns>
-    Task<AlertRule> AlertsAsync(CancellationToken token);
-
-    /// <summary>
-    /// Changes the alert policy.
-    /// </summary>
-    /// <param name="enabled">
-    /// Enable alerts.
-    /// </param>
-    /// <param name="threshold">
-    /// Incident threshold.
-    /// </param>
-    /// <param name="token">
-    /// Cancellation.
-    /// </param>
-    Task AlertsAsync(bool enabled, int threshold, CancellationToken token);
-
-    /// <summary>
-    /// Reserves one transition before attempting a webhook.
-    /// </summary>
-    /// <param name="token">
-    /// Host cancellation.
-    /// </param>
-    /// <returns>
-    /// Transition or null.
-    /// </returns>
-    Task<Notice?> ClaimAsync(CancellationToken token);
-
-    /// <summary>
-    /// Records the disposition of a reserved notification.
-    /// </summary>
-    /// <param name="id">
-    /// Run identifier.
-    /// </param>
-    /// <param name="success">
-    /// Delivery acknowledged.
-    /// </param>
-    /// <param name="token">
-    /// Cancellation.
-    /// </param>
-    Task AcknowledgeAsync(RunId id, bool success, CancellationToken token);
 
     /// <summary>
     /// Verifies the configured catalogue can be queried.

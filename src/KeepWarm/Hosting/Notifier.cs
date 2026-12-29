@@ -18,7 +18,7 @@ namespace KeepWarm.Hosting;
 /// <param name="options">
 /// Private delivery settings.
 /// </param>
-internal sealed class Notifier(IArchive archive, IHttpClientFactory clients,
+internal sealed class Notifier(INotificationOutbox archive, IHttpClientFactory clients,
     IOptions<WebhookOptions> options) : BackgroundService
 {
     /// <inheritdoc/>

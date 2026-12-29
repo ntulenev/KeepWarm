@@ -1,27 +1,25 @@
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
 
-using Microsoft.Extensions.Options;
-
 using Npgsql;
 
 namespace KeepWarm.Persistence;
 
 /// <summary>
-/// Stores only job configuration in PostgreSQL.
+/// Stores job definitions and their audit records in PostgreSQL.
 /// </summary>
-public sealed class Postgres : IStorage, IAsyncDisposable
+public sealed class Postgres : IStorage
 {
     /// <summary>
-    /// Opens a dedicated connection pool.
+    /// Uses the connection pool owned by the host.
     /// </summary>
-    /// <param name="options">
-    /// Validated database settings.
+    /// <param name="pool">
+    /// Shared, validated PostgreSQL data source.
     /// </param>
-    public Postgres(IOptions<Database> options)
+    public Postgres(IDatabasePool pool)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        _pool = NpgsqlDataSource.Create(options.Value.ConnectionString);
+        ArgumentNullException.ThrowIfNull(pool);
+        _pool = pool.DataSource;
     }
 
     /// <inheritdoc/>
@@ -122,9 +120,6 @@ public sealed class Postgres : IStorage, IAsyncDisposable
 
         return changes;
     }
-
-    /// <inheritdoc/>
-    public ValueTask DisposeAsync() => _pool.DisposeAsync();
 
     private const string INSERT = """
         INSERT INTO keepwarm_jobs

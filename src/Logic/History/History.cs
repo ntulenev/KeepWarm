@@ -9,7 +9,7 @@ namespace KeepWarm.Logic;
 /// <summary>
 /// Keeps metric I/O and cleanup off the scheduler lock.
 /// </summary>
-public sealed class History : IHistory, IDisposable
+public sealed class History : IHistory, IMetricPipeline, IDisposable
 {
     /// <summary>
     /// Connects the live event buffer to durable storage.
@@ -53,11 +53,6 @@ public sealed class History : IHistory, IDisposable
         foreach (var item in await _archive.RestoreAsync(cutoff, token))
         {
             _registry.Restore(item);
-        }
-
-        foreach (var window in await _archive.WindowsAsync(token))
-        {
-            _registry.SetWindow(window.Portal, window);
         }
 
         _ = _ready.TrySetResult();
@@ -192,51 +187,6 @@ public sealed class History : IHistory, IDisposable
     }
 
     /// <inheritdoc/>
-    public async Task MaintainAsync(PortalName portal, DateTimeOffset? starts, DateTimeOffset? ends,
-        CancellationToken token)
-    {
-        var snapshot = _registry.Read();
-        if (!snapshot.Jobs.Any(j => j.Job.Spec.Portal == portal) && ends != null)
-        {
-            throw new RejectedException("missing");
-        }
-
-        Maintenance? window = null;
-        if (ends is { } end)
-        {
-            var start = starts ?? snapshot.Now;
-            if (end <= start || end <= snapshot.Now)
-            {
-                throw new InvalidFieldException("ends", "Choose a future end after the start.");
-            }
-
-            window = new(portal, start, end);
-        }
-        await _changes.WaitAsync(token);
-        try
-        {
-            await _archive.WindowAsync(portal, window, token);
-            _registry.SetWindow(portal, window);
-        }
-        finally { _ = _changes.Release(); }
-    }
-
-    /// <inheritdoc/>
-    public Task<AlertRule> AlertsAsync(CancellationToken token) => _archive.AlertsAsync(token);
-
-    /// <inheritdoc/>
-    public Task AlertsAsync(bool enabled, int threshold, CancellationToken token)
-    {
-        const int maxThreshold = 100;
-        if (threshold is < 1 or > maxThreshold)
-        {
-            throw new InvalidFieldException("threshold", "Choose 1 to 100 consecutive failures.");
-        }
-
-        return _archive.AlertsAsync(enabled, threshold, token);
-    }
-
-    /// <inheritdoc/>
     public async Task<bool> AvailableAsync(CancellationToken token)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -250,7 +200,13 @@ public sealed class History : IHistory, IDisposable
     }
 
     /// <inheritdoc/>
-    public void Dispose() => _changes.Dispose();
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+        {
+            _changes.Dispose();
+        }
+    }
 
     private static HistoryFilter Restrict(HistoryFilter filter, DateTimeOffset cutoff) =>
         filter.Period.From < cutoff
@@ -299,6 +255,7 @@ public sealed class History : IHistory, IDisposable
     private readonly TimeProvider _clock;
     private volatile Retention _policy = new(Retention.WEEK, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
     private DateTimeOffset? _oldest;
+    private int _disposed;
     private int _inFlight;
     private bool _failed;
     private bool _cleanupFailed;

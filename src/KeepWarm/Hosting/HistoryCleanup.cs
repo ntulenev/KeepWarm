@@ -11,7 +11,7 @@ namespace KeepWarm.Hosting;
 /// <param name="clock">
 /// Server clock.
 /// </param>
-internal sealed class HistoryCleanup(IHistory history, TimeProvider clock) : BackgroundService
+internal sealed class HistoryCleanup(IMetricPipeline history, TimeProvider clock) : BackgroundService
 {
     /// <inheritdoc/>
     protected async override Task ExecuteAsync(CancellationToken stoppingToken)

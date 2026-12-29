@@ -243,7 +243,7 @@ responsible for obtaining operator approval before answering a challenge.
 ## Verification and release
 
 Run these commands from the repository root after installing the dependencies above.
-The browser test starts a temporary, password-protected PostgreSQL cluster on a free loopback
+The coverage and browser suites each start a temporary PostgreSQL cluster on a free loopback
 port. Set `PGBIN` to the directory containing `initdb` and `pg_ctl` if needed. The Windows default
 is PostgreSQL 15. Use a non-root account and a development HTTPS certificate.
 
@@ -252,7 +252,7 @@ npm ci
 dotnet restore src/KeepWarm.slnx
 dotnet build src/KeepWarm.slnx -c Release --no-restore
 dotnet format src/KeepWarm.slnx --verify-no-changes --no-restore
-dotnet test src/KeepWarm.slnx -c Release --no-build
+node tests/e2e/coverage.js
 npm run typecheck
 npm run test:client
 dotnet publish src/KeepWarm/KeepWarm.csproj -c Release --no-build -o artifacts/publish
@@ -264,6 +264,10 @@ npm run test:e2e
 ./build/Clean.ps1 -Apply
 dotnet restore src/KeepWarm.slnx
 ```
+
+The coverage script runs the .NET tests including database integration tests and saves a
+Cobertura report under `artifacts/coverage/full`. A standalone `dotnet test` skips the tests
+that require the isolated cluster.
 
 The cleanup preview reports sizes. Only `-Apply` deletes untracked project-local bin and obj
 directories after path, link and tracked-file checks. Run it manually after each implementation

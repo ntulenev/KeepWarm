@@ -59,7 +59,7 @@ public sealed record HistoryFilter(
     /// Optional valid HTTP status.
     /// </summary>
     public int? Code { get; } =
-        Code is null or >= MIN_STATUS and <= MAX_STATUS ? Code :
+        Code is null or (>= MIN_STATUS and <= MAX_STATUS) ? Code :
             throw new InvalidFieldException("code", "Enter an HTTP status from 100 to 599.");
 
     /// <summary>

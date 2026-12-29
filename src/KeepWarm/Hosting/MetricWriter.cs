@@ -8,7 +8,7 @@ namespace KeepWarm.Hosting;
 /// <param name="history">
 /// Metrics coordinator.
 /// </param>
-internal sealed class MetricWriter(IHistory history) : BackgroundService
+internal sealed class MetricWriter(IMetricPipeline history) : BackgroundService
 {
     /// <inheritdoc/>
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>

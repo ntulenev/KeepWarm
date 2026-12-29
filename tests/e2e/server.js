@@ -15,7 +15,7 @@ async function freePort() {
     return port;
 }
 
-export async function provision({legacy=false}={}) {
+export async function provision({legacy=false,storageTests=false}={}) {
     const root = mkdtempSync(join(tmpdir(),"keepwarm-e2e-"));
     const work = join(root,"host");
     const pg = join(root,"pg");
@@ -42,7 +42,6 @@ export async function provision({legacy=false}={}) {
             rmSync(root,{recursive:true,force:true,maxRetries:5,retryDelay:200});
     }
     try {
-        cpSync(resolve("artifacts/publish"),work,{recursive:true});
         writeFileSync(passwordFile,secret + "\n",{mode:0o600});
         run(join(bin,"initdb"),["--no-sync","-D",pg,"-A","scram-sha-256","-U","testuser",
             "--pwfile",passwordFile,"-E","UTF8","--locale=C"]);
@@ -50,6 +49,13 @@ export async function provision({legacy=false}={}) {
         run(join(bin,"pg_ctl"),["-D",pg,"-l",join(root,"postgres.log"),"-o",
             "-p " + dbPort + " -h 127.0.0.1","-w","start"]);
         postgres = true;
+        if (storageTests) {
+            return {stop,runTests:args => execFileSync("dotnet",args,{
+                windowsHide:true,stdio:"inherit",
+                env:{...process.env,KEEPWARM_TEST_PORT:String(dbPort),KEEPWARM_TEST_SECRET:secret}
+            })};
+        }
+        cpSync(resolve("artifacts/publish"),work,{recursive:true});
         const cli = command => run("dotnet",["KeepWarm.dll",command],work)
             .trim().split(/\r?\n/).map(line => line.split(" = ")[1]);
         const [password,hash] = cli("password");

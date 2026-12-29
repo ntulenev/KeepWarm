@@ -55,11 +55,20 @@ internal static class Composition
         _ = services.AddOptions<WebhookOptions>().BindConfiguration("Webhook")
             .Validate(x => x.Valid(), "Configure valid HTTPS webhook addresses.").ValidateOnStart();
         _ = services.AddSingleton(TimeProvider.System);
+        _ = services.AddSingleton<IDatabasePool, DatabasePool>();
         _ = services.AddSingleton<IStorage, Postgres>();
+        _ = services.AddSingleton<PortalStore>();
+        _ = services.AddSingleton<IPortalStore>(sp => sp.GetRequiredService<PortalStore>());
+        _ = services.AddSingleton<INotificationOutbox>(sp => sp.GetRequiredService<PortalStore>());
+        _ = services.AddOptions<AlertDelivery>()
+            .Configure<Microsoft.Extensions.Options.IOptions<WebhookOptions>>(
+                (delivery, webhook) => delivery.Configured = webhook.Value.Endpoint != null);
+        _ = services.AddSingleton<IPortalSettings, PortalSettings>();
         _ = services.AddSingleton<IRegistry, Registry>();
         _ = services.AddSingleton<ISchedules, Schedules>();
-        _ = services.AddSingleton<IPolicy, NetworkPolicy>();
-        _ = services.AddSingleton<IConnector, NetworkPolicy>();
+        _ = services.AddSingleton<NetworkPolicy>();
+        _ = services.AddSingleton<IPolicy>(sp => sp.GetRequiredService<NetworkPolicy>());
+        _ = services.AddSingleton<IConnector>(sp => sp.GetRequiredService<NetworkPolicy>());
         _ = services.AddScoped<IExecutor, Executor>();
         _ = services.AddHttpClient(Executor.CLIENT, c => c.Timeout = Timeout.InfiniteTimeSpan)
             .RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(sp =>
@@ -73,7 +82,9 @@ internal static class Composition
                     ConnectCallback = sp.GetRequiredService<IConnector>().OpenAsync
                 });
         _ = services.AddSingleton<IArchive, Archive>();
-        _ = services.AddSingleton<IHistory, History>();
+        _ = services.AddSingleton<History>();
+        _ = services.AddSingleton<IHistory>(sp => sp.GetRequiredService<History>());
+        _ = services.AddSingleton<IMetricPipeline>(sp => sp.GetRequiredService<History>());
         _ = services.AddHostedService<MetricWriter>();
         _ = services.AddHostedService<HistoryCleanup>();
         _ = services.AddHostedService<Worker>();
