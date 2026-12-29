@@ -38,7 +38,11 @@ public interface IPortalSettings
     /// <param name="actor">
     /// Responsible account or system task.
     /// </param>
-    Task MaintainAsync(PortalName portal, DateTimeOffset? starts, DateTimeOffset? ends, CancellationToken token, string actor = "system");
+    /// <param name="durationMinutes">
+    /// Optional length measured from acceptance on the server.
+    /// </param>
+    Task MaintainAsync(PortalName portal, DateTimeOffset? starts, DateTimeOffset? ends,
+        CancellationToken token, string actor = "system", int? durationMinutes = null);
 
     /// <summary>
     /// Reads incident settings.

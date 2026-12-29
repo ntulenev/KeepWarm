@@ -164,7 +164,8 @@ public sealed class Registry : IRegistry
 
             var now = _clock.GetUtcNow();
             job.Expire(_policy.Cutoff(now));
-            if (job.Finish(attempt.Id, result, now) is not { } run)
+            var window = _windows.GetValueOrDefault(attempt.Job.Spec.Portal);
+            if (job.Finish(attempt.Id, result, now, window) is not { } run)
             {
                 return;
             }

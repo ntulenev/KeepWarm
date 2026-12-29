@@ -66,6 +66,11 @@ public sealed record Run(
     PortalName Portal = default)
 {
     /// <summary>
+    /// Maintenance at completion, or unknown for legacy and skipped records.
+    /// </summary>
+    public bool? InMaintenance { get; init; }
+
+    /// <summary>
     /// Instant used for history windows.
     /// </summary>
     public DateTimeOffset Time => Finish ?? Due ?? Start!.Value;

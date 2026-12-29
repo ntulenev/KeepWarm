@@ -10,9 +10,13 @@ namespace KeepWarm.Transport;
 /// Start time or now.
 /// </param>
 /// <param name="Ends">
-/// End time or null to clear.
+/// Explicit end time. Omit both end and duration to clear.
+/// </param>
+/// <param name="DurationMinutes">
+/// Whole minutes from server acceptance, mutually exclusive with explicit times.
 /// </param>
 public sealed record WindowChange(
     string Portal,
     DateTimeOffset? Starts,
-    DateTimeOffset? Ends);
+    DateTimeOffset? Ends,
+    int? DurationMinutes = null);

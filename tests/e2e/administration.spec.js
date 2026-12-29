@@ -45,12 +45,22 @@ test("Admin transfer, bulk actions, audit entries, observer permissions and toke
         await page.getByText("Select all",{exact:true}).click();
         await page.getByText("Resume selected").click();
         await expect.poll(async () => (await jobs()).filter(j=>j.enabled).length).toBe(2);
+        const windowLength = () => app.sql(
+            "SELECT extract(epoch FROM ends-starts)::int FROM keepwarm_maintenance");
+        await page.getByLabel("Maintenance minutes").fill("3");
         await page.getByText("Start maintenance",{exact:true}).click();
+        await expect.poll(windowLength).toBe("180");
         await expect(page.getByText("1 updated.",{exact:true})).toBeVisible();
         await page.getByText("Pause selected").click();
         await expect.poll(async () => (await jobs()).filter(j=>j.enabled).length).toBe(0);
         await page.getByText("End maintenance",{exact:true}).click();
         await expect(page.getByText("1 updated.",{exact:true})).toBeVisible();
+        await page.keyboard.press("Escape");
+        await page.getByRole("button",{name:"Settings"}).click();
+        await page.getByLabel("Minutes from now").fill("1");
+        await page.getByText("Start maintenance",{exact:true}).click();
+        await expect.poll(windowLength).toBe("60");
+        await page.keyboard.press("Escape");
         const change = (route,data) => page.request.put(api+"settings/"+route,{headers,data});
         expect((await change("alerts",{enabled:false,threshold:4})).status()).toBe(204);
         expect((await change("history",{days:8,expected:7,confirmed:true})).status()).toBe(204);

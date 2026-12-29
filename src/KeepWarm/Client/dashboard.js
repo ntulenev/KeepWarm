@@ -601,10 +601,10 @@ export function mount(doc, root, request, version, readOnly, logout) {
             /** @param {boolean} start */
             async function change(start) {
                 if (start && !duration.reportValidity()) return;
-                const ends = start ? new Date(Date.parse(state.now)+60000*Number(duration.value)).toISOString() : null;
+                const durationMinutes = start ? duration.valueAsNumber : null;
                 if (!confirm((start ? "Start maintenance for " : "End maintenance for ") + portals.value + "?")) return;
                 try {
-                    await request("settings/maintenance","PUT",{portal:portals.value,ends});
+                    await request("settings/maintenance","PUT",{portal:portals.value,durationMinutes});
                     dismiss();
                 } catch (e) { status.textContent = e.message; }
             }
