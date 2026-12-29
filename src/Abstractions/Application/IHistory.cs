@@ -127,4 +127,29 @@ public interface IHistory
     /// Cancellation.
     /// </param>
     Task MaintainAsync(string portal, DateTimeOffset? starts, DateTimeOffset? ends, CancellationToken token);
+
+    /// <summary>
+    /// Reads incident settings.
+    /// </summary>
+    /// <param name="token">
+    /// Cancellation.
+    /// </param>
+    /// <returns>
+    /// Policy and counts.
+    /// </returns>
+    Task<AlertRule> AlertsAsync(CancellationToken token);
+
+    /// <summary>
+    /// Applies the shared incident rule.
+    /// </summary>
+    /// <param name="enabled">
+    /// Enable delivery.
+    /// </param>
+    /// <param name="threshold">
+    /// Failure limit.
+    /// </param>
+    /// <param name="token">
+    /// Cancellation.
+    /// </param>
+    Task AlertsAsync(bool enabled, int threshold, CancellationToken token);
 }

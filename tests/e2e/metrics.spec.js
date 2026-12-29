@@ -56,5 +56,26 @@ test("Durable metrics survive restart and follow shared retention", async ({page
         await app.start();
         await expect.poll(() => app.sql("SELECT count(*) FROM keepwarm_metrics")).toBe("1");
         expect((await get("dashboard")).history.days).toBe(2);
+        // No endpoint is configured on the disposable host. Verify committed transitions.
+        app.sql("UPDATE keepwarm_settings SET alerts_enabled=true");
+        const record = (outcome,count) => app.sql(`INSERT INTO keepwarm_metrics
+            (event_id,job_id,revision,event_time,finished,outcome,code,duration_ms,recovery,
+            name,description,method,safe_url,timeout_seconds,portal)
+            SELECT gen_random_uuid(),job_id,revision,now(),now(),'${outcome}',${outcome==="success"?200:503},
+            75,false,name,description,method,safe_url,timeout_seconds,portal
+            FROM keepwarm_metrics CROSS JOIN generate_series(1,${count}) WHERE event_id='${id}'`);
+        const alerts = () => app.sql("SELECT kind FROM keepwarm_notifications ORDER BY sequence").split(/\s+/);
+        app.sql("INSERT INTO keepwarm_maintenance VALUES ('Shop',now(),now()+interval '1 hour')");
+        record("failure",3);
+        expect(app.sql("SELECT count(*) FROM keepwarm_notifications")).toBe("0");
+        app.sql("DELETE FROM keepwarm_maintenance");
+        record("failure",2);
+        expect(app.sql("SELECT count(*) FROM keepwarm_notifications")).toBe("0");
+        record("failure",2);
+        expect(alerts()).toEqual(["opened"]);
+        await app.start();
+        record("failure",1);
+        record("success",2);
+        expect(alerts()).toEqual(["opened","recovered"]);
     } finally { await app.stop(); }
 });

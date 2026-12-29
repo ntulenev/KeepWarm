@@ -440,6 +440,31 @@ export function mount(doc, root, request, version, logout) {
                 (h.writeFailed ? "Retrying writes" : "Writer active")),
             el("p","Last cleanup · " + (h.lastCleanup ? time(h.lastCleanup) : "Pending") +
                 " · " + h.deleted + " deleted" + (h.cleanupFailed ? " · Cleanup failed" : "")));
+        const alerts = el("section");
+        dialog.append(el("h3","Failure and recovery alerts"),alerts);
+        request("settings/alerts").then(rule => {
+            const status = el("p",rule.pending + " queued · " + rule.failed + " unconfirmed");
+            const label = el("label","Consecutive failures");
+            const threshold = doc.createElement("input");
+            threshold.type = "number"; threshold.min = "1"; threshold.max = "100"; threshold.required = true;
+            threshold.value = String(rule.threshold);
+            label.append(threshold);
+            const enabled = doc.createElement("input");
+            enabled.type = "checkbox"; enabled.checked = rule.enabled;
+            enabled.disabled = !rule.configured && !rule.enabled;
+            const toggle = el("label","Send a webhook on opening and recovery ");
+            toggle.append(enabled);
+            const apply = button("Save alerts",async () => {
+                if (!threshold.reportValidity()) return;
+                try {
+                    await request("settings/alerts","PUT",{enabled:enabled.checked,threshold:Number(threshold.value)});
+                    dismiss();
+                } catch (e) { status.textContent = e.message; }
+            });
+            alerts.className = "alert-rule";
+            if (!rule.configured) alerts.append(el("small","Set Webhook.Endpoint in private host settings to enable delivery."));
+            alerts.append(toggle,label,status,apply);
+        }).catch(() => alerts.append(el("p","Alert settings unavailable")));
         if (state.portals.length) {
             dialog.append(el("h3","Portal maintenance"),el("p","Scheduled slots are skipped. Manual runs remain available."));
             const portals = doc.createElement("select");

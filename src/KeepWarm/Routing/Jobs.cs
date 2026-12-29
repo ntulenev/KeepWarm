@@ -1,5 +1,7 @@
 using KeepWarm.Abstractions.Application;
 using KeepWarm.Models;
+using KeepWarm.Outbound;
+using Microsoft.Extensions.Options;
 using KeepWarm.Transport;
 
 namespace KeepWarm.Routing;
@@ -39,6 +41,19 @@ internal static class Jobs
                 ?? (await history.PageAsync(filter, token)).FirstOrDefault()
                 ?? throw new RejectedException("missing");
             return Results.Ok(View.Event(run, !snapshot.Jobs.Any(j => j.Job.Id == run.JobId)));
+        });
+        var configured = app.Services.GetRequiredService<IOptions<WebhookOptions>>().Value.Endpoint != null;
+        _ = app.MapGet("/api/settings/alerts", async (IHistory history, CancellationToken token) =>
+        {
+            var rule = await history.AlertsAsync(token);
+            return Results.Ok(new { configured, rule.Enabled, rule.Threshold, rule.Pending, rule.Failed });
+        });
+        _ = app.MapPut("/api/settings/alerts", async (AlertChange rule, IHistory history,
+            CancellationToken token) =>
+        {
+            if (rule.Enabled && !configured) throw new RejectedException("webhook_missing");
+            await history.AlertsAsync(rule.Enabled, rule.Threshold, token);
+            return Results.NoContent();
         });
         _ = app.MapPut("/api/settings/maintenance", async (WindowChange change, IHistory history,
             CancellationToken token) =>

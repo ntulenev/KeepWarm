@@ -1,0 +1,37 @@
+using KeepWarm.Abstractions.Ports;
+using KeepWarm.Hosting;
+using KeepWarm.Models;
+using KeepWarm.Outbound;
+
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+using Xunit;
+
+namespace KeepWarm.Tests;
+
+public sealed class NotificationTests
+{
+    [Fact]
+    public async Task PostsOneRedactedTransitionWithHistoryLinkAsync()
+    {
+        var received = new TaskCompletionSource<string>();
+        await using var target = await Fixture.StartAsync(async context =>
+        {
+            using var body = new StreamReader(context.Request.Body);
+            received.SetResult(await body.ReadToEndAsync());
+        });
+        using var host = new Portal();
+        var services = host.Services;
+        var options = new WebhookOptions { Endpoint = new Uri(target.Url) };
+        using var delivery = new Notifier(services.GetRequiredService<IArchive>(),
+            services.GetRequiredService<IHttpClientFactory>(), Options.Create(options));
+        var notice = new Notice(Guid.NewGuid(), Guid.NewGuid(), "Shop", "recovered", DateTimeOffset.UtcNow);
+        Assert.True(await delivery.SendAsync(notice, CancellationToken.None));
+        var envelope = await received.Task;
+        Assert.Contains("recovered", envelope);
+        Assert.Contains("/#history?detail=run", envelope);
+        Assert.Contains(notice.EventId.ToString(), envelope);
+        Assert.DoesNotContain("body", envelope);
+    }
+}

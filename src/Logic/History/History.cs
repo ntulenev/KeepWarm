@@ -180,6 +180,18 @@ public sealed class History : IHistory, IDisposable
     }
 
     /// <inheritdoc/>
+    public Task<AlertRule> AlertsAsync(CancellationToken token) => _archive.AlertsAsync(token);
+
+    /// <inheritdoc/>
+    public Task AlertsAsync(bool enabled, int threshold, CancellationToken token)
+    {
+        const int maxThreshold = 100;
+        if (threshold is < 1 or > maxThreshold)
+            throw new InvalidFieldException("threshold", "Choose 1 to 100 consecutive failures.");
+        return _archive.AlertsAsync(enabled, threshold, token);
+    }
+
+    /// <inheritdoc/>
     public void Dispose() => _changes.Dispose();
 
     private static HistoryFilter Restrict(HistoryFilter filter, DateTimeOffset cutoff) =>

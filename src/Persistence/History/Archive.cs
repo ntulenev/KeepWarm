@@ -78,6 +78,14 @@ public sealed class Archive : IArchive, IAsyncDisposable
     public async Task<long> PurgeAsync(DateTimeOffset before, CancellationToken token)
     {
         const int size = 5000;
+        await using var expire = _pool.CreateCommand("""
+            UPDATE keepwarm_incidents SET failures=ARRAY(
+                SELECT ts FROM unnest(failures) ts WHERE ts>=@before)
+            WHERE failures[array_length(failures,1)]<@before;
+            DELETE FROM keepwarm_incidents WHERE cardinality(failures)=0
+            """);
+        _ = expire.Parameters.AddWithValue("before", before);
+        _ = await expire.ExecuteNonQueryAsync(token);
         long deleted = 0;
         while (true)
         {
@@ -239,6 +247,68 @@ public sealed class Archive : IArchive, IAsyncDisposable
             _ = query.Parameters.AddWithValue("starts", window.Starts);
             _ = query.Parameters.AddWithValue("ends", window.Ends);
         }
+        _ = await query.ExecuteNonQueryAsync(token);
+    }
+
+    /// <inheritdoc/>
+    public async Task<AlertRule> AlertsAsync(CancellationToken token)
+    {
+        await using var query = _pool.CreateCommand("""
+            SELECT alerts_enabled, failure_threshold,
+                (SELECT count(*) FROM keepwarm_notifications WHERE attempted IS NULL) AS pending,
+                (SELECT count(*) FROM keepwarm_notifications WHERE attempted IS NOT NULL
+                    AND delivered IS DISTINCT FROM true) AS failed
+            FROM keepwarm_settings
+            """);
+        await using var reader = await query.ExecuteReaderAsync(token);
+        _ = await reader.ReadAsync(token);
+        return new((bool)reader["alerts_enabled"], (int)reader["failure_threshold"],
+            (long)reader["pending"], (long)reader["failed"]);
+    }
+
+    /// <inheritdoc/>
+    public async Task AlertsAsync(bool enabled, int threshold, CancellationToken token)
+    {
+        await using var query = _pool.CreateCommand("""
+            UPDATE keepwarm_settings SET alerts_enabled=@enabled, failure_threshold=@threshold;
+            DELETE FROM keepwarm_incidents WHERE NOT @enabled;
+            DELETE FROM keepwarm_notifications WHERE NOT @enabled AND attempted IS NULL
+            """);
+        _ = query.Parameters.AddWithValue("enabled", enabled);
+        _ = query.Parameters.AddWithValue("threshold", threshold);
+        _ = await query.ExecuteNonQueryAsync(token);
+    }
+
+    /// <inheritdoc/>
+    public async Task<Notice?> ClaimAsync(CancellationToken token)
+    {
+        await using var query = _pool.CreateCommand("""
+            WITH candidate AS (
+                SELECT n.event_id FROM keepwarm_notifications n
+                JOIN keepwarm_metrics m USING (event_id) CROSS JOIN keepwarm_settings
+                WHERE alerts_enabled AND attempted IS NULL
+                    AND event_time>=greatest(history_floor, now()-metrics_retention_days*interval '24 hours')
+                    AND NOT EXISTS (SELECT FROM keepwarm_maintenance w WHERE w.portal=m.portal
+                        AND starts<=now() AND ends>now())
+                ORDER BY sequence LIMIT 1 FOR UPDATE OF n SKIP LOCKED
+            )
+            UPDATE keepwarm_notifications n SET attempted=now() FROM candidate c, keepwarm_metrics m
+            WHERE n.event_id=c.event_id AND c.event_id=m.event_id
+            RETURNING n.event_id,n.kind,m.job_id,m.portal,m.event_time
+            """);
+        await using var reader = await query.ExecuteReaderAsync(token);
+        if (!await reader.ReadAsync(token)) return null;
+        return new((Guid)reader["event_id"], (Guid)reader["job_id"], (string)reader["portal"],
+            (string)reader["kind"], Timestamp(reader, "event_time")!.Value);
+    }
+
+    /// <inheritdoc/>
+    public async Task AcknowledgeAsync(Guid id, bool success, CancellationToken token)
+    {
+        await using var query = _pool.CreateCommand(
+            "UPDATE keepwarm_notifications SET delivered=@success WHERE event_id=@id");
+        _ = query.Parameters.AddWithValue("id", id);
+        _ = query.Parameters.AddWithValue("success", success);
         _ = await query.ExecuteNonQueryAsync(token);
     }
 
