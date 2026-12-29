@@ -62,7 +62,7 @@ warnings appear in the console only. A successful response shows that the config
 checks passed. The application’s internal cache state may still be unknown.
 
 **Preview schedule** estimates the next three starts using the host’s stagger setting.
-Bulk resume shows the first due times and peak demand before you confirm. For example,
+Single and bulk resume show the first due times and peak demand before you confirm. For example,
 20 simultaneous starts with eight workers free could miss 12 checks on one tick.
 Occupancy and timing can change before dispatch. A preview sends no site requests,
 saves no changes and never adjusts worker settings.
@@ -379,7 +379,7 @@ The command actions are `create`, `edit`, `pause`, `resume`, `run` and `remove`.
 | REST endpoint | Operation |
 | --- | --- |
 | GET or POST /api/configuration | Browser administrator only. Export or import a version 1 schedule file |
-| GET /api/dashboard | 1h (default), 6h, 24h or 7d via `window`, or `from` and `to`. Accepts the history filters |
+| GET /api/dashboard | 1h (default), 6h, 24h or 7d via `window`, or `from` and `to`. Accepts the history filters. Job details add `jobId` and `comparable=true` to exclude earlier targets and check criteria. Full history includes every retained revision |
 | GET /api/jobs | Filter by `portal`, `search`, `method`, `enabled`, `outcome` |
 | GET /api/jobs/{id} | Read editable job and ETag |
 | POST /api/jobs, PUT /api/jobs/{id} | Create or replace a job |

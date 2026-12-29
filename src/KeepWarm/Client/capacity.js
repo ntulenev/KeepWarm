@@ -8,7 +8,8 @@ export function capacity(preview,interval) {
     const times = due.slice(0,3).map(iso => time(iso)).join(" · ");
     const extra = due.length > 3 ? " and " + (due.length-3) + " more" : "";
     const detail = "Next due " + times + extra + ". Stagger " + staggerSeconds + " s. " +
-        "Peak " + peak + " due together over the next three slots. " + free + "/" + workers + " workers free now.";
+        "Peak " + peak + " due together over the next three slots. " + free + "/" + workers + " workers free now. " +
+        "Due times include slots skipped during maintenance.";
     return missed ? detail + " Up to " + missed + " could miss the busiest tick at this occupancy. " +
         "Consider smaller batches or increasing the stagger." : detail;
 }

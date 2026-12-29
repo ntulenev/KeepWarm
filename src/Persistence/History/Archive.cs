@@ -519,6 +519,12 @@ public sealed class Archive : IArchive
             where += " AND job_id=@job";
             _ = command.Parameters.AddWithValue("job", job.Value);
         }
+        if (filter.MinRevision is { } revision)
+        {
+            where += " AND revision>=@min_revision";
+            _ = command.Parameters.AddWithValue("min_revision", revision.Value);
+        }
+
         if (filter.Run is { } run)
         {
             where += " AND event_id=@run";

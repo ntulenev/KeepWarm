@@ -40,8 +40,30 @@ public sealed class Schedules : ISchedules, IDisposable
     public Snapshot Read() => _registry.Read();
 
     /// <inheritdoc/>
-    public CapacityPreview Preview(IReadOnlyList<JobId> ids, JobSpec? draft) =>
-        CapacityPreview.Estimate(Read(), _limits, ids, draft);
+    public CapacityPreview Preview(IReadOnlyList<JobId> ids, JobSpec? draft)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var snapshot = Read();
+        var jobs = snapshot.Jobs;
+        if (draft != null)
+        {
+            if (ids.Count == 0 && jobs.Length >= _limits.Jobs)
+            {
+                throw new RejectedException("limit");
+            }
+
+            Validate(jobs, ids.Count == 1 ? ids[0] : null, draft);
+        }
+        else
+        {
+            foreach (var job in jobs.Where(j => ids.Contains(j.Job.Id)))
+            {
+                Validate(jobs, job.Job.Id, job.Job.Spec);
+            }
+        }
+
+        return CapacityPreview.Estimate(snapshot, _limits, ids, draft);
+    }
 
     /// <inheritdoc/>
     public async Task<Receipt> ExecuteAsync(Change change, CancellationToken token)
@@ -103,16 +125,9 @@ public sealed class Schedules : ISchedules, IDisposable
                     prior.Spec with { Enabled = true },
                 _ => throw new RejectedException("conflict")
             };
-            if (change.Action != "pause" && !_policy.Allows(spec.Target.Address))
+            if (change.Action != "pause")
             {
-                throw new InvalidFieldException("url", "Destination denied by host policy.");
-            }
-
-            if (jobs.Any(j => j.Job.Id != change.Id &&
-                string.Equals(j.Job.Spec.Name.Value, spec.Name.Value,
-                    StringComparison.OrdinalIgnoreCase)))
-            {
-                throw new InvalidFieldException("name", "A job already uses this name.");
+                Validate(jobs, change.Id, spec);
             }
 
             if (spec.Payload.Method != "GET" && (spec.Enabled || change.Action == "run"))
@@ -204,6 +219,20 @@ public sealed class Schedules : ISchedules, IDisposable
 
     /// <inheritdoc/>
     public void Dispose() => _gate.Dispose();
+
+    private void Validate(IEnumerable<JobView> jobs, JobId? id, JobSpec spec)
+    {
+        if (!_policy.Allows(spec.Target.Address))
+        {
+            throw new InvalidFieldException("url", "Destination denied by host policy.");
+        }
+
+        if (jobs.Any(j => j.Job.Id != id &&
+            string.Equals(j.Job.Spec.Name.Value, spec.Name.Value, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidFieldException("name", "A job already uses this name.");
+        }
+    }
 
     private async Task SaveAsync(Change change, Definition? prior, Definition? next,
         CancellationToken token)

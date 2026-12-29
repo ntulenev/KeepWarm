@@ -3,6 +3,7 @@ import { manage } from "./manage.js";
 import { createGuide } from "./guide.js";
 import { elements } from "./ui.js";
 import { edit } from "./editor.js";
+import { capacity } from "./capacity.js";
 import { warmingPanel } from "./warming.js";
 import { createViews } from "./views.js";
 import { filterJobs, interval, time } from "./format.js";
@@ -272,6 +273,12 @@ export function mount(doc, root, request, version, readOnly, logout) {
         pending = true;
         dialog.querySelectorAll("button").forEach(b => { if (!b.closest("#pip")) b.disabled = true; });
         try {
+            if (verb === "resume") {
+                const session = editorSession;
+                const plan = await request("jobs/preview","POST",{ids:[job.id]});
+                if (session !== editorSession || closed || !dialog.open ||
+                    !confirm(capacity(plan,job.intervalSeconds) + "\nResume " + job.name + "?")) return;
+            }
             const remove = verb === "remove";
             const result = await command("jobs/" + job.id + (remove ? "" : "/" + verb),
                 remove ? "DELETE" : "POST",job.revision);
@@ -488,6 +495,7 @@ export function mount(doc, root, request, version, readOnly, logout) {
         const query = summaryQuery();
         query.delete("portal");
         query.set("jobId",id);
+        query.set("comparable","true");
         return query;
     }
     function summaryQuery() {

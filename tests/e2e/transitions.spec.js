@@ -17,6 +17,8 @@ test("A skipped slot preserves failures and a changed schedule gets a new deadli
         const slow = await add(draft("Slow",3600));
         const paused = await add(draft("Paused",600,false));
         const abandoned = await add(draft("Abandoned",600,false));
+        const changed = await add(draft("Changed"));
+        const older = await add(draft("Older"));
         const seed=(job,offset,outcome,manual=false)=>app.sql(`INSERT INTO keepwarm_metrics(event_id,job_id,revision,event_time,due,started,finished,outcome,code,duration_ms,reason,recovery,name,description,method,safe_url,timeout_seconds,portal)
     SELECT gen_random_uuid(),id,revision,t,${manual?"NULL":"t"},${outcome==="skipped"?"NULL,NULL,'skipped',NULL,NULL,'capacity'":outcome==="success"?"t,t,'success',200,0,NULL":"t,t,'failure',503,0,'http'"},false,name,description,method,url,timeout_seconds,portal
     FROM keepwarm_jobs CROSS JOIN (SELECT now()- interval '${offset} seconds' AS t) d WHERE id='${job}'`);
@@ -25,10 +27,18 @@ test("A skipped slot preserves failures and a changed schedule gets a new deadli
         seed(failed,10,"success",true);
         seed(slow,1800,"success");
         seed(paused,3600,"success");
+        app.sql("UPDATE keepwarm_settings SET metrics_retention_days=30,coverage_start=now()-interval '31 days'");
+        seed(older,8*86400,"failure");
+        seed(changed,300,"failure");
         const match = {...headers,"If-Match":'"1"'};
         expect((await page.request.put(api+"jobs/"+slow,{headers:match,data:draft("Slow")})).ok()).toBeTruthy();
         expect((await page.request.post(api+"jobs/"+paused+"/resume",{headers:match})).ok()).toBeTruthy();
+        const replacement = {...draft("Changed"),url:"https://replacement.invalid/ready"};
+        expect((await page.request.put(api+"jobs/"+changed,{headers:match,data:replacement})).ok()).toBeTruthy();
         await app.start();
+        const summary = async query => (await page.request.get(api+"dashboard?jobId="+changed+query,{headers})).json();
+        expect((await summary("")).totals.failed).toBe(1);
+        expect((await summary("&comparable=true")).totals.failed).toBe(0);
         const report = await (await page.request.get(api+"warming",{headers})).json();
         const warming = id => report.jobs.find(j => j.id === id);
         expect(warming(failed)).toMatchObject({attention:true,reason:"capacity",attemptReason:"http",missed:1});
@@ -41,9 +51,21 @@ test("A skipped slot preserves failures and a changed schedule gets a new deadli
         await page.getByLabel("Password",{exact:true}).fill(app.password);
         const button = name => page.getByRole("button",{name,exact:true});
         await button("Open dashboard").click();
-        await expect(page.locator(".attention-row")).toContainText("Unexpected HTTP status · Worker pool full");
+        await expect(page.locator(".attention-row").filter({hasText:"Failed"})).toContainText("Unexpected HTTP status · Worker pool full");
         if (await button("Close guide").isVisible()) await button("Close guide").click();
+        const {csrf} = await (await page.request.get(api+"session")).json();
+        const duplicate = await page.request.post(api+"jobs/preview",{
+            headers:{"X-CSRF":csrf},data:{ids:[],draft:replacement}
+        });
+        expect(duplicate.status()).toBe(400);
         await button("Abandoned").click();
+        let prompt;
+        page.once("dialog", async dialog => {
+            prompt = dialog.message();
+            await dialog.dismiss();
+        });
+        await button("Resume").click();
+        await expect.poll(() => prompt).toContain("workers free now");
         await button("Edit").click();
         const gate = Promise.withResolvers(), pending = Promise.withResolvers();
         await page.route("**/api/jobs/preview",async route => {
@@ -61,5 +83,9 @@ test("A skipped slot preserves failures and a changed schedule gets a new deadli
         await page.waitForLoadState("networkidle");
         const saved = await (await page.request.get(api+"jobs/"+abandoned,{headers})).json();
         expect(saved).toMatchObject({revision:1,enabled:false});
+        await page.goto(app.url + "/#dashboard?window=7d");
+        await button("Scheduled runs for Older").click();
+        await expect(page.locator("button.runrow")).toHaveCount(1);
+        await expect(page.getByLabel("All jobs",{exact:true})).toHaveValue(older);
     } finally { await app.stop(); }
 });
