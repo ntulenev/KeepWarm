@@ -1,9 +1,7 @@
 using KeepWarm.Abstractions.Application;
 using KeepWarm.Models;
-using KeepWarm.Outbound;
 using KeepWarm.Transport;
 
-using Microsoft.Extensions.Options;
 
 namespace KeepWarm.Routing;
 
@@ -45,27 +43,21 @@ internal static class Jobs
                 ?? throw new RejectedException("missing");
             return Results.Ok(View.Event(run, !snapshot.Jobs.Any(j => j.Job.Id == run.JobId)));
         });
-        var configured = app.Services.GetRequiredService<IOptions<WebhookOptions>>().Value.Endpoint != null;
-        _ = app.MapGet("/api/settings/alerts", async (IHistory history, CancellationToken token) =>
+        _ = app.MapGet("/api/settings/alerts", async (IPortalSettings settings, CancellationToken token) =>
         {
-            var rule = await history.AlertsAsync(token);
-            return Results.Ok(new { configured, rule.Enabled, rule.Threshold, rule.Pending, rule.Failed });
+            var rule = await settings.AlertsAsync(token);
+            return Results.Ok(new { settings.Configured, rule.Enabled, rule.Threshold, rule.Pending, rule.Failed });
         });
-        _ = app.MapPut("/api/settings/alerts", async (AlertChange rule, IHistory history,
+        _ = app.MapPut("/api/settings/alerts", async (AlertChange rule, IPortalSettings settings,
             CancellationToken token) =>
         {
-            if (rule.Enabled && !configured)
-            {
-                throw new RejectedException("webhook_missing");
-            }
-
-            await history.AlertsAsync(rule.Enabled, rule.Threshold, token);
+            await settings.AlertsAsync(rule.Enabled, rule.Threshold, token);
             return Results.NoContent();
         });
-        _ = app.MapPut("/api/settings/maintenance", async (WindowChange change, IHistory history,
+        _ = app.MapPut("/api/settings/maintenance", async (WindowChange change, IPortalSettings settings,
             CancellationToken token) =>
         {
-            await history.MaintainAsync(new(change.Portal), change.Starts, change.Ends, token);
+            await settings.MaintainAsync(new(change.Portal), change.Starts, change.Ends, token);
             return Results.NoContent();
         });
         _ = app.MapGet("/api/settings/history", async (int? days, IHistory history,

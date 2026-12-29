@@ -1,0 +1,120 @@
+using KeepWarm.Models;
+using KeepWarm.Persistence;
+using KeepWarm.Transport;
+
+using Xunit;
+
+namespace KeepWarm.Tests;
+
+public sealed class StorageTests
+{
+    [PostgresFact]
+    public async Task OnlyCommittedVersionsProduceAuditEntriesAsync()
+    {
+        await using var pool = await LocalDatabase.CreatePoolAsync();
+        var storage = new Postgres(pool);
+        var job = Definition();
+        var token = CancellationToken.None;
+        Assert.Empty(await storage.LoadAsync(token));
+        Assert.True(await storage.CommitAsync(null, job, "admin:alice", "create", token));
+        Assert.False(await storage.CommitAsync(null, job, "admin:alice", "create", token));
+        var loaded = Assert.Single(await storage.LoadAsync(token));
+        Assert.Equal(job, loaded);
+        var paused = job with { Revision = new(2), Spec = job.Spec with { Enabled = false } };
+        Assert.True(await storage.CommitAsync(loaded, paused, "agent:robot", "pause", token));
+        Assert.False(await storage.CommitAsync(loaded, null, "admin:alice", "remove", token));
+        Assert.True(await storage.CommitAsync(paused, null, "admin:alice", "remove", token));
+        var changes = await storage.ChangesAsync(null, token);
+        Assert.Equal(["remove", "pause", "create"], changes.Select(c => c.Action));
+        Assert.Equal("agent:robot", changes[1].Actor);
+        var prior = Assert.Single(await storage.ChangesAsync(changes[1].Sequence, token));
+        Assert.Equal(job.Id, prior.JobId);
+        Assert.Empty(await storage.LoadAsync(token));
+    }
+
+    [PostgresFact]
+    public async Task ExactCutoffPagingAndReplayAreConsistentAsync()
+    {
+        await using var pool = await LocalDatabase.CreatePoolAsync();
+        var storage = new Postgres(pool);
+        var job = Definition();
+        var token = CancellationToken.None;
+        _ = await storage.LoadAsync(token);
+        _ = await storage.CommitAsync(null, job, "admin:alice", "create", token);
+        var archive = new Archive(pool);
+        await archive.ProbeAsync(token);
+        var end = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        var cutoff = end.AddDays(-2);
+        var failure = Event(job, cutoff, 400, "http");
+        var success = Event(job, cutoff.AddMicroseconds(-1), 200);
+        var skipped = Run.Create(job, new(Guid.NewGuid()), cutoff.AddMinutes(2), null, "busy");
+        await archive.AppendAsync([success, failure, skipped, failure], token);
+        Assert.Equal(1, await archive.CountAsync(cutoff, token));
+        var saved = await archive.ChangeAsync(2, 7, cutoff, token);
+        Assert.Equal(saved, await archive.PolicyAsync(token));
+        _ = await Assert.ThrowsAsync<RejectedException>(() => archive.ChangeAsync(3, 7, cutoff, token));
+        Assert.Equal(1, await archive.PurgeAsync(cutoff, token));
+        Assert.Equal(0, await archive.PurgeAsync(cutoff, token));
+        var health = Assert.Single(await archive.RestoreAsync(cutoff, token));
+        Assert.Equal(failure, health.Latest);
+        Assert.Equal(1, health.Streak);
+        var query = new RunQuery(job.Id.Value, cutoff, end, "failure", "manual", 503, null, "Shop");
+        Assert.Equal(failure, Assert.Single(await archive.PageAsync(query.Filter(end), token)));
+        var older = query with { Cursor = $"{failure.Time.UtcTicks}.{failure.Id.Value}" };
+        Assert.Empty(await archive.PageAsync(older.Filter(end), token));
+        var all = new RunQuery(null, cutoff, end, null, null, null, null).Filter(end);
+        var report = await archive.MeasureAsync(all, cutoff, [job.Id], token);
+        Assert.Equal(Statistics.Measure([failure, skipped]), report.Totals);
+        Assert.Equal(1, report.Manual);
+        Assert.Equal(0, report.Scheduled);
+        Assert.Equal(2, report.Marks.Length);
+        Assert.Equal(1, report.Buckets.Sum(b => b.Skipped));
+    }
+
+    [PostgresFact]
+    public async Task IncidentDeliveryIsReservedOnceAcrossAdaptersAsync()
+    {
+        await using var pool = await LocalDatabase.CreatePoolAsync();
+        var token = CancellationToken.None;
+        var storage = new Postgres(pool);
+        var job = Definition();
+        _ = await storage.LoadAsync(token);
+        _ = await storage.CommitAsync(null, job, "admin:alice", "create", token);
+        var settings = new PortalStore(pool);
+        var archive = new Archive(pool);
+        var now = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        var window = new Maintenance(job.Spec.Portal, now.AddMinutes(-5), now.AddMinutes(1));
+        await settings.WindowAsync(window.Portal, window, token);
+        Assert.Equal(window, Assert.Single(await settings.WindowsAsync(token)));
+        await settings.AlertsAsync(true, 1, token);
+        await archive.AppendAsync([Event(job, now.AddSeconds(-3), 15, "http")], token);
+        Assert.Null(await settings.ClaimAsync(token));
+        await settings.WindowAsync(window.Portal, null, token);
+        var failure = Event(job, now.AddSeconds(-2), 25, "http");
+        await archive.AppendAsync([failure], token);
+        var notice = await settings.ClaimAsync(token);
+        Assert.Equal(failure.Id, notice!.EventId);
+        Assert.Equal("opened", notice.Kind);
+        var after = new PortalStore(pool);
+        Assert.Null(await after.ClaimAsync(token));
+        await after.AcknowledgeAsync(notice.EventId, false, token);
+        Assert.Equal(1, (await after.AlertsAsync(token)).Failed);
+        await archive.AppendAsync([failure, Event(job, now.AddSeconds(-1), 12)], token);
+        var recovery = await after.ClaimAsync(token);
+        Assert.Equal("recovered", recovery!.Kind);
+        await after.AcknowledgeAsync(recovery.EventId, true, token);
+        Assert.Null(await after.ClaimAsync(token));
+    }
+
+    private static Definition Definition() =>
+        new(new(Guid.NewGuid()), new(1), new(new("Fixture"), new("Test schedule"),
+            new("https://example.test/health?omitted=1"), new(60), new(10), true,
+            new("POST", "{}", "application/json"), new("Shop")));
+
+    private static Run Event(Definition job, DateTimeOffset end, long ms, string? error = null) =>
+        Run.Create(job, new(Guid.NewGuid()), null, end.AddMilliseconds(-ms)) with
+        {
+            Finish = end,
+            Result = new(error == null ? 200 : 503, error, ms)
+        };
+}

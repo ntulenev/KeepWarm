@@ -29,8 +29,11 @@ public sealed class Schedules : ISchedules, IScheduler, IDisposable
     /// <param name="history">
     /// Restores retained health before accepting work.
     /// </param>
+    /// <param name="portals">
+    /// Maintenance windows restored before dispatch.
+    /// </param>
     public Schedules(IRegistry registry, IStorage storage, IPolicy policy,
-        IOptions<Limits> options, IHistory history)
+        IOptions<Limits> options, IMetricPipeline history, IPortalSettings portals)
     {
         ArgumentNullException.ThrowIfNull(options);
         _registry = registry;
@@ -38,6 +41,7 @@ public sealed class Schedules : ISchedules, IScheduler, IDisposable
         _policy = policy;
         _limit = options.Value.Jobs;
         _history = history;
+        _portals = portals;
     }
 
     /// <inheritdoc/>
@@ -53,6 +57,7 @@ public sealed class Schedules : ISchedules, IScheduler, IDisposable
         {
             _registry.Publish(job.Id, job);
         }
+        await _portals.InitializeAsync(token);
         await _history.InitializeAsync(token);
     }
 
@@ -178,7 +183,8 @@ public sealed class Schedules : ISchedules, IScheduler, IDisposable
 
     private readonly Approvals _approvals = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly IHistory _history;
+    private readonly IMetricPipeline _history;
+    private readonly IPortalSettings _portals;
     private readonly IRegistry _registry;
     private readonly IStorage _storage;
     private readonly IPolicy _policy;

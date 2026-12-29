@@ -24,7 +24,7 @@ public sealed class NotificationTests
         using var host = new Portal();
         var services = host.Services;
         var options = new WebhookOptions { Endpoint = new Uri(target.Url) };
-        using var delivery = new Notifier(services.GetRequiredService<IArchive>(),
+        using var delivery = new Notifier(services.GetRequiredService<INotificationOutbox>(),
             services.GetRequiredService<IHttpClientFactory>(), Options.Create(options));
         var notice = new Notice(new(Guid.NewGuid()), new(Guid.NewGuid()), new("Shop"), "recovered", DateTimeOffset.UtcNow);
         Assert.True(await delivery.SendAsync(notice, CancellationToken.None));

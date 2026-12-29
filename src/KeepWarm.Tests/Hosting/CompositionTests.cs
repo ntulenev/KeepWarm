@@ -1,0 +1,68 @@
+using KeepWarm.Abstractions.Application;
+using KeepWarm.Abstractions.Ports;
+using KeepWarm.Hosting;
+using KeepWarm.InMemory;
+using KeepWarm.Logic;
+using KeepWarm.Models;
+using KeepWarm.Outbound;
+using KeepWarm.Persistence;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+using Xunit;
+
+namespace KeepWarm.Tests;
+
+public sealed class CompositionTests
+{
+    [Fact]
+    public async Task HostSharesInfrastructureAndScopesExecutionAsync()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration["Database:ConnectionString"] = "Host=unused";
+        Composition.Register(builder);
+        await using var app = builder.Build();
+        var services = app.Services;
+        Assert.Same(services.GetRequiredService<IPolicy>(), services.GetRequiredService<IConnector>());
+        Assert.Same(services.GetRequiredService<IHistory>(), services.GetRequiredService<IMetricPipeline>());
+        Assert.Same(services.GetRequiredService<IPortalStore>(), services.GetRequiredService<INotificationOutbox>());
+        Assert.Throws<InvalidOperationException>(() => services.GetRequiredService<IExecutor>());
+        using var first = services.CreateScope();
+        using var second = services.CreateScope();
+        Assert.Same(first.ServiceProvider.GetRequiredService<IDatabasePool>(),
+            second.ServiceProvider.GetRequiredService<IDatabasePool>());
+        Assert.NotSame(first.ServiceProvider.GetRequiredService<IExecutor>(),
+            second.ServiceProvider.GetRequiredService<IExecutor>());
+    }
+
+    [Fact]
+    public async Task PortalOperationsValidateBeforeChangingLiveStateAsync()
+    {
+        var clock = new Clock();
+        var registry = new Registry(clock, Options.Create(new Limits()));
+        using var settings = new PortalSettings(registry, new TestArchive(registry),
+            Options.Create(new AlertDelivery()));
+        var token = CancellationToken.None;
+        var end = clock.Now.AddHours(1);
+        await settings.InitializeAsync(token);
+        Assert.False(settings.Configured);
+        var rejected = await Assert.ThrowsAsync<RejectedException>(() => settings.AlertsAsync(true, 3, token));
+        Assert.Equal("webhook_missing", rejected.Code);
+        await Assert.ThrowsAsync<InvalidFieldException>(() => settings.AlertsAsync(false, 0, token));
+        await settings.AlertsAsync(false, 3, token);
+        Assert.False((await settings.AlertsAsync(token)).Enabled);
+        await Assert.ThrowsAsync<RejectedException>(() => settings.MaintainAsync(default, null, end, token));
+        var job = new Definition(new(Guid.NewGuid()), new(1),
+            new(new("Fixture"), new("Test schedule"), new("https://example.test"),
+                new(600), new(10), true, new("GET", null, null)));
+        registry.Publish(job.Id, job);
+        await Assert.ThrowsAsync<InvalidFieldException>(() =>
+            settings.MaintainAsync(default, end, end, token));
+        await settings.MaintainAsync(default, null, end, token);
+        Assert.Equal(end, Assert.Single(registry.Read().Windows).Ends);
+        await settings.MaintainAsync(default, null, null, token);
+        Assert.Empty(registry.Read().Windows);
+    }
+}

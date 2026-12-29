@@ -15,39 +15,6 @@ public interface IHistory
     HistoryStatus Status { get; }
 
     /// <summary>
-    /// Loads retention and health after catalogue startup.
-    /// </summary>
-    /// <param name="token">
-    /// Host cancellation.
-    /// </param>
-    /// <returns>
-    /// Initialization completion.
-    /// </returns>
-    Task InitializeAsync(CancellationToken token);
-
-    /// <summary>
-    /// Writes pending events until shutdown.
-    /// </summary>
-    /// <param name="token">
-    /// Host cancellation.
-    /// </param>
-    /// <returns>
-    /// Completion of delivery.
-    /// </returns>
-    Task DrainAsync(CancellationToken token);
-
-    /// <summary>
-    /// Removes expired history without blocking dispatch.
-    /// </summary>
-    /// <param name="token">
-    /// Host cancellation.
-    /// </param>
-    /// <returns>
-    /// Cleanup completion.
-    /// </returns>
-    Task CleanAsync(CancellationToken token);
-
-    /// <summary>
     /// Counts rows that a policy change would expire.
     /// </summary>
     /// <param name="days">
@@ -111,48 +78,6 @@ public interface IHistory
     /// Aggregate report.
     /// </returns>
     Task<Report> ReportAsync(HistoryFilter filter, IReadOnlyList<JobId> jobs, CancellationToken token);
-
-    /// <summary>
-    /// Applies a timed suppression window to a portal.
-    /// </summary>
-    /// <param name="portal">
-    /// Group label.
-    /// </param>
-    /// <param name="starts">
-    /// Optional start.
-    /// </param>
-    /// <param name="ends">
-    /// End or null to cancel.
-    /// </param>
-    /// <param name="token">
-    /// Cancellation.
-    /// </param>
-    Task MaintainAsync(PortalName portal, DateTimeOffset? starts, DateTimeOffset? ends, CancellationToken token);
-
-    /// <summary>
-    /// Reads incident settings.
-    /// </summary>
-    /// <param name="token">
-    /// Cancellation.
-    /// </param>
-    /// <returns>
-    /// Policy and counts.
-    /// </returns>
-    Task<AlertRule> AlertsAsync(CancellationToken token);
-
-    /// <summary>
-    /// Applies the shared incident rule.
-    /// </summary>
-    /// <param name="enabled">
-    /// Enable delivery.
-    /// </param>
-    /// <param name="threshold">
-    /// Failure limit.
-    /// </param>
-    /// <param name="token">
-    /// Cancellation.
-    /// </param>
-    Task AlertsAsync(bool enabled, int threshold, CancellationToken token);
 
     /// <summary>
     /// Checks PostgreSQL connectivity with a short deadline.

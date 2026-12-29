@@ -4,8 +4,6 @@ using System.Text.Json;
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
 
-using Microsoft.Extensions.Options;
-
 using Npgsql;
 
 namespace KeepWarm.Persistence;
@@ -13,18 +11,18 @@ namespace KeepWarm.Persistence;
 /// <summary>
 /// Stores redacted events and reads bounded reports in PostgreSQL.
 /// </summary>
-public sealed class Archive : IArchive, IAsyncDisposable
+public sealed class Archive : IArchive
 {
     /// <summary>
-    /// Creates a separate pool for reporting and cleanup.
+    /// Uses the connection pool owned by the host.
     /// </summary>
-    /// <param name="options">
-    /// Database configuration.
+    /// <param name="pool">
+    /// Shared, validated PostgreSQL data source.
     /// </param>
-    public Archive(IOptions<Database> options)
+    public Archive(IDatabasePool pool)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        _pool = NpgsqlDataSource.Create(options.Value.ConnectionString);
+        ArgumentNullException.ThrowIfNull(pool);
+        _pool = pool.DataSource;
     }
 
     /// <inheritdoc/>
@@ -260,106 +258,6 @@ public sealed class Archive : IArchive, IAsyncDisposable
     }
 
     /// <inheritdoc/>
-    public async Task<ImmutableArray<Maintenance>> WindowsAsync(CancellationToken token)
-    {
-        await using var query = _pool.CreateCommand("SELECT * FROM keepwarm_maintenance");
-        await using var reader = await query.ExecuteReaderAsync(token);
-        var windows = ImmutableArray.CreateBuilder<Maintenance>();
-        while (await reader.ReadAsync(token))
-        {
-            windows.Add(new(new((string)reader["portal"]), Timestamp(reader, "starts")!.Value,
-                Timestamp(reader, "ends")!.Value));
-        }
-
-        return windows.ToImmutable();
-    }
-
-    /// <inheritdoc/>
-    public async Task WindowAsync(PortalName portal, Maintenance? window, CancellationToken token)
-    {
-        await using var query = _pool.CreateCommand();
-        _ = query.Parameters.AddWithValue("portal", portal.Value);
-        query.CommandText = "DELETE FROM keepwarm_maintenance WHERE portal=@portal";
-        if (window != null)
-        {
-            query.CommandText = """
-                INSERT INTO keepwarm_maintenance VALUES (@portal,@starts,@ends)
-                ON CONFLICT (portal) DO UPDATE SET starts=@starts, ends=@ends
-                """;
-            _ = query.Parameters.AddWithValue("starts", window.Starts);
-            _ = query.Parameters.AddWithValue("ends", window.Ends);
-        }
-        _ = await query.ExecuteNonQueryAsync(token);
-    }
-
-    /// <inheritdoc/>
-    public async Task<AlertRule> AlertsAsync(CancellationToken token)
-    {
-        await using var query = _pool.CreateCommand("""
-            SELECT alerts_enabled, failure_threshold,
-                (SELECT count(*) FROM keepwarm_notifications WHERE attempted IS NULL) AS pending,
-                (SELECT count(*) FROM keepwarm_notifications WHERE attempted IS NOT NULL
-                    AND delivered IS DISTINCT FROM true) AS failed
-            FROM keepwarm_settings
-            """);
-        await using var reader = await query.ExecuteReaderAsync(token);
-        _ = await reader.ReadAsync(token);
-        return new((bool)reader["alerts_enabled"], (int)reader["failure_threshold"],
-            (long)reader["pending"], (long)reader["failed"]);
-    }
-
-    /// <inheritdoc/>
-    public async Task AlertsAsync(bool enabled, int threshold, CancellationToken token)
-    {
-        await using var query = _pool.CreateCommand("""
-            UPDATE keepwarm_settings SET alerts_enabled=@enabled, failure_threshold=@threshold;
-            DELETE FROM keepwarm_incidents WHERE NOT @enabled;
-            DELETE FROM keepwarm_notifications WHERE NOT @enabled AND attempted IS NULL
-            """);
-        _ = query.Parameters.AddWithValue("enabled", enabled);
-        _ = query.Parameters.AddWithValue("threshold", threshold);
-        _ = await query.ExecuteNonQueryAsync(token);
-    }
-
-    /// <inheritdoc/>
-    public async Task<Notice?> ClaimAsync(CancellationToken token)
-    {
-        await using var query = _pool.CreateCommand("""
-            WITH candidate AS (
-                SELECT n.event_id FROM keepwarm_notifications n
-                JOIN keepwarm_metrics m USING (event_id) CROSS JOIN keepwarm_settings
-                WHERE alerts_enabled AND attempted IS NULL
-                    AND event_time>=greatest(history_floor, now()-metrics_retention_days*interval '24 hours')
-                    AND NOT EXISTS (SELECT FROM keepwarm_maintenance w WHERE w.portal=m.portal
-                        AND starts<=now() AND ends>now())
-                ORDER BY sequence LIMIT 1 FOR UPDATE OF n SKIP LOCKED
-            )
-            UPDATE keepwarm_notifications n SET attempted=now() FROM candidate c, keepwarm_metrics m
-            WHERE n.event_id=c.event_id AND c.event_id=m.event_id
-            RETURNING n.event_id,n.kind,m.job_id,m.portal,m.event_time
-            """);
-        await using var reader = await query.ExecuteReaderAsync(token);
-        if (!await reader.ReadAsync(token))
-        {
-            return null;
-        }
-
-        return new(new((Guid)reader["event_id"]), new((Guid)reader["job_id"]),
-            new((string)reader["portal"]),
-            (string)reader["kind"], Timestamp(reader, "event_time")!.Value);
-    }
-
-    /// <inheritdoc/>
-    public async Task AcknowledgeAsync(RunId id, bool success, CancellationToken token)
-    {
-        await using var query = _pool.CreateCommand(
-            "UPDATE keepwarm_notifications SET delivered=@success WHERE event_id=@id");
-        _ = query.Parameters.AddWithValue("id", id.Value);
-        _ = query.Parameters.AddWithValue("success", success);
-        _ = await query.ExecuteNonQueryAsync(token);
-    }
-
-    /// <inheritdoc/>
     public async Task ProbeAsync(CancellationToken token)
     {
         await using var query = _pool.CreateCommand("SELECT singleton FROM keepwarm_settings");
@@ -368,9 +266,6 @@ public sealed class Archive : IArchive, IAsyncDisposable
             throw new InvalidOperationException("History settings unavailable.");
         }
     }
-
-    /// <inheritdoc/>
-    public ValueTask DisposeAsync() => _pool.DisposeAsync();
 
     private static async Task<Retention> ReadPolicyAsync(NpgsqlCommand query,
         CancellationToken token)
