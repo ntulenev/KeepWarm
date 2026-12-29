@@ -239,6 +239,27 @@ Failed cleanup retries after one minute. Records exactly at the cutoff remain vi
   exclude destinations, request bodies, tokens and provider responses.
   Disabling the rule clears active incident state and unsent alerts.
 
+### Incident history
+
+![Opening and recovery runs with webhook and SMTP results](docs/screenshots/incidents.png)
+
+```mermaid
+flowchart TD
+    Run[Completed check] --> Rule{Incident rule}
+    Rule -->|Threshold reached| Open[Open incident]
+    Rule -->|Success while open| Close[Link recovery to opening]
+    Open --> Claim[Claim notification once]
+    Close --> Claim
+    Digest[Daily or weekly digest] --> Claim
+    Miss[Two missed slots when enabled] --> Batch[Group new warnings by portal]
+    Batch --> Claim
+    Claim --> Reserve[Reserve channel receipts]
+    Test[Confirmed admin test] -->|One channel| Reserve
+    Reserve --> Send[Send each channel once]
+    Send --> Result[Accepted, rejected or unknown]
+    Result --> Timeline[Incidents, REST and MCP]
+```
+
 ## Response checks and notification channels
 
 Expand **Response checks and retries** in the job editor. The same optional fields work on
@@ -261,6 +282,14 @@ the filtered run history. Availability is the success percentage among completed
 Configure any combination of the following private channels, then restart the host.
 Only the switches and incident threshold are edited in **Settings**.
 
+- In **Settings**, choose one configured channel and confirm **Send test**. The
+  synthetic message has its own receipt. It leaves schedules and incident counts
+  unchanged. Check **Incidents** before sending a second test after a timeout.
+- **Notify after two consecutive missed slots** starts off. Every 30 seconds the
+  host checks for new overdue jobs and groups them by portal. Paused jobs and
+  scheduled maintenance are excluded. A scheduled attempt ends suppression,
+  including one that fails. Manual calls do not reset it. The HTTP failure rule
+  works independently. A new cadence starts a fresh observation period.
 - Use the existing HTTPS webhook or set `Messaging.TelegramToken` and `Messaging.ChatId`
   for [Telegram delivery](https://core.telegram.org/bots/api#sendmessage).
 - Set `Messaging.SmtpHost`, `Messaging.Port` (default 587), `Messaging.From` and
@@ -394,7 +423,7 @@ The command actions are `create`, `edit`, `pause`, `resume`, `run` and `remove`.
 | REST endpoint | Operation |
 | --- | --- |
 | GET or POST /api/configuration | Browser administrator only. Export or import a version 1 schedule file |
-| GET /api/incidents | Latest 100 deliveries with full counts. Accepts `jobId`, `portal`, `from` and `to`. Defaults to seven days |
+| GET /api/incidents | Latest 100 deliveries with full counts. Accepts `jobId`, `portal`, `window` or `from` and `to`. Defaults to seven days |
 | GET /api/dashboard | 1h (default), 6h, 24h or 7d via `window`, or `from` and `to`. Accepts the history filters. Job details add `jobId` and `comparable=true` to exclude earlier targets and check criteria. Full history includes every retained revision |
 | GET /api/jobs | Filter by `portal`, `search`, `method`, `enabled`, `outcome` |
 | GET /api/jobs/{id} | Read editable job and ETag |
@@ -410,7 +439,8 @@ The command actions are `create`, `edit`, `pause`, `resume`, `run` and `remove`.
 | GET /api/settings/history?days=2 | Preview a reduction with `expected`, `cutoff` and `count` |
 | PUT /api/settings/history | Send integer `days`, previous `expected` and `confirmed` after reviewing the reduction |
 | PUT /api/settings/maintenance | Send `portal` with `durationMinutes` from server time, or `ends` and optional `starts`. Omit both duration and end to clear |
-| GET or PUT /api/settings/alerts | Read delivery state or set `enabled`, `threshold`, `daily` and `weekly` |
+| POST /api/settings/notifications/test | Admin session and CSRF only. Select one configured `channel` and set `confirmed` to true |
+| GET or PUT /api/settings/alerts | Read delivery state or set `enabled`, `threshold`, `daily`, `weekly` and `missed` |
 | GET /health, GET /ready | Public HTTPS liveness with version and dependency readiness |
 
 History auto-refreshes on the first page. Loading older runs pins the time range and pauses

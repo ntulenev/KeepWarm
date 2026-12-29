@@ -119,7 +119,7 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
         Task.FromResult(new AlertRule(false, 3, 0, 0));
 
     public Task AlertsAsync(bool enabled, int threshold, CancellationToken token,
-        bool? daily = null, bool? weekly = null, string actor = "system") => Task.CompletedTask;
+        bool? daily = null, bool? weekly = null, string actor = "system", bool? missed = null) => Task.CompletedTask;
 
     public Task<Notice?> ClaimAsync(CancellationToken token) => Task.FromResult<Notice?>(null);
 

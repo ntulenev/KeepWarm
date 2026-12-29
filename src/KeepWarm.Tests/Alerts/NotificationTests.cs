@@ -53,7 +53,7 @@ public sealed class NotificationTests
         await store.CompleteAsync(item.Key, "webhook", "accepted", token);
         await store.CompleteAsync(item.Key, "webhook", "rejected", token);
         var restarted = new PortalStore(pool);
-        await Assert.ThrowsAsync<Npgsql.PostgresException>(() =>
+        _ = await Assert.ThrowsAsync<Npgsql.PostgresException>(() =>
             restarted.ReserveAsync(item, ["webhook", "smtp"], token));
         await using var query = pool.DataSource.CreateCommand("""
             SELECT string_agg(channel || '=' || outcome, ',' ORDER BY channel)

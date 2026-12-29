@@ -29,12 +29,28 @@ internal sealed class Delivery(IHttpClientFactory clients, IOptions<WebhookOptio
     /// <inheritdoc/>
     public bool Configured => Channels.Length != 0;
 
-    private string[] Channels =>
+    /// <inheritdoc/>
+    public string[] Channels =>
     [
         .. webhook.Value.Endpoint == null ? Array.Empty<string>() : [WEBHOOK],
         .. messaging.Value.TelegramToken == null ? Array.Empty<string>() : [TELEGRAM],
         .. messaging.Value.SmtpHost == null ? Array.Empty<string>() : [SMTP]
     ];
+
+    /// <inheritdoc/>
+    public async Task<string> TestAsync(string channel, CancellationToken token)
+    {
+        if (!Channels.Contains(channel, StringComparer.Ordinal))
+        {
+            throw new InvalidFieldException("channel", "Choose a configured channel.");
+        }
+
+        var item = new DeliveryEvent(Guid.NewGuid().ToString(), "test", DateTimeOffset.UtcNow);
+        await receipts.ReserveAsync(item, [channel], token);
+        const string message = "KeepWarm channel test. No incident or job was changed.";
+        return await DeliverAsync(channel, item.Key, message,
+            new { kind = item.Kind, message, eventId = item.Key, item.Time }, token);
+    }
 
     /// <inheritdoc/>
     public async Task<bool> SendAsync(string text, object payload, DeliveryEvent item, CancellationToken token)

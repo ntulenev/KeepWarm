@@ -69,6 +69,9 @@ public interface IPortalStore
     /// <param name="actor">
     /// Responsible account or system task.
     /// </param>
+    /// <param name="missed">
+    /// Optional notification for consecutive missed slots.
+    /// </param>
     Task AlertsAsync(bool enabled, int threshold, CancellationToken token,
-        bool? daily = null, bool? weekly = null, string actor = "system");
+        bool? daily = null, bool? weekly = null, string actor = "system", bool? missed = null);
 }

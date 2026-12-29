@@ -304,12 +304,15 @@ internal sealed class AgentTools
     /// <param name="to">
     /// Exclusive end time.
     /// </param>
+    /// <param name="window">
+    /// Optional time preset, defaulting to seven days.
+    /// </param>
     [McpServerTool(Name = "incident_timeline", ReadOnly = true)]
     [Description("Inspect the latest 100 alerts, provider outcomes and run IDs. Defaults to seven days.")]
     public Task<object> TimelineAsync(Guid? jobId = null, string? portal = null,
-        DateTimeOffset? from = null, DateTimeOffset? to = null) =>
+        DateTimeOffset? from = null, DateTimeOffset? to = null, string? window = null) =>
         Jobs.TimelineAsync(_service.Read(), _history,
-            new(jobId, from, to, null, null, null, null, portal), _http.HttpContext!.RequestAborted);
+            new(jobId, from, to, null, null, null, null, portal), window, _http.HttpContext!.RequestAborted);
 
     /// <summary>
     /// Reads the redacted configuration audit trail.

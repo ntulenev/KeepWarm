@@ -79,7 +79,7 @@ export function topics(readOnly,example) {
             step("Keep history","[data-help=retention]",
                 "One window applies to every portal. The default is seven days. Shortening it permanently expires older records after confirmation."),
             step("Check delivery","[data-help=alerts]",
-                "Choose when to send failure and recovery alerts or daily and weekly summaries. Delivery channels must be configured on the host."),
+                "Configure alerts and summaries. Select a channel and confirm a test to check delivery without changing job health."),
             step("Review configuration changes","[data-help=audit]",
                 "See who changed schedules, maintenance, alerts or retention. Use older changes to page through retained entries.")
         ],

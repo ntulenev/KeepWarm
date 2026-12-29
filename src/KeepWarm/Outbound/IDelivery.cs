@@ -1,3 +1,4 @@
+using KeepWarm.Abstractions.Application;
 using KeepWarm.Models;
 
 namespace KeepWarm.Outbound;
@@ -5,7 +6,7 @@ namespace KeepWarm.Outbound;
 /// <summary>
 /// Delivery contract shared by incident and summary workers.
 /// </summary>
-internal interface IDelivery
+internal interface IDelivery : IChannelDiagnostics
 {
     /// <summary>
     /// Whether a channel has been configured.

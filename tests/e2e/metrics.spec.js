@@ -175,7 +175,10 @@ test("Durable metrics survive restart and follow shared retention", async ({page
         record("failure",2);
         expect(alerts()).toEqual(["opened"]);
         await app.start();
-        const open = await get("incidents?portal=Shop");
+        const open = await get("incidents?portal=Shop&window=1h");
+        expect(Date.parse(open.to)-Date.parse(open.from)).toBe(3600000);
+        const hour = await mcp("incident_timeline",{portal:"Shop",window:"1h"});
+        expect(Date.parse(hour.to)-Date.parse(hour.from)).toBe(3600000);
         expect(open.items[0].state).toBe("open");
         expect(open.items[0].channels[0].outcome).toBe("pending");
         app.sql(`INSERT INTO keepwarm_receipts(delivery_key,kind,event_time,channel,outcome)
