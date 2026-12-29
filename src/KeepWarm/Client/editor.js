@@ -1,0 +1,92 @@
+import { elements } from "./ui.js";
+import { preview, time, interval } from "./format.js";
+
+/** @param {Document} doc @param {HTMLDialogElement} dialog @param {import("./types").Job} job
+ * @param {import("./types").Command} command @param {()=>void} saved @param {string} now */
+export function edit(doc, dialog, job, command, saved, now) {
+    const {el} = elements(doc);
+    const form = doc.createElement("form");
+    form.className = "editor";
+    form.innerHTML = `<h2></h2>
+      <label>Name<input name="name" maxlength="100" required placeholder="Reports API"></label>
+      <label>Description<textarea name="description" rows="2" maxlength="500" required
+        placeholder="Why should this request run?"></textarea></label>
+      <div class="request"><label>Method<select name="method"><option>GET</option><option>POST</option>
+        <option>PUT</option><option>DELETE</option></select></label>
+      <label>Request URL<input name="url" type="url" required maxlength="2048" placeholder="https://"></label></div>
+      <small>Keep credentials out of the URL, payload and description.</small>
+      <div class="payload" hidden><label>Body format<select name="contentType">
+        <option value="application/json">JSON</option><option value="text/plain">Plain text</option></select></label>
+        <label>Payload (optional, 64 KiB)<textarea name="body" rows="4" spellcheck="false"></textarea></label>
+        <small>Use an idempotent handler. A timed-out write may have taken effect.</small></div>
+      <div class="schedule"><label>Repeat every<input name="count" type="number" step="1" min="1" required></label>
+        <label>Unit<select name="unit"><option value="1">Seconds</option><option value="60">Minutes</option>
+        <option value="3600">Hours</option></select></label>
+        <label>Timeout (s)<input name="timeoutSeconds" type="number" min="1" max="120" required></label></div>
+      <small>10 seconds to 24 hours. Slots are skipped if a request is still running.</small>
+      <output></output><p role="alert"></p>
+      <small>Jobs persist. Sessions and history reset on restart.</small>
+      <div class="actions"><button value="paused">Save paused</button>
+        <button class="primary" value="enabled">Save and enable</button></div>`;
+    form.querySelector("h2").textContent = job ? "Edit job" : "Add job";
+    /** @param {string} key */
+    const input = key => /** @type {HTMLInputElement} */(form.elements.namedItem(key));
+    let method = job?.method || "GET";
+    const seconds = job?.intervalSeconds || 300;
+    const unit = seconds % 3600 === 0 ? 3600 : seconds % 60 === 0 ? 60 : 1;
+    const values = { name:job?.name, description:job?.description, method, url:job?.url,
+        timeoutSeconds:job?.timeoutSeconds || 10, count:seconds/unit, unit, body:job?.body,
+        contentType:job?.contentType || "application/json" };
+    for (const [k,v] of Object.entries(values)) input(k).value = String(v ?? "");
+    const output = form.querySelector("output");
+    const alert = form.querySelector("p");
+    const delay = () => Number(input("count").value) * Number(input("unit").value);
+    const supportsBody = () => ["POST","PUT"].includes(method);
+    const anchor = Date.parse(now) - Date.now();
+    function update() {
+        alert.textContent = "";
+        method = input("method").value;
+        form.querySelector(".payload").toggleAttribute("hidden", !supportsBody());
+        const url = preview(input("url").value);
+        const duration = delay();
+        output.replaceChildren(el("code", method + " " + (url || "Enter a valid request URL")));
+        if (duration >= 10 && duration <= 86400 && Number.isInteger(duration)) {
+            const retain = job?.enabled && seconds === duration && job.method === method &&
+                job.url === input("url").value && Number(input("timeoutSeconds").value) === job.timeoutSeconds
+                && (job.body || "") === input("body").value && (!job.body || job.contentType === input("contentType").value);
+            const first = retain ? Date.parse(job.next) : Date.now() + anchor + duration*1000;
+            output.append(el("small", "Every " + interval(duration) + " · Next if enabled now"),
+                el("div", [0,1,2].map(n => time(new Date(first + n*duration*1000).toISOString())).join("  ·  ")));
+        } else output.append(el("span","Choose a valid interval."));
+    }
+    input("method").oninput = () => {
+        if (["GET","DELETE"].includes(input("method").value) && input("body").value) {
+            if (confirm("Discard the existing payload?")) input("body").value = "";
+            else input("method").value = method;
+        }
+    };
+    form.oninput = update;
+    update();
+    form.onsubmit = async event => {
+        event.preventDefault();
+        const enabled = /** @type {HTMLButtonElement} */(event.submitter)?.value === "enabled";
+        const body = supportsBody() ? input("body").value || null : null;
+        const data = { name:input("name").value, description:input("description").value,
+            method, url:input("url").value, intervalSeconds:delay(),
+            timeoutSeconds:Number(input("timeoutSeconds").value),
+            enabled, body, contentType:body == null ? null : input("contentType").value };
+        const controls = form.querySelectorAll("input,textarea,select,button");
+        controls.forEach(c => c.setAttribute("disabled",""));
+        try {
+            if (!Number.isSafeInteger(delay()) || delay() < 10 || delay() > 86400)
+                throw new Error("Choose a whole interval from 10 to 86,400 seconds.");
+            if (await command(job ? "jobs/" + job.id : "jobs", job ? "PUT" : "POST", job?.revision, data))
+                saved();
+        } catch (reason) {
+            const field = Object.keys(reason.errors || {})[0];
+            alert.textContent = (field ? field + " · " : "") + reason.message;
+        } finally { controls.forEach(c => c.removeAttribute("disabled")); }
+    };
+    dialog.append(form);
+    input("name").focus();
+}

@@ -17,18 +17,29 @@ internal static class Jobs
     /// </param>
     internal static void Map(WebApplication app)
     {
-        app.MapGet("/api/dashboard", (ISchedules service) =>
-            Results.Ok(View.Dashboard(service.Read())));
+        app.MapGet("/api/dashboard", (ISchedules service, string? window, Guid? jobId) =>
+            Results.Ok(View.Dashboard(service.Read(), window, jobId)));
+        app.MapGet("/api/runs", (ISchedules service, [AsParameters] RunQuery query) =>
+            Results.Ok(query.Page(service.Read())));
         app.MapGet("/api/runs/{id:guid}", (Guid id, ISchedules service) =>
         {
             var snapshot = service.Read();
             var run = snapshot.Runs.FirstOrDefault(r => r.Id.Value == id)
                 ?? snapshot.Jobs.Select(j => j.Active)
                     .FirstOrDefault(r => r?.Id.Value == id);
-            return Results.Ok(View.Event(run ?? throw new RejectedException("missing")));
+            return Results.Ok(View.Event(run ?? throw new RejectedException("missing"),
+                !snapshot.Jobs.Any(j => j.Job.Id == run.JobId)));
         });
-        app.MapGet("/api/jobs", (ISchedules service) =>
-            Results.Ok(service.Read().Jobs.Select(View.Job)));
+        app.MapGet("/api/jobs", (ISchedules service, string? search, string? method,
+            bool? enabled, string? outcome) =>
+            Results.Ok(service.Read().Jobs.Where(j =>
+                (method == null || j.Job.Spec.Payload.Method == method) &&
+                (enabled == null || j.Job.Spec.Enabled == enabled) &&
+                (outcome == null || (j.Latest?.Outcome ?? "never") == outcome) &&
+                (search == null || string.Join(' ', j.Job.Spec.Name.Value,
+                    j.Job.Spec.Description.Value, j.Job.Spec.Target.Safe)
+                    .Contains(search, StringComparison.OrdinalIgnoreCase)))
+                .Select(View.Job)));
         app.MapGet("/api/jobs/{id:guid}", (Guid id, HttpContext http, ISchedules service) =>
         {
             var job = service.Read().Jobs.FirstOrDefault(j => j.Job.Id.Value == id)
