@@ -1,3 +1,5 @@
+<a href="#meet-pip"><img align="right" src="src/KeepWarm/wwwroot/pip.png" width="108" alt="Meet Pip, KeepWarm’s onboarding guide"></a>
+
 # KeepWarm
 
 KeepWarm calls HTTP endpoints on a schedule and shows operators which calls failed, why,
