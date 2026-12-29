@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 namespace KeepWarm.Models;
 
 /// <summary>
@@ -41,7 +39,9 @@ public sealed record Retention(
     {
         const int longest = 365;
         if (days is < 1 or > longest)
+        {
             throw new InvalidFieldException("days", "Choose 1 to 365 whole days.");
+        }
     }
 
     /// <summary>

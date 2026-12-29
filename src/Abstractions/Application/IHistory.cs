@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+
 using KeepWarm.Models;
 
 namespace KeepWarm.Abstractions.Application;
@@ -152,4 +153,15 @@ public interface IHistory
     /// Cancellation.
     /// </param>
     Task AlertsAsync(bool enabled, int threshold, CancellationToken token);
+
+    /// <summary>
+    /// Checks PostgreSQL connectivity with a short deadline.
+    /// </summary>
+    /// <param name="token">
+    /// Probe cancellation.
+    /// </param>
+    /// <returns>
+    /// Whether storage can be queried.
+    /// </returns>
+    Task<bool> AvailableAsync(CancellationToken token);
 }

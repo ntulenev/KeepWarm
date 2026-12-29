@@ -1,8 +1,11 @@
 using System.Collections.Immutable;
 using System.Text.Json;
+
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
+
 using Microsoft.Extensions.Options;
+
 using Npgsql;
 
 namespace KeepWarm.Persistence;
@@ -63,12 +66,24 @@ public sealed class Archive : IArchive, IAsyncDisposable
         await using var command = _pool.CreateCommand(INSERT);
         var rows = batch.Select(r => new
         {
-            event_id = r.Id.Value, job_id = r.JobId.Value, revision = r.Revision.Value,
-            event_time = r.Time, due = r.Due, started = r.Start, finished = r.Finish,
-            outcome = r.Outcome, code = r.Result?.Code, duration_ms = r.Result?.DurationMs,
-            reason = r.Skip ?? r.Result?.Error, recovery = r.Recovery, name = r.Name,
-            description = r.Description, method = r.Method, safe_url = r.Url,
-            timeout_seconds = r.Timeout, portal = r.Portal
+            event_id = r.Id.Value,
+            job_id = r.JobId.Value,
+            revision = r.Revision.Value,
+            event_time = r.Time,
+            due = r.Due,
+            started = r.Start,
+            finished = r.Finish,
+            outcome = r.Outcome,
+            code = r.Result?.Code,
+            duration_ms = r.Result?.DurationMs,
+            reason = r.Skip ?? r.Result?.Error,
+            recovery = r.Recovery,
+            name = r.Name,
+            description = r.Description,
+            method = r.Method,
+            safe_url = r.Url,
+            timeout_seconds = r.Timeout,
+            portal = r.Portal
         });
         _ = command.Parameters.AddWithValue("rows", JsonSerializer.Serialize(rows));
         _ = await command.ExecuteNonQueryAsync(token);
@@ -101,7 +116,11 @@ public sealed class Archive : IArchive, IAsyncDisposable
             _ = command.Parameters.AddWithValue("size", size);
             var count = await command.ExecuteNonQueryAsync(token);
             deleted += count;
-            if (count < size) return deleted;
+            if (count < size)
+            {
+                return deleted;
+            }
+
             await Task.Yield();
         }
     }
@@ -148,7 +167,7 @@ public sealed class Archive : IArchive, IAsyncDisposable
                        FILTER (WHERE outcome IN ('success','failure')) AS p95,
                    (SELECT min(event_time) FROM keepwarm_metrics WHERE event_time>=@cutoff) AS oldest
             FROM keepwarm_metrics WHERE {where};
-            SELECT floor(extract(epoch FROM event_time)/@step)::bigint AS bucket,
+            SELECT date_bin(@step * interval '1 second', event_time, 'epoch'::timestamptz) AS bucket,
                    count(*) FILTER (WHERE outcome='success')::int AS ok,
                    count(*) FILTER (WHERE outcome='failure')::int AS failed,
                    count(*) FILTER (WHERE outcome='skipped')::int AS skipped
@@ -156,9 +175,18 @@ public sealed class Archive : IArchive, IAsyncDisposable
             SELECT m.* FROM unnest(@ids) j(id) CROSS JOIN LATERAL (
                 SELECT * FROM keepwarm_metrics WHERE job_id=j.id AND {where}
                 ORDER BY event_time DESC, event_id DESC LIMIT 20
-            ) m ORDER BY m.event_time DESC, m.event_id DESC
+            ) m ORDER BY m.event_time DESC, m.event_id DESC;
+            SELECT j.id, (SELECT count(*)::int FROM keepwarm_metrics f
+                WHERE f.job_id=j.id AND f.outcome='failure' AND f.event_time>=@cutoff
+                  AND f.event_time>coalesce((SELECT max(s.event_time) FROM keepwarm_metrics s
+                      WHERE s.job_id=j.id AND s.outcome='success' AND s.event_time>=@cutoff),
+                      '-infinity'::timestamptz)) AS streak
+            FROM unnest(@ids) j(id)
             """;
-        _ = command.Parameters.AddWithValue("step", (int)filter.Period.Step.TotalSeconds);
+        var stepSeconds = (int)filter.Period.Step.TotalSeconds;
+        _ = command.Parameters.AddWithValue("step", stepSeconds);
+        const int reportTimeoutSeconds = 180;
+        command.CommandTimeout = Math.Max(command.CommandTimeout, reportTimeoutSeconds);
         _ = command.Parameters.AddWithValue("ids", jobs.Select(j => j.Value).ToArray());
         _ = command.Parameters.AddWithValue("cutoff", cutoff);
         await using var reader = await command.ExecuteReaderAsync(token);
@@ -175,13 +203,23 @@ public sealed class Archive : IArchive, IAsyncDisposable
         _ = await reader.NextResultAsync(token);
         var buckets = ImmutableArray.CreateBuilder<Bucket>();
         while (await reader.ReadAsync(token))
-            buckets.Add(new((long)reader["bucket"], (int)reader["ok"],
+        {
+            buckets.Add(new(Timestamp(reader, "bucket")!.Value.ToUnixTimeSeconds() / stepSeconds, (int)reader["ok"],
                 (int)reader["failed"], (int)reader["skipped"]));
+        }
+
         _ = await reader.NextResultAsync(token);
         var marks = await RowsAsync(reader, token);
+        _ = await reader.NextResultAsync(token);
+        var streaks = ImmutableDictionary.CreateBuilder<JobId, int>();
+        while (await reader.ReadAsync(token))
+        {
+            streaks.Add(new((Guid)reader["id"]), (int)reader["streak"]);
+        }
+
         await reader.CloseAsync();
         await transaction.CommitAsync(token);
-        return new(totals, manual, scheduled, oldest, buckets.ToImmutable(), marks);
+        return new(totals, manual, scheduled, oldest, buckets.ToImmutable(), marks, streaks.ToImmutable());
     }
 
     /// <inheritdoc/>
@@ -228,8 +266,11 @@ public sealed class Archive : IArchive, IAsyncDisposable
         await using var reader = await query.ExecuteReaderAsync(token);
         var windows = ImmutableArray.CreateBuilder<Maintenance>();
         while (await reader.ReadAsync(token))
+        {
             windows.Add(new((string)reader["portal"], Timestamp(reader, "starts")!.Value,
                 Timestamp(reader, "ends")!.Value));
+        }
+
         return windows.ToImmutable();
     }
 
@@ -298,7 +339,11 @@ public sealed class Archive : IArchive, IAsyncDisposable
             RETURNING n.event_id,n.kind,m.job_id,m.portal,m.event_time
             """);
         await using var reader = await query.ExecuteReaderAsync(token);
-        if (!await reader.ReadAsync(token)) return null;
+        if (!await reader.ReadAsync(token))
+        {
+            return null;
+        }
+
         return new((Guid)reader["event_id"], (Guid)reader["job_id"], (string)reader["portal"],
             (string)reader["kind"], Timestamp(reader, "event_time")!.Value);
     }
@@ -314,13 +359,27 @@ public sealed class Archive : IArchive, IAsyncDisposable
     }
 
     /// <inheritdoc/>
+    public async Task ProbeAsync(CancellationToken token)
+    {
+        await using var query = _pool.CreateCommand("SELECT singleton FROM keepwarm_settings");
+        if (await query.ExecuteScalarAsync(token) is not true)
+        {
+            throw new InvalidOperationException("History settings unavailable.");
+        }
+    }
+
+    /// <inheritdoc/>
     public ValueTask DisposeAsync() => _pool.DisposeAsync();
 
     private static async Task<Retention> ReadPolicyAsync(NpgsqlCommand query,
         CancellationToken token)
     {
         await using var reader = await query.ExecuteReaderAsync(token);
-        if (!await reader.ReadAsync(token)) throw new RejectedException("stale");
+        if (!await reader.ReadAsync(token))
+        {
+            throw new RejectedException("stale");
+        }
+
         return new((int)reader["metrics_retention_days"], Timestamp(reader, "coverage_start")!.Value,
             Timestamp(reader, "history_floor")!.Value);
     }
@@ -332,7 +391,11 @@ public sealed class Archive : IArchive, IAsyncDisposable
         CancellationToken token)
     {
         var rows = ImmutableArray.CreateBuilder<Run>();
-        while (await reader.ReadAsync(token)) rows.Add(Map(reader));
+        while (await reader.ReadAsync(token))
+        {
+            rows.Add(Map(reader));
+        }
+
         return rows.ToImmutable();
     }
 

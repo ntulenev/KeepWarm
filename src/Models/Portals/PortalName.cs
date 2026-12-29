@@ -16,11 +16,18 @@ public static class PortalName
     /// </returns>
     public static string Parse(string? value)
     {
-        if (string.IsNullOrWhiteSpace(value)) return Default;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return Default;
+        }
+
         var name = value.Trim();
         const int longest = 80;
         if (name.Length > longest || name.Any(char.IsControl))
+        {
             throw new InvalidFieldException("portal", "Choose a portal name up to 80 characters.");
+        }
+
         return name;
     }
 

@@ -59,7 +59,10 @@ public sealed record Period(
     {
         const int maxBuckets = 168;
         if (from >= to || (to - from).TotalDays > MAX_DAYS)
+        {
             throw new InvalidFieldException("from", "Choose a positive range up to 365 days.");
+        }
+
         var minutes = Math.Max(1, Math.Ceiling((to - from).TotalMinutes / maxBuckets));
         return new(from.ToUniversalTime(), to.ToUniversalTime(), TimeSpan.FromMinutes(minutes));
     }

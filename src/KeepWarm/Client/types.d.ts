@@ -16,7 +16,7 @@ export interface State {
     partial:boolean; coverage:string; oldest:string; jobs:Job[]; chart:Bucket[];
     filters:{id:string,name:string}[];
     portals:{name:string;jobs:number;enabled:number;failing:number;maintenance?:{active:boolean;starts:string;ends:string}}[];
-    history:{days:number;cutoff:string;lastCleanup:string;pending:number;dropped:number;deleted:number;writeFailed:boolean;cleanupFailed:boolean};
+    history:{days:number;cutoff:string;lastCleanup:string;pending:number;lagSeconds:number;dropped:number;deleted:number;writeFailed:boolean;cleanupFailed:boolean};
     totals:{manual:number;scheduled:number;success:number;failed:number;running:number;cancelled:number;skipped:number;
         rate:number;average:number;p95:number};
 }

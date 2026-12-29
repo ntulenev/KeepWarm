@@ -163,7 +163,12 @@ public sealed class Registry : IRegistry
     {
         ArgumentNullException.ThrowIfNull(health);
         lock (_gate)
-            if (_jobs.TryGetValue(health.Job, out var job)) job.Restore(health);
+        {
+            if (_jobs.TryGetValue(health.Job, out var job))
+            {
+                job.Restore(health);
+            }
+        }
     }
 
     /// <inheritdoc/>
@@ -184,14 +189,24 @@ public sealed class Registry : IRegistry
     {
         lock (_gate)
         {
-            if (window == null) _ = _windows.Remove(portal);
-            else _windows[portal] = window;
+            if (window == null)
+            {
+                _ = _windows.Remove(portal);
+            }
+            else
+            {
+                _windows[portal] = window;
+            }
         }
     }
 
     private void Append(Run run)
     {
-        if (!_pending.Writer.TryWrite(run)) Interlocked.Increment(ref _dropped);
+        if (!_pending.Writer.TryWrite(run))
+        {
+            _ = Interlocked.Increment(ref _dropped);
+        }
+
         _ = _history.Add(run);
         if (_history.Count <= Math.Min(RECENT, _limits.History))
         {
@@ -209,7 +224,11 @@ public sealed class Registry : IRegistry
     private void Prune(DateTimeOffset now)
     {
         var cutoff = _policy.Cutoff(now);
-        foreach (var job in _jobs.Values) job.Expire(cutoff);
+        foreach (var job in _jobs.Values)
+        {
+            job.Expire(cutoff);
+        }
+
         while (_history.Min is { } first && first.Time < cutoff)
         {
             _ = _history.Remove(first);

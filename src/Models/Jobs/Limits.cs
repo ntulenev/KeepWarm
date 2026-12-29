@@ -14,7 +14,7 @@ public sealed class Limits
     /// </summary>
     public int Workers { get; set; } = 8;
     /// <summary>
-    /// Number of completed records to retain.
+    /// Pending event capacity while durable storage is unavailable.
     /// </summary>
     public int History { get; set; } = 50_000;
     /// <summary>

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, writeFileSync, rmSync, unlinkSync, cpSync } from "node:fs";
+import { readFileSync, existsSync, mkdtempSync, writeFileSync, rmSync, unlinkSync, cpSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { join, resolve, dirname } from "node:path";
@@ -15,7 +15,7 @@ async function freePort() {
     return port;
 }
 
-export async function provision() {
+export async function provision({legacy=false}={}) {
     const root = mkdtempSync(join(tmpdir(),"keepwarm-e2e-"));
     const work = join(root,"host");
     const pg = join(root,"pg");
@@ -68,7 +68,7 @@ export async function provision() {
                 {cwd:work, windowsHide:true,stdio:["ignore","ignore","pipe"]});
             let failure = "";
             server.stderr.on("data",b => failure += b);
-            for (let i=0;i<200;i++) {
+            for (let i=0;i<900;i++) {
                 if (server.exitCode !== null) throw new Error("Host startup failed " +
                     failure.replaceAll(secret,"[redacted]").slice(0,800));
                 try {
@@ -81,11 +81,39 @@ export async function provision() {
             }
             throw new Error("Published host did not start");
         }
-        await start();
+        let database = "postgres";
         const sql = command => execFileSync(join(bin,"psql"),["-h","127.0.0.1","-p",
-            String(dbPort),"-U","testuser","-d","postgres","-X","-A","-t","-v","ON_ERROR_STOP=1",
+            String(dbPort),"-U","testuser","-d",database,"-X","-A","-t","-v","ON_ERROR_STOP=1",
             "-c",command],{env:{...process.env,PGPASSWORD:secret},encoding:"utf8",windowsHide:true}).trim();
-        return {url,password,key,reader,runner,start,stop,sql};
+        let originalIds;
+        if (legacy) {
+            for (const migration of ["001_jobs","002_payload"])
+                sql(readFileSync(resolve("src/Persistence/Migrations/"+migration+".sql"),"utf8"));
+            sql(`INSERT INTO keepwarm_jobs(id,revision,name,description,url,method,interval_seconds,
+                timeout_seconds,enabled) VALUES (gen_random_uuid(),9,'Reports','Daily reports',
+                'https://reports.invalid/','GET',86400,10,true),(gen_random_uuid(),4,'Portal',
+                'Portal health','https://portal.invalid/','GET',600,5,false)`);
+            originalIds = sql("SELECT id FROM keepwarm_jobs ORDER BY id").split(/\s+/);
+        }
+        async function restore() {
+            await stopHost();
+            const file = join(root,"backup.dump");
+            const pgRun = (exe,args) => execFileSync(join(bin,exe),["-h","127.0.0.1","-p",
+                String(dbPort),"-U","testuser",...args],{env:{...process.env,PGPASSWORD:secret},
+                encoding:"utf8",windowsHide:true});
+            pgRun("pg_dump",["-Fc","-f",file,database]);
+            pgRun("createdb",["restored"]);
+            pgRun("pg_restore",["--exit-on-error","-d","restored",file]);
+            const settings = join(work,"appsettings.json");
+            writeFileSync(settings,readFileSync(settings,"utf8").replace("Database=postgres","Database=restored"));
+            database = "restored";
+            await start();
+        }
+        const pauseDatabase = () => run(join(bin,"pg_ctl"),["-D",pg,"-m","fast","-w","stop"]);
+        const resumeDatabase = () => run(join(bin,"pg_ctl"),["-D",pg,"-l",join(root,"postgres.log"),"-o", "-p " + dbPort + " -h 127.0.0.1","-w","start"]);
+        await start();
+        return {url,password,key,reader,runner,start,stop,sql,restore,pauseDatabase,resumeDatabase,
+            stopHost,originalIds,pid:()=>server.pid};
     } catch (error) {
         await stop();
         throw error;

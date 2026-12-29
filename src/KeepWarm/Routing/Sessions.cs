@@ -23,6 +23,19 @@ internal static class Sessions
     /// </param>
     internal static void Map(WebApplication app)
     {
+        _ = app.MapGet("/ready", async (ISchedules service, IHistory history, CancellationToken token) =>
+        {
+            var database = await history.AvailableAsync(token);
+            var state = service.Read();
+            var health = history.Status;
+            var scheduler = state.Now - state.Heartbeat < _heartbeatLimit;
+            var cleanup = !health.CleanupFailed && state.Now - health.LastCleanup < _cleanupLimit;
+            var writer = !health.WriteFailed && health.Dropped == 0;
+            var code = database && scheduler && cleanup && writer
+                ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable;
+            return Results.Json(new { version = _version, database, scheduler, cleanup, writer },
+                statusCode: code);
+        });
         _ = app.MapGet("/health", () => Results.Ok(new { version = _version }));
         _ = app.MapGet("/api/session", (HttpContext http, IAntiforgery csrf) =>
             Results.Ok(new
@@ -94,7 +107,12 @@ internal static class Sessions
             {
                 identity = actor = "agent:" + agent;
                 foreach (var grant in new[] { "run", "manage" })
-                    if (access.Allows(agent, grant)) claims.Add(new Claim(ClaimTypes.Role, grant));
+                {
+                    if (access.Allows(agent, grant))
+                    {
+                        claims.Add(new Claim(ClaimTypes.Role, grant));
+                    }
+                }
             }
         }
         else if (!mcp && request.Cookies[COOKIE] is { } id &&
@@ -186,6 +204,8 @@ internal static class Sessions
         Path = "/"
     };
 
+    private static readonly TimeSpan _heartbeatLimit = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _cleanupLimit = TimeSpan.FromMinutes(75);
     private const string COOKIE = "__Host-KeepWarm";
     private static readonly TimeSpan _lifetime = TimeSpan.FromHours(8);
     private static readonly string _version = typeof(Program).Assembly
