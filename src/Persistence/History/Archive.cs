@@ -148,12 +148,21 @@ public sealed class Archive : IArchive
         ArgumentNullException.ThrowIfNull(filter);
         await using var command = _pool.CreateCommand();
         var page = PageSql(command, filter);
-        var range = Range(filter);
+        var scope = filter.Portal == null ? "" : "WHERE portal=@portal";
         _ = command.Parameters.AddWithValue("cutoff", cutoff);
         command.CommandText = $"""
-            SELECT counts.*, page.* FROM (
-                SELECT {TRIGGERS}, {OLDEST}
-                FROM keepwarm_metrics WHERE {range}
+            WITH grouped AS (
+                SELECT job_id, portal, max(event_time) AS latest, {TRIGGERS}
+                FROM keepwarm_metrics WHERE event_time>=@since AND event_time<@until
+                GROUP BY job_id, portal
+            )
+            SELECT counts.*, page.*,
+                CASE WHEN row_number() OVER (ORDER BY page.event_time DESC, page.event_id DESC) = 1
+                     THEN ({CHOICES}) END AS choices
+            FROM (
+                SELECT coalesce(sum(manual),0)::int AS manual,
+                    coalesce(sum(scheduled),0)::int AS scheduled, {OLDEST}
+                FROM grouped {scope}
             ) counts LEFT JOIN ({page}) page ON true
             ORDER BY page.event_time DESC, page.event_id DESC
             """;
@@ -162,6 +171,9 @@ public sealed class Archive : IArchive
         var manual = (int)reader["manual"];
         var scheduled = (int)reader["scheduled"];
         var oldest = Timestamp(reader, "oldest");
+        var choices = reader["choices"] is string json
+            ? JsonSerializer.Deserialize<ImmutableArray<HistoryChoice>>(json)
+            : [];
         var rows = ImmutableArray.CreateBuilder<Run>();
         if (reader["event_id"] is Guid)
         {
@@ -171,7 +183,7 @@ public sealed class Archive : IArchive
             } while (await reader.ReadAsync(token));
         }
 
-        return new(rows.ToImmutable(), manual, scheduled, oldest);
+        return new(rows.ToImmutable(), manual, scheduled, oldest, choices);
     }
 
     /// <inheritdoc/>
@@ -473,6 +485,17 @@ public sealed class Archive : IArchive
     }
 
     private const int REPORT_TIMEOUT_SECONDS = 180;
+    // The filter catalogue covers the whole time range even on an empty or filtered page.
+    // Send it only once, on the first row of the ordered result.
+    private const string CHOICES = """
+        SELECT json_agg(json_build_object('Id',g.job_id,'Name',label.name,'Portal',g.portal)
+                        ORDER BY g.latest DESC,label.event_id DESC)
+        FROM grouped g CROSS JOIN LATERAL (
+            SELECT name,event_id FROM keepwarm_metrics
+            WHERE job_id=g.job_id AND event_time=g.latest AND portal=g.portal
+            ORDER BY event_id DESC LIMIT 1
+        ) label
+        """;
     private const string OLDEST = """
         (SELECT min(event_time) FROM keepwarm_metrics WHERE event_time>=@cutoff) AS oldest
         """;

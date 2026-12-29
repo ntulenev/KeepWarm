@@ -1,3 +1,4 @@
+import { combineRuns, exportUrl } from "./runPages.js";
 import { manage } from "./manage.js";
 import { createGuide } from "./guide.js";
 import { elements } from "./ui.js";
@@ -169,14 +170,11 @@ export function mount(doc, root, request, version, readOnly, logout) {
             select("outcome","Any outcome",["success","failure","never"]);
         }
         if (section === "history") {
-            const csv = button("Export CSV",() => {
-                const query = summaryQuery();
-                for (const k of ["jobId","outcome","trigger","code"])
-                    if (params.get(k)) query.set(k,params.get(k));
-                if (state) { query.set("from",state.from); query.set("to",state.to); }
-                location.assign("/api/runs.csv?" + query);
-            });
+            const csv = doc.createElement("button");
+            csv.type = "button";
+            csv.textContent = "Export CSV";
             csv.id = "export-runs";
+            csv.disabled = true;
             bar.append(csv);
         } else {
             const report = button("Portal report",portalReport,"link");
@@ -326,12 +324,14 @@ export function mount(doc, root, request, version, readOnly, logout) {
         const groups = get("groups");
         groups.replaceChildren();
         const portal = params.get("portal");
-        if (state.portals.length || portal) {
+        const names = new Set(state.portals.map(p => p.name));
+        if (section === "history") for (const name of state.historyPortals) names.add(name);
+        if (portal) names.add(portal);
+        if (names.size) {
             const select = doc.createElement("select");
             select.ariaLabel = "Portal filter";
             select.add(new Option("All portals",""));
-            for (const p of state.portals) select.add(new Option(p.name,p.name));
-            if (portal && !state.portals.some(p => p.name === portal)) select.add(new Option(portal,portal));
+            for (const name of names) select.add(new Option(name,name));
             select.value = portal || "";
             select.onchange = () => {
                 params.delete("jobId");
@@ -358,7 +358,10 @@ export function mount(doc, root, request, version, readOnly, logout) {
         list.replaceChildren();
         if (section === "history") {
             const select = /** @type {HTMLSelectElement} */(root.querySelector("#filters select"));
-            const choices = new Map([...state.filters,...state.jobs].map(j => [j.id,j.name]));
+            const choices = new Map(state.filters.map(j => [j.id,j.removed ? j.name + " (removed)" : j.name]));
+            for (const job of state.jobs) choices.set(job.id,job.name);
+            const id = params.get("jobId");
+            if (id && !choices.has(id)) choices.set(id,id);
             select.length = 1;
             choices.forEach((name,id) => select.add(new Option(name,id)));
             select.value = params.get("jobId") || "";
@@ -379,6 +382,9 @@ export function mount(doc, root, request, version, readOnly, logout) {
         }
         guide.loaded(section);
     }
+    function exportButton() {
+        return /** @type {HTMLButtonElement} */(get("export-runs"));
+    }
     /** @param {boolean} [more] */
     async function refresh(more = false) {
         reading = true;
@@ -390,6 +396,7 @@ export function mount(doc, root, request, version, readOnly, logout) {
             const query = summaryQuery();
             const browsing = section === "history";
             if (browsing) {
+                exportButton().disabled = true;
                 for (const k of ["jobId","outcome","trigger","code"])
                     if (params.get(k)) query.set(k,params.get(k));
                 query.set("includeSummary","true");
@@ -413,14 +420,17 @@ export function mount(doc, root, request, version, readOnly, logout) {
                 state.jobs.find(old => old.id === j.id)?.marks[0]?.id !== j.marks[0].id)
                 .map(j => j.marks[0].id));
             if (browsing) {
-                if (more && loadedPage === page) events.push(...result.items);
-                else if (loadedPage === page && events.length > 100) {
-                    const ids = new Set(result.items.map((/** @type {Run} */ r) => r.id));
-                    events = [...result.items,...events.filter(r =>
-                        !ids.has(r.id) && Date.parse(r.time) >= Math.max(Date.parse(data.history.cutoff),Date.parse(data.from)))];
-                } else events = result.items;
-                if (more || loadedPage !== page || events.length <= 100) cursor = result.cursor;
+                /** @type {import("./runPages").Page} */
+                const prior = page === loadedPage ? {items:events,cursor} : {items:[]};
+                const floor = Math.max(Date.parse(data.history.cutoff),Date.parse(data.from));
+                const combined = combineRuns(prior,result,query.has("cursor"),floor);
+                events = combined.items;
+                cursor = combined.cursor;
                 loadedPage = page;
+                const url = exportUrl(query,data);
+                const csv = exportButton();
+                csv.onclick = () => location.assign(url);
+                csv.disabled = false;
             }
             state = data;
             lastRead = Date.now();
@@ -592,7 +602,7 @@ export function mount(doc, root, request, version, readOnly, logout) {
             const portals = doc.createElement("select");
             portals.ariaLabel = "Maintenance portal";
             for (const p of state.portals) portals.add(new Option(p.name,p.name));
-            if (params.get("portal")) portals.value = params.get("portal");
+            if (state.portals.some(p => p.name === params.get("portal"))) portals.value = params.get("portal");
             const status = el("p");
             const duration = doc.createElement("input");
             duration.type = "number"; duration.min = "1"; duration.value = "30"; duration.required = true;

@@ -108,6 +108,7 @@ public sealed class StorageTests
         Assert.Equal(report.Activity.Marks.ToArray(), catalogue.Marks.ToArray());
         var first = await archive.BrowseAsync(filter, cutoff, token);
         Assert.Equal(HistoryFilter.LIMIT + 1, first.Rows.Length);
+        Assert.Equal(["Shop", "Other"], first.Choices.Select(c => c.Portal));
         Assert.Equal(totals.Manual, first.Manual);
         Assert.Equal(totals.Scheduled, first.Scheduled);
         var cursor = first.Rows[HistoryFilter.LIMIT - 1];
@@ -116,6 +117,7 @@ public sealed class StorageTests
         var second = await archive.BrowseAsync(next, cutoff, token);
         Assert.Equal(first.Rows[^1], second.Rows[0]);
         Assert.Equal(23, second.Rows.Length);
+        Assert.Equal(first.Choices.ToArray(), second.Choices.ToArray());
         Assert.Equal(first.Manual, second.Manual);
         Assert.Equal(first.Scheduled, second.Scheduled);
     }
@@ -136,12 +138,25 @@ public sealed class StorageTests
         Assert.Empty(empty.Activity.Marks);
         Assert.Null(empty.Oldest);
         Assert.Equal(Statistics.Measure([]), empty.Summary.Statistics);
+        var initial = await archive.BrowseAsync(filter, cutoff, token);
+        Assert.Empty(initial.Choices);
+        Assert.Equal(0, initial.Scheduled);
+        Assert.Equal(0, initial.Manual);
         var failure = Event(job, end.AddMinutes(-1), 250, "http");
         await archive.AppendAsync([failure], token);
         var page = await archive.BrowseAsync(filter, cutoff, token);
         Assert.Empty(page.Rows);
+        Assert.Equal(new HistoryChoice(job.Id.Value, "Fixture", "Shop"), Assert.Single(page.Choices));
         Assert.Equal(failure.Time, page.Oldest);
         Assert.Equal(1, page.Manual);
+        var renamed = failure with { Id = new(Guid.NewGuid()), Name = "Renamed" };
+        await archive.AppendAsync([renamed], token);
+        var newest = renamed.Id.Value.CompareTo(failure.Id.Value) > 0 ? renamed : failure;
+        var missing = filter with { Portal = new PortalName("Missing") };
+        var other = await archive.BrowseAsync(missing, cutoff, token);
+        Assert.Equal(newest.Name, Assert.Single(other.Choices).Name);
+        Assert.Equal(0, other.Manual);
+        Assert.Empty(other.Rows);
         var catalogue = await archive.ActivityAsync(filter, [job.Id], token);
         Assert.Empty(catalogue.Marks);
         var summary = await archive.TotalsAsync(filter, token);

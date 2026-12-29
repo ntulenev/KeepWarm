@@ -59,11 +59,14 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
 
     public Task<HistoryPage> BrowseAsync(HistoryFilter filter, DateTimeOffset cutoff, CancellationToken token)
     {
-        var rows = registry.Read().Runs.Where(filter.Period.Includes)
-            .Where(r => filter.Portal == null || r.Portal == filter.Portal).ToArray();
+        var retained = registry.Read().Runs.Where(filter.Period.Includes).ToArray();
+        var choices = retained.OrderByDescending(r => r.Time).ThenByDescending(r => r.Id.Value)
+            .DistinctBy(r => (r.JobId, r.Portal))
+            .Select(r => new HistoryChoice(r.JobId.Value, r.Name, r.Portal.Value));
+        var rows = retained.Where(r => filter.Portal == null || r.Portal == filter.Portal).ToArray();
         return Task.FromResult(new HistoryPage([.. Select(filter)],
             rows.Count(r => r.Due == null), rows.Count(r => r.Due != null && r.Skip == null),
-            registry.Read().Runs.FirstOrDefault(r => r.Time >= cutoff)?.Time));
+            registry.Read().Runs.FirstOrDefault(r => r.Time >= cutoff)?.Time, [.. choices]));
     }
 
     public Task<Report> MeasureAsync(HistoryFilter filter, DateTimeOffset cutoff,
