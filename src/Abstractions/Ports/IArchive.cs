@@ -134,9 +134,6 @@ public interface IArchive
     /// <param name="filter">
     /// Selected events.
     /// </param>
-    /// <param name="cutoff">
-    /// Earliest retained time.
-    /// </param>
     /// <param name="jobs">
     /// Visible jobs.
     /// </param>
@@ -144,9 +141,9 @@ public interface IArchive
     /// Request cancellation.
     /// </param>
     /// <returns>
-    /// Recent events and retained streaks.
+    /// Recent events for the visible jobs.
     /// </returns>
-    Task<JobActivity> ActivityAsync(HistoryFilter filter, DateTimeOffset cutoff,
+    Task<JobActivity> ActivityAsync(HistoryFilter filter,
         IReadOnlyList<JobId> jobs,
         CancellationToken token);
 

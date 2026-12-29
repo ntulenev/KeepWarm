@@ -58,7 +58,11 @@ export function mount(doc, root, request, version, readOnly, logout) {
     let events = [];
     /** @type {string} */
     let loadedPage;
-    const views = createViews(doc, open, data => go("history",{portal:params.get("portal") || "",...data}));
+    const views = createViews(doc, open, data => {
+        const query = summaryQuery();
+        for (const [key,value] of Object.entries(data)) query.set(key,value);
+        location.hash = "history?" + query;
+    });
     const guide = createGuide(doc,root,dialog,readOnly,page => {
         const query = summaryQuery();
         location.hash = page + "?" + query;

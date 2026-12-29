@@ -123,6 +123,18 @@ test("Durable metrics survive restart and follow shared retention", async ({page
         await page.getByRole("button",{name:"Custom",exact:true}).click();
         await page.getByRole("button",{name:"Apply range"}).click();
         await expect(page.locator("dialog")).toBeHidden();
+        const selection = () => new URLSearchParams(new URL(page.url()).hash.split("?")[1]);
+        const original = selection();
+        expect(original.has("from")).toBe(true);
+        await page.getByRole("button",{name:"Catalogue",exact:true}).click();
+        await page.getByRole("button",{name:"View run history"}).click();
+        await page.waitForURL(/#history\?/);
+        for (const key of ["from","to"]) expect(selection().get(key)).toBe(original.get(key));
+        expect(selection().get("jobId")).toBe(saved.id);
+        await page.goBack();
+        await expect(page.getByRole("button",{name:"View run history"})).toBeVisible();
+        await page.getByRole("button",{name:"Close",exact:true}).click();
+        await expect(page.locator("dialog")).toBeHidden();
         await page.getByText("Settings",{exact:true}).click();
         await page.getByLabel("Retention in days").fill("2");
         page.once("dialog", async d => { expect(d.message()).toContain("About 1 older"); await d.accept(); });

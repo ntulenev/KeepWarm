@@ -107,7 +107,7 @@ public interface IHistory
     /// Request cancellation.
     /// </param>
     /// <returns>
-    /// Recent events and retained streaks.
+    /// Recent events for the visible jobs.
     /// </returns>
     Task<JobActivity> ActivityAsync(HistoryFilter filter, IReadOnlyList<JobId> jobs,
         CancellationToken token);

@@ -61,7 +61,10 @@ active requests and a bounded tail of up to 256 recent events.
 
 The dashboard sends two SQL statements together. The first totals UTC bucket counts and
 computes the exact nearest-rank p95 once over the entire range. The second retrieves recent
-marks and computes streaks over retained history, even for jobs with no marks in that range.
+marks. The live job snapshot supplies retained streaks to every view, including jobs
+without marks in the requested period. Each open streak keeps one UTC timestamp per
+consecutive failure. The registry expires individual timestamps at the shared cutoff,
+includes pending completions immediately and clears the streak on success.
 The Jobs screen needs only this second statement. The MCP weekly summary needs only a
 single aggregate query. The history screen reads its page and portal-wide counts together,
 including when a filter leaves the page empty. Older pages reuse the original time bounds

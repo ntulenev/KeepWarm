@@ -46,6 +46,35 @@ public sealed class TimingTests
     }
 
     [Fact]
+    public async Task StreakExpiresIndividualFailuresEvenWithPendingWritesAsync()
+    {
+        var clock = new Clock { Now = DateTimeOffset.UnixEpoch.AddDays(10) };
+        var store = Create(clock);
+        store.Configure(new(7, clock.Now, DateTimeOffset.UnixEpoch));
+        var job = Add(store);
+        var failure = new Result(503, "http", 12);
+        _ = store.Dispatch(job.Id);
+        store.Finish(await store.TakeAsync(default), failure);
+        clock.Now = clock.Now.AddDays(3);
+        _ = store.Dispatch(job.Id);
+        store.Finish(await store.TakeAsync(default), failure);
+        Assert.Equal(2, store.Pending);
+        Assert.Equal(2, store.Read().Jobs.Single().Streak);
+        store.Configure(new(1, clock.Now, DateTimeOffset.UnixEpoch));
+        Assert.Equal(1, store.Read().Jobs.Single().Streak);
+        clock.Now = clock.Now.AddDays(1);
+        _ = store.Dispatch(job.Id);
+        var active = await store.TakeAsync(default);
+        Assert.Equal(1, store.Read().Jobs.Single().Streak);
+        clock.Now = clock.Now.AddTicks(1);
+        store.Finish(active, new(200, null, 2));
+        var state = store.Read().Jobs.Single();
+        Assert.Equal(0, state.Streak);
+        Assert.Null(state.Failure);
+        Assert.False(state.Latest!.Recovery);
+    }
+
+    [Fact]
     public void MaintenanceSkipsSlotsAndResumesOnTime()
     {
         var clock = new Clock();

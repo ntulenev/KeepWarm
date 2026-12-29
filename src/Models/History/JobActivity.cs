@@ -8,12 +8,7 @@ namespace KeepWarm.Models;
 /// <param name="Marks">
 /// Recent redacted events.
 /// </param>
-/// <param name="Streaks">
-/// Consecutive retained failures by job.
-/// </param>
-public sealed record JobActivity(
-    ImmutableArray<Run> Marks,
-    ImmutableDictionary<JobId, int> Streaks)
+public sealed record JobActivity(ImmutableArray<Run> Marks)
 {
     /// <summary>
     /// Maximum number of recent marks displayed per job.

@@ -266,11 +266,6 @@ public static class View
         var marks = activity?.Marks ?? [];
         var byJob = marks.ToLookup(r => r.JobId);
         var scheduler = SchedulerHealth.Inspect(snapshot);
-        int Streak(JobView job)
-        {
-            return status.Pending == 0 &&
-            activity?.Streaks.TryGetValue(job.Job.Id, out var retained) == true ? retained : job.Streak;
-        }
 
         var cutoff = status.Policy.Cutoff(snapshot.Now);
         var coverage = status.Policy.Coverage > cutoff ? status.Policy.Coverage : cutoff;
@@ -314,12 +309,12 @@ public static class View
                     name = g.Key.Value,
                     jobs = g.Count(),
                     enabled = g.Count(j => j.Job.Spec.Enabled),
-                    failing = g.Count(j => Streak(j) > 0),
+                    failing = g.Count(j => j.Streak > 0),
                     maintenance = snapshot.Windows.Where(w => w.Portal == g.Key && w.Ends > snapshot.Now)
                         .Select(w => new { w.Starts, w.Ends, active = w.Includes(snapshot.Now) }).FirstOrDefault()
                 }),
             jobs = filter.VisibleJobs(snapshot).Select(j =>
-                Row(j with { Streak = Streak(j) }, byJob[j.Job.Id])),
+                Row(j, byJob[j.Job.Id])),
             filters = marks.DistinctBy(r => r.JobId)
                 .Select(r => new { id = r.JobId.Value, r.Name })
         };

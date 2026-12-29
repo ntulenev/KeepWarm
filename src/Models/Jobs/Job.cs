@@ -1,7 +1,7 @@
 namespace KeepWarm.Models;
 
 /// <summary>
-/// Owns cadence, the active claim and lifetime counters for a schedule.
+/// Owns cadence, the active claim and retained health for a schedule.
 /// </summary>
 public sealed class Job
 {
@@ -148,12 +148,14 @@ public sealed class Job
         State = State with { Active = null };
         if (run.Outcome == "success")
         {
+            _failures.Clear();
             State = State with { Success = now, Streak = 0, Latest = run };
         }
 
         if (run.Outcome == "failure")
         {
-            State = State with { Failure = now, Streak = State.Streak + 1, Latest = run };
+            _failures.Enqueue(now.UtcTicks);
+            State = State with { Failure = now, Streak = _failures.Count, Latest = run };
         }
 
         return run;
@@ -169,9 +171,15 @@ public sealed class Job
     {
         ArgumentNullException.ThrowIfNull(health);
         if (health.Job != State.Job.Id || health.Latest?.JobId != State.Job.Id ||
-            health.Streak < 0 || State.Active != null)
+            health.FailureTicks.IsDefault || State.Active != null)
         {
             throw new ArgumentException("Incompatible job history.", nameof(health));
+        }
+
+        _failures.Clear();
+        foreach (var ticks in health.FailureTicks)
+        {
+            _failures.Enqueue(ticks);
         }
 
         State = State with
@@ -179,7 +187,7 @@ public sealed class Job
             Latest = health.Latest,
             Success = health.Success,
             Failure = health.Failure,
-            Streak = health.Streak
+            Streak = _failures.Count
         };
     }
 
@@ -191,6 +199,16 @@ public sealed class Job
     /// </param>
     public void Expire(DateTimeOffset cutoff)
     {
+        while (_failures.TryPeek(out var oldest) && oldest < cutoff.UtcTicks)
+        {
+            _ = _failures.Dequeue();
+        }
+
+        if (State.Streak != _failures.Count)
+        {
+            State = State with { Streak = _failures.Count };
+        }
+
         if (State.Success < cutoff)
         {
             State = State with { Success = null };
@@ -198,7 +216,7 @@ public sealed class Job
 
         if (State.Failure < cutoff)
         {
-            State = State with { Failure = null, Streak = 0 };
+            State = State with { Failure = null };
         }
 
         if (State.Latest?.Time < cutoff)
@@ -209,4 +227,6 @@ public sealed class Job
 
     private static DateTimeOffset? First(JobSpec spec, DateTimeOffset now) =>
         spec.Enabled ? now.AddSeconds(spec.Interval.Seconds) : null;
+
+    private readonly Queue<long> _failures = new();
 }
