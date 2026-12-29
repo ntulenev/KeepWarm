@@ -16,7 +16,8 @@ export interface State {
     instance:string; started:string; now:string; heartbeat:string; from:string; to:string;
     scheduler:{responsive:boolean;active:number;overdue:number;stalled:number;missed:number;peakDelayMs:number};
     partial:boolean; coverage:string; oldest:string; jobs:Job[]; chart:Bucket[];
-    filters:{id:string,name:string}[];
+    filters:{id:string,name:string,removed:boolean}[];
+    historyPortals:string[];
     portals:{name:string;jobs:number;enabled:number;failing:number;maintenance?:{active:boolean;starts:string;ends:string}}[];
     history:{days:number;cutoff:string;lastCleanup:string;pending:number;lagSeconds:number;dropped:number;deleted:number;writeFailed:boolean;cleanupFailed:boolean};
     totals:{manual:number;scheduled:number;success?:number;failed?:number;running?:number;cancelled?:number;skipped?:number;

@@ -17,8 +17,12 @@ namespace KeepWarm.Models;
 /// <param name="Oldest">
 /// Earliest retained event across all portals.
 /// </param>
+/// <param name="Choices">
+/// Latest labels per job and portal in the time range, newest first.
+/// </param>
 public sealed record HistoryPage(
     ImmutableArray<Run> Rows,
     int Manual,
     int Scheduled,
-    DateTimeOffset? Oldest);
+    DateTimeOffset? Oldest,
+    ImmutableArray<HistoryChoice> Choices);

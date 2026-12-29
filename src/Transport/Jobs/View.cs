@@ -254,17 +254,21 @@ public static class View
         ArgumentNullException.ThrowIfNull(filter);
         ArgumentNullException.ThrowIfNull(page);
         var range = filter with { Job = null };
-        return Frame(snapshot, range, status, totals: new { page.Manual, page.Scheduled }, oldest: page.Oldest);
+        return Frame(snapshot, range, status, totals: new { page.Manual, page.Scheduled }, oldest: page.Oldest,
+            choices: page.Choices);
     }
 
     private static object Frame(Snapshot snapshot, HistoryFilter filter, HistoryStatus status,
         JobActivity? activity = null, object? totals = null, DateTimeOffset? oldest = null,
-        List<object>? chart = null)
+        List<object>? chart = null, IReadOnlyList<HistoryChoice>? choices = null)
     {
         ArgumentNullException.ThrowIfNull(status);
         var period = filter.Period;
         var marks = activity?.Marks ?? [];
         var byJob = marks.ToLookup(r => r.JobId);
+        choices ??= [.. marks.DistinctBy(r => r.JobId)
+            .Select(r => new HistoryChoice(r.JobId.Value, r.Name, r.Portal.Value))];
+        var current = snapshot.Jobs.Select(j => j.Job.Id.Value).ToHashSet();
         var scheduler = SchedulerHealth.Inspect(snapshot);
 
         var cutoff = status.Policy.Cutoff(snapshot.Now);
@@ -315,8 +319,10 @@ public static class View
                 }),
             jobs = filter.VisibleJobs(snapshot).Select(j =>
                 Row(j, byJob[j.Job.Id])),
-            filters = marks.DistinctBy(r => r.JobId)
-                .Select(r => new { id = r.JobId.Value, r.Name })
+            historyPortals = choices.Select(c => c.Portal).Distinct().Order(StringComparer.Ordinal),
+            filters = choices.Where(c => filter.Portal is not { } portal || c.Portal == portal.Value)
+                .DistinctBy(c => c.Id)
+                .Select(c => new { c.Id, c.Name, removed = !current.Contains(c.Id) })
         };
     }
 
