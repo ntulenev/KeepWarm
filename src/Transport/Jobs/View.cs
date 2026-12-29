@@ -137,7 +137,9 @@ public static class View
             url = spec.Target.Safe,
             intervalSeconds = spec.Interval.Seconds,
             timeoutSeconds = spec.Timeout.Seconds,
-            marks = events.Take(JobActivity.LIMIT).Select(r => Event(r)),
+            healthSince = job.HealthSince.Value,
+            marks = events.Where(r => r.Revision.Value >= job.HealthSince.Value)
+                .Take(JobActivity.LIMIT).Select(r => Event(r)),
             spec.Enabled,
             view.Next,
             active = Event(view.Active),

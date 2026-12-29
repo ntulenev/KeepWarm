@@ -9,7 +9,7 @@ export interface Job {
     intervalSeconds:number; timeoutSeconds:number; enabled:boolean; latest:EventRow;
     active:EventRow; success:string; failure:string; streak:number; next:string;
     expectedCode?:number; slowMs?:number; retries?:number; contains?:string; jsonPath?:string; jsonValue?:string;
-    marks:EventRow[]; body?:string; contentType?:string;
+    marks:EventRow[]; healthSince:number; body?:string; contentType?:string;
 }
 export interface Bucket { start:string; end:string; success:number; failed:number; skipped:number }
 export interface State {

@@ -52,7 +52,10 @@ public sealed class Postgres : IStorage
                         reader["content_type"] as string), new((string)reader["portal"]),
                     new(reader["expected_code"] as int?, reader["contains_text"] as string,
                         reader["json_path"] as string, reader["json_value"] as string,
-                        reader["slow_ms"] as int?, (int)reader["retries"]))));
+                        reader["slow_ms"] as int?, (int)reader["retries"])))
+            {
+                HealthSince = new((long)reader["health_revision"])
+            });
         }
         return jobs;
     }
@@ -97,6 +100,11 @@ public sealed class Postgres : IStorage
         if (after != null)
         {
             _ = command.Parameters.AddWithValue("revision", after.Revision.Value);
+            if (before != null)
+            {
+                _ = command.Parameters.AddWithValue("reset", !after.ContinuesHealth(before));
+            }
+
             _ = command.Parameters.AddWithValue("name", after.Spec.Name.Value);
             _ = command.Parameters.AddWithValue("description", after.Spec.Description.Value);
             _ = command.Parameters.AddWithValue("url", after.Spec.Target.Address.OriginalString);
@@ -158,9 +166,9 @@ public sealed class Postgres : IStorage
 
     private const string INSERT = """
         INSERT INTO keepwarm_jobs
-          (id, revision, name, description, url, interval_seconds, timeout_seconds, enabled,
+          (id, revision, health_revision, name, description, url, interval_seconds, timeout_seconds, enabled,
            method, body, content_type, portal, expected_code, contains_text, json_path, json_value, slow_ms, retries)
-        VALUES (@id, @revision, @name, @description, @url, @interval, @timeout, @enabled,
+        VALUES (@id, @revision, @revision, @name, @description, @url, @interval, @timeout, @enabled,
                 @method, @body, @type, @portal, @status, @contains, @path, @value, @slow, @retries)
         """;
     private const string UPDATE = """
@@ -168,7 +176,8 @@ public sealed class Postgres : IStorage
             url=@url, interval_seconds=@interval, timeout_seconds=@timeout, enabled=@enabled,
             portal=@portal, method=@method, body=@body, content_type=@type,
             expected_code=@status, contains_text=@contains, json_path=@path, json_value=@value,
-            slow_ms=@slow, retries=@retries
+            slow_ms=@slow, retries=@retries,
+            health_revision=CASE WHEN @reset THEN @revision ELSE health_revision END
         WHERE id=@id AND revision=@expected
         """;
     private const string DELETE =

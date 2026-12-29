@@ -327,6 +327,44 @@ public sealed class StorageTests
         Assert.Equal(job.Id, changes[^1].JobId);
     }
 
+    [PostgresFact]
+    public async Task ReplacedTargetCannotInheritAnIncidentAcrossRestartsAsync()
+    {
+        await using var pool = await LocalDatabase.CreatePoolAsync();
+        var token = CancellationToken.None;
+        var storage = new Postgres(pool);
+        _ = await storage.LoadAsync(token);
+        var settings = new PortalStore(pool);
+        await settings.AlertsAsync(true, 3, token);
+        var archive = new Archive(pool);
+        var job = Definition();
+        var now = DateTimeOffset.UtcNow;
+        Assert.True(await storage.CommitAsync(null, job, "operator", "create", token));
+        await archive.AppendAsync([Event(job, now.AddMinutes(-8), 5, "http"),
+            Event(job, now.AddMinutes(-7), 5, "http")], token);
+        var moved = job with { Revision = new(2), Spec = job.Spec with { Portal = new("Billing") } };
+        Assert.True(await storage.CommitAsync(job, moved, "operator", "edit", token));
+        var loaded = Assert.Single(await storage.LoadAsync(token));
+        Assert.Equal(2, loaded.HealthSince.Value);
+        var cutoff = now.AddDays(-1);
+        Assert.Empty(await archive.RestoreAsync(cutoff, token));
+        await archive.AppendAsync([Event(job, now.AddMinutes(-6), 5, "http"),
+            Event(moved, now.AddMinutes(-5), 10, "http")], token);
+        Assert.Null(await settings.ClaimAsync(token));
+        var renamed = moved with { Revision = new(3), Spec = moved.Spec with { Name = new("Renamed") } };
+        Assert.True(await storage.CommitAsync(loaded, renamed, "operator", "edit", token));
+        Assert.Equal(2, Assert.Single(await storage.LoadAsync(token)).HealthSince.Value);
+        _ = Assert.Single(Assert.Single(await archive.RestoreAsync(cutoff, token)).FailureTicks);
+        var third = Event(renamed, now.AddMinutes(-3), 10, "http");
+        await archive.AppendAsync([Event(renamed, now.AddMinutes(-4), 10, "http"), third], token);
+        Assert.Equal(third.Id, (await settings.ClaimAsync(token))!.EventId);
+        await archive.AppendAsync([Event(job, now.AddMinutes(-2), 5)], token);
+        Assert.Null(await settings.ClaimAsync(token));
+        Assert.Equal(3, Assert.Single(await archive.RestoreAsync(cutoff, token)).FailureTicks.Length);
+        var all = new RunQuery(null, null, null, null, null, null, null).Filter(now);
+        Assert.Equal(7, (await archive.PageAsync(all, token)).Length);
+    }
+
     private static Definition Definition() =>
         new(new(Guid.NewGuid()), new(1), new(new("Fixture"), new("Test schedule"),
             new("https://example.test/health?omitted=1"), new(60), new(10), true,

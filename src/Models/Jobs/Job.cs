@@ -43,6 +43,17 @@ public sealed class Job
         }
 
         var old = State.Job.Spec;
+        if (updated.ContinuesHealth(State.Job))
+        {
+            updated = updated with { HealthSince = State.Job.HealthSince };
+        }
+        else
+        {
+            updated = updated with { HealthSince = updated.Revision };
+            _failures.Clear();
+            State = State with { Latest = null, Success = null, Failure = null, Streak = 0 };
+        }
+
         var spec = updated.Spec;
         var keep = old.Payload == spec.Payload && old.Enabled == spec.Enabled &&
             old.Interval == spec.Interval && old.Timeout == spec.Timeout &&
@@ -143,15 +154,21 @@ public sealed class Job
             return null;
         }
 
+        var current = active.Revision.Value >= State.Job.HealthSince.Value;
         var run = active with
         {
             Finish = now,
             Result = result,
             InMaintenance = maintenance != null && maintenance.Portal == active.Portal &&
                 maintenance.Includes(now),
-            Recovery = State.Streak > 0 && result.Error == null
+            Recovery = current && State.Streak > 0 && result.Error == null
         };
         State = State with { Active = null };
+        if (!current)
+        {
+            return run;
+        }
+
         if (run.Outcome == RunOutcome.SUCCESS)
         {
             _failures.Clear();

@@ -160,6 +160,7 @@ export function createViews(doc, open, history) {
         field(table,"Last success UTC",time(j.success,true));
         field(table,"Last failure UTC",time(j.failure,true));
         field(table,"Failure streak",j.streak);
+        if (j.healthSince > 1) field(table,"Comparable results","From revision " + j.healthSince);
         const trend = el("div","","trend");
         const samples = [...j.marks].reverse().filter(r => r.durationMs != null);
         const peak = Math.max(1,...samples.map(r => r.durationMs));
