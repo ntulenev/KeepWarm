@@ -1,3 +1,4 @@
+import { mount } from "./dashboard.js";
 /** @param {Document} doc @param {typeof fetch} send */
 export function createPage(doc, send) {
     const form = /** @type {HTMLFormElement} */ (doc.querySelector("#login"));
@@ -5,6 +6,7 @@ export function createPage(doc, send) {
     const error = doc.querySelector("#error");
     const shell = doc.querySelector("#console");
     const reveal = doc.querySelector("#reveal");
+    let stop = () => {};
     let csrf = "";
     /** @param {string} path @param {string} [method] @param {unknown} [data] @param {Record<string,string>} [extra] */
     async function request(path, method = "GET", data, extra = {}) {
@@ -17,6 +19,7 @@ export function createPage(doc, send) {
         return body;
     }
     async function bootstrap() {
+        stop();
         shell.replaceChildren();
         const state = await request("session");
         csrf = state.csrf;
@@ -24,12 +27,10 @@ export function createPage(doc, send) {
         doc.getElementById("access").hidden = state.signedIn;
         doc.getElementById("console").hidden = !state.signedIn;
         if (state.signedIn) {
-            await request("dashboard");
-            shell.textContent = "Dashboard · No jobs yet · v" + state.version;
-            const button = doc.createElement("button");
-            button.textContent = "Sign out";
-            button.onclick = async () => { await request("session","DELETE"); await bootstrap(); };
-            shell.append(button);
+            stop = mount(doc, shell, request, state.version, async () => {
+                await request("session", "DELETE");
+                await bootstrap();
+            });
         }
     }
     reveal.addEventListener("click", () => {

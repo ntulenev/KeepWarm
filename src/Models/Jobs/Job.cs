@@ -1,0 +1,131 @@
+namespace KeepWarm.Models;
+
+/// <summary>
+/// Owns cadence, the active claim and lifetime counters for a schedule.
+/// </summary>
+public sealed class Job
+{
+    /// <summary>
+    /// Re-anchors an enabled configuration when loaded.
+    /// </summary>
+    /// <param name="definition">
+    /// Durable settings.
+    /// </param>
+    /// <param name="now">
+    /// Server time.
+    /// </param>
+    public Job(Definition definition, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        State = new(definition, First(definition.Spec, now), null, null, null, null, 0);
+    }
+
+    /// <summary>
+    /// Immutable view of current schedule and health.
+    /// </summary>
+    public JobView State { get; private set; }
+
+    /// <summary>
+    /// Applies a committed configuration without replacing active work.
+    /// </summary>
+    /// <param name="updated">
+    /// Versioned replacement.
+    /// </param>
+    /// <param name="now">
+    /// Time of change.
+    /// </param>
+    public void Apply(Definition updated, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(updated);
+        var old = State.Job.Spec;
+        var spec = updated.Spec;
+        bool keep = old.Enabled == spec.Enabled &&
+            old.Interval.Seconds == spec.Interval.Seconds &&
+            old.Timeout.Seconds == spec.Timeout.Seconds &&
+            old.Target.Address.OriginalString == spec.Target.Address.OriginalString;
+        State = State with { Job = updated, Next = keep ? State.Next : First(spec, now) };
+    }
+
+    /// <summary>
+    /// Advances missed slots and claims at most one call.
+    /// </summary>
+    /// <param name="now">
+    /// Server time.
+    /// </param>
+    /// <param name="available">
+    /// Whether a worker is free.
+    /// </param>
+    /// <param name="manual">
+    /// Whether to bypass cadence.
+    /// </param>
+    /// <param name="oldest">
+    /// Earliest slot worth retaining.
+    /// </param>
+    /// <param name="skipped">
+    /// Records a skipped slot.
+    /// </param>
+    /// <returns>
+    /// Accepted work or null.
+    /// </returns>
+    public Attempt? Claim(DateTimeOffset now, bool available, bool manual,
+        DateTimeOffset oldest, Action<Run> skipped)
+    {
+        ArgumentNullException.ThrowIfNull(skipped);
+        DateTimeOffset? due = null;
+        if (!manual)
+        {
+            if (State.Next is not { } next || next > now) return null;
+            var step = TimeSpan.FromSeconds(State.Job.Spec.Interval.Seconds);
+            var count = (now - next).Ticks / step.Ticks;
+            due = next.AddTicks(step.Ticks * count);
+            State = State with { Next = due + step };
+            for (var slot = due.Value - step; slot >= next && slot >= oldest; slot -= step)
+                skipped(Run.Create(State.Job, new(Guid.NewGuid()), slot, null, "delayed"));
+        }
+        if (State.Active != null || !available)
+        {
+            if (!manual)
+                skipped(Run.Create(State.Job, new(Guid.NewGuid()), due, null,
+                    State.Active != null ? "busy" : "capacity"));
+            return null;
+        }
+        var claim = new Attempt(new(Guid.NewGuid()), State.Job, due, now);
+        State = State with { Active = Run.Create(State.Job, claim.Id, due, now) };
+        return claim;
+    }
+
+    /// <summary>
+    /// Finalises only the matching claim and updates lifetime health.
+    /// </summary>
+    /// <param name="id">
+    /// Accepted run.
+    /// </param>
+    /// <param name="result">
+    /// Safe outcome.
+    /// </param>
+    /// <param name="now">
+    /// Completion time.
+    /// </param>
+    /// <returns>
+    /// Newly completed record or null for a duplicate.
+    /// </returns>
+    public Run? Finish(RunId id, Result result, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (State.Active is not { } active || id != active.Id) return null;
+        var run = active with
+        {
+            Finish = now, Result = result,
+            Recovery = State.Streak > 0 && result.Error == null
+        };
+        State = State with { Active = null };
+        if (run.Outcome == "success")
+            State = State with { Success = now, Streak = 0, Latest = run };
+        if (run.Outcome == "failure")
+            State = State with { Failure = now, Streak = State.Streak + 1, Latest = run };
+        return run;
+    }
+
+    private static DateTimeOffset? First(JobSpec spec, DateTimeOffset now) =>
+        spec.Enabled ? now.AddSeconds(spec.Interval.Seconds) : null;
+}

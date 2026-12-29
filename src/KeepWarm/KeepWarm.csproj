@@ -3,8 +3,12 @@
     <ProjectReference Include="../Abstractions/Abstractions.csproj" />
     <ProjectReference Include="../Models/Models.csproj" />
     <ProjectReference Include="../Transport/Transport.csproj" />
+    <ProjectReference Include="../InMemory/InMemory.csproj" />
+    <ProjectReference Include="../Logic/Logic.csproj" />
+    <ProjectReference Include="../Persistence/Persistence.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="KeepWarm.Tests" />
     <Content Remove="appsettings*.json;wwwroot/assets/main.js" />
     <Content Include="wwwroot/assets/main.js" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

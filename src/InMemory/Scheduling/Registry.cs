@@ -1,0 +1,124 @@
+using System.Threading.Channels;
+using KeepWarm.Abstractions.Ports;
+using KeepWarm.Models;
+using Microsoft.Extensions.Options;
+
+namespace KeepWarm.InMemory;
+
+/// <summary>
+/// Owns the live catalogue and bounded, time-ordered history.
+/// </summary>
+public sealed class Registry : IRegistry
+{
+    /// <summary>
+    /// Starts an empty process instance.
+    /// </summary>
+    /// <param name="clock">
+    /// Server clock.
+    /// </param>
+    /// <param name="options">
+    /// Execution limits.
+    /// </param>
+    public Registry(TimeProvider clock, IOptions<Limits> options)
+    {
+        ArgumentNullException.ThrowIfNull(clock);
+        ArgumentNullException.ThrowIfNull(options);
+        _clock = clock;
+        _limits = options.Value;
+        _start = _heartbeat = _coverage = clock.GetUtcNow();
+        _queue = Channel.CreateBounded<Attempt>(_limits.Workers);
+    }
+
+    /// <inheritdoc/>
+    public void Publish(JobId id, Definition? value)
+    {
+        lock (_gate)
+        {
+            var now = _clock.GetUtcNow();
+            if (value == null) _jobs.Remove(id);
+            else if (_jobs.TryGetValue(id, out var job)) job.Apply(value, now);
+            else _jobs.Add(id, new Job(value, now));
+        }
+    }
+
+    /// <inheritdoc/>
+    public Snapshot Read()
+    {
+        lock (_gate)
+        {
+            var now = _clock.GetUtcNow();
+            Prune(now);
+            return new(_instance, _start, now, _heartbeat, _coverage,
+                [.. _jobs.Values.Select(j => j.State)], [.. _history]);
+        }
+    }
+
+    /// <inheritdoc/>
+    public Attempt? Dispatch(JobId? manual = null)
+    {
+        lock (_gate)
+        {
+            var now = _clock.GetUtcNow();
+            Prune(now);
+            if (manual == null) _heartbeat = now;
+            foreach (var (id, job) in _jobs)
+            {
+                if (manual != null && id != manual) continue;
+                var attempt = job.Claim(now, _active < _limits.Workers,
+                    manual != null, now - _retention, Append);
+                if (attempt == null) continue;
+                _active++;
+                if (!_queue.Writer.TryWrite(attempt))
+                    throw new InvalidOperationException("Worker capacity exceeded.");
+                if (manual != null) return attempt;
+            }
+            return null;
+        }
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<Attempt> TakeAsync(CancellationToken token) =>
+        _queue.Reader.ReadAsync(token);
+
+    /// <inheritdoc/>
+    public void Finish(Attempt attempt, Result result)
+    {
+        ArgumentNullException.ThrowIfNull(attempt);
+        lock (_gate)
+        {
+            if (_jobs[attempt.Job.Id].Finish(attempt.Id, result,
+                _clock.GetUtcNow()) is not { } run) return;
+            _active--;
+            Append(run);
+        }
+    }
+
+    private void Append(Run run)
+    {
+        _history.Add(run);
+        if (_history.Count <= _limits.History) return;
+        var first = _history.Min!;
+        _history.Remove(first);
+        if (_coverage <= first.Time) _coverage = first.Time.AddTicks(1);
+    }
+
+    private void Prune(DateTimeOffset now)
+    {
+        while (_history.Min is { } first && first.Time < now - _retention)
+            _history.Remove(first);
+    }
+
+    private static readonly TimeSpan _retention = TimeSpan.FromHours(24);
+    private readonly Guid _instance = Guid.NewGuid();
+    private readonly DateTimeOffset _start;
+    private readonly TimeProvider _clock;
+    private readonly Limits _limits;
+    private readonly Lock _gate = new();
+    private readonly Channel<Attempt> _queue;
+    private readonly Dictionary<JobId, Job> _jobs = [];
+    private readonly SortedSet<Run> _history = new(Comparer<Run>.Create((a, b) =>
+        a.Time == b.Time ? a.Id.Value.CompareTo(b.Id.Value) : a.Time.CompareTo(b.Time)));
+    private DateTimeOffset _heartbeat;
+    private DateTimeOffset _coverage;
+    private int _active;
+}

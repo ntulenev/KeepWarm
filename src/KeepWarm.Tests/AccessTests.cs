@@ -41,7 +41,7 @@ public sealed class AccessTests
         (await client.GetAsync("/api/dashboard")).EnsureSuccessStatusCode();
     }
 
-    private static async Task BootstrapAsync(HttpClient client)
+    internal static async Task BootstrapAsync(HttpClient client)
     {
         var state = await client.GetFromJsonAsync<JsonElement>("/api/session");
         client.DefaultRequestHeaders.Remove("X-CSRF");

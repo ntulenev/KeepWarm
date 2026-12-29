@@ -1,3 +1,9 @@
+using KeepWarm.Abstractions.Ports;
+using KeepWarm.Models;
+using KeepWarm.Logic;
+using KeepWarm.InMemory;
+using KeepWarm.Outbound;
+using KeepWarm.Persistence;
 using KeepWarm.Abstractions.Application;
 using KeepWarm.Routing;
 using KeepWarm.Security;
@@ -34,6 +40,34 @@ internal static class Composition
             .ValidateOnStart();
         services.AddSingleton<IAccess, Access>();
         services.AddMemoryCache();
+        services.AddOptions<Database>().BindConfiguration("Database")
+            .Validate(x => !string.IsNullOrWhiteSpace(x.ConnectionString),
+                "Configure Database.ConnectionString.").ValidateOnStart();
+        services.AddOptions<Limits>().BindConfiguration("Limits")
+            .Validate(x => x.Jobs > 0 && x.Workers > 0 && x.ResponseBytes > 0
+                && x.History > 0, "Limits must be positive.").ValidateOnStart();
+        services.AddOptions<NetworkOptions>().BindConfiguration("Network")
+            .Validate(x => x.Origins.All(o => o.Valid()), "Invalid origin.")
+            .ValidateOnStart();
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<IStorage, Postgres>();
+        services.AddSingleton<IRegistry, Registry>();
+        services.AddSingleton<ISchedules, Schedules>();
+        services.AddSingleton<IPolicy, NetworkPolicy>();
+        services.AddSingleton<IConnector, NetworkPolicy>();
+        services.AddScoped<IExecutor, Executor>();
+        services.AddHttpClient(Executor.CLIENT, c => c.Timeout = Timeout.InfiniteTimeSpan)
+            .RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(sp =>
+                new SocketsHttpHandler
+                {
+                    UseCookies = false,
+                    UseProxy = false,
+                    AllowAutoRedirect = false,
+                    PooledConnectionLifetime = TimeSpan.Zero,
+                    MaxResponseDrainSize = 0,
+                    ConnectCallback = sp.GetRequiredService<IConnector>().OpenAsync
+                });
+        services.AddHostedService<Worker>();
         services.AddDataProtection().UseEphemeralDataProtectionProvider();
         services.AddAntiforgery(options =>
         {
@@ -77,6 +111,29 @@ internal static class Composition
                 return;
             }
             try { await next(http); }
+            catch (InvalidFieldException error)
+            {
+                await Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    [error.Field] = [error.Message]
+                }, title: error.Message, extensions: new Dictionary<string, object?>
+                {
+                    ["code"] = "invalid_field", ["correlationId"] = http.TraceIdentifier
+                }).ExecuteAsync(http);
+            }
+            catch (RejectedException error)
+            {
+                var status = error.Code switch
+                {
+                    "revision_required" => StatusCodes.Status428PreconditionRequired,
+                    "stale" => StatusCodes.Status412PreconditionFailed,
+                    "missing" => StatusCodes.Status404NotFound,
+                    _ => StatusCodes.Status409Conflict
+                };
+                await Errors.Problem(http, status, error.Code,
+                    "Job or run unavailable. Check its state and revision.")
+                    .ExecuteAsync(http);
+            }
             catch (Exception) when (!http.Response.HasStarted)
             {
                 await Errors.Problem(http, StatusCodes.Status500InternalServerError,
@@ -89,7 +146,7 @@ internal static class Composition
         app.UseRateLimiter();
         app.UseMiddleware<SessionGate>();
         Sessions.Map(app);
-        app.MapGet("/api/dashboard", () => Results.Ok(new { jobs = Array.Empty<int>() }));
+        Jobs.Map(app);
     }
 
     private const int MAX_REQUEST_BYTES = 512 * 1024;
