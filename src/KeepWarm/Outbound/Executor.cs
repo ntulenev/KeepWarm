@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using System.Text.Json;
 
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
@@ -161,11 +162,11 @@ internal sealed class Executor : IExecutor
 
         try
         {
-            using var document = System.Text.Json.JsonDocument.Parse(data);
+            using var document = JsonDocument.Parse(data);
             var value = document.RootElement;
             foreach (var part in checks.JsonPath.Split('.'))
             {
-                if (value.ValueKind != System.Text.Json.JsonValueKind.Object || !value.TryGetProperty(part, out value))
+                if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty(part, out value))
                 {
                     return false;
                 }
@@ -173,17 +174,14 @@ internal sealed class Executor : IExecutor
 
             return value.ValueKind switch
             {
-                System.Text.Json.JsonValueKind.String => value.GetString() == checks.JsonValue,
-                System.Text.Json.JsonValueKind.Object or System.Text.Json.JsonValueKind.Array => false,
-                System.Text.Json.JsonValueKind.Undefined => throw new NotImplementedException(),
-                System.Text.Json.JsonValueKind.Number => throw new NotImplementedException(),
-                System.Text.Json.JsonValueKind.True => throw new NotImplementedException(),
-                System.Text.Json.JsonValueKind.False => throw new NotImplementedException(),
-                System.Text.Json.JsonValueKind.Null => throw new NotImplementedException(),
-                _ => value.GetRawText() == checks.JsonValue
+                JsonValueKind.String => value.GetString() == checks.JsonValue,
+                JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null
+                    => value.GetRawText() == checks.JsonValue,
+                JsonValueKind.Undefined or JsonValueKind.Object or JsonValueKind.Array => false,
+                _ => false
             };
         }
-        catch (System.Text.Json.JsonException)
+        catch (JsonException)
         {
             return false;
         }
