@@ -15,19 +15,13 @@ public sealed class StreakTests
         var definition = new Definition(new(Guid.NewGuid()), new(1), spec);
         var now = DateTimeOffset.UtcNow;
         var job = new Job(definition, now);
-        var run = Run.Create(definition, new(Guid.NewGuid()), null, now) with
-        {
-            Finish = now,
-            Result = new(200, null, 5)
-        };
+        var run = Run.Create(definition, new(Guid.NewGuid()), null, now)
+            .Complete(now, new(200, null, 5));
         var health = new Health(definition.Id, run, now, null, []);
         var other = new JobId(Guid.NewGuid());
         _ = Assert.Throws<ArgumentException>(() => job.Restore(health with { Job = other }));
-        var otherRun = Run.Create(new(other, definition.Revision, spec), run.Id, null, now) with
-        {
-            Finish = now,
-            Result = run.Result
-        };
+        var otherRun = Run.Create(new(other, definition.Revision, spec), run.Id, null, now)
+            .Complete(now, run.Result!);
         _ = Assert.Throws<ArgumentException>(() => job.Restore(health with { Latest = otherRun }));
         _ = Assert.Throws<ArgumentException>(() => job.Restore(health with { Latest = null }));
         _ = Assert.Throws<ArgumentException>(() => job.Restore(health with { FailureTicks = default }));
@@ -54,11 +48,8 @@ public sealed class StreakTests
         Run Sample(int days, bool ok = false)
         {
             var time = now.AddDays(-days);
-            return Run.Create(definition, new(Guid.NewGuid()), null, time) with
-            {
-                Finish = time,
-                Result = ok ? new(200, null, 1) : new(503, "http", 1)
-            };
+            return Run.Create(definition, new(Guid.NewGuid()), null, time)
+                .Complete(time, ok ? new(200, null, 1) : new(503, "http", 1));
         }
 
         await archive.AppendAsync([Sample(6), Sample(5, true), Sample(4), Sample(3),

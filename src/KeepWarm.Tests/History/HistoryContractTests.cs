@@ -10,17 +10,46 @@ namespace KeepWarm.Tests;
 public sealed class HistoryContractTests
 {
     [Fact]
+    public void RunTransitionsAndRehydrationRejectMissingOrConflictingState()
+    {
+        var job = new Definition(new(Guid.NewGuid()), new(1), new(new("Test"), new("Example"),
+            new("https://example.test/"), new(600), new(10), true, new("GET", null, null)));
+        var now = DateTimeOffset.UnixEpoch;
+        var id = new RunId(Guid.NewGuid());
+        _ = Assert.Throws<InvalidFieldException>(() => Run.Create(job, id, null, null));
+        _ = Assert.Throws<InvalidFieldException>(() => Run.Create(job, id, null, null, "busy"));
+        _ = Assert.Throws<InvalidFieldException>(() => Run.Create(job, id, now, now, "busy"));
+        var skip = Run.Create(job, id, now, null, "busy");
+        _ = Assert.Throws<InvalidFieldException>(() => skip with { Due = null });
+        _ = Assert.Throws<InvalidOperationException>(() => skip.Complete(now, new(200, null, 1)));
+        var active = Run.Create(job, id, null, now);
+        var failure = active.Complete(now, new(503, "http", 1));
+        _ = Assert.Throws<InvalidFieldException>(() => failure with { Recovery = true });
+        _ = Assert.Throws<InvalidOperationException>(() => failure.Complete(now, new(200, null, 1)));
+        Run Restore(DateTimeOffset? start, DateTimeOffset? finish, Result? result, SkipReason? reason)
+        {
+            return new(id, job.Id, job.Revision, active.Name, active.Description, active.Method, active.Url,
+                active.Timeout, now, start, finish, result, reason, false);
+        }
+
+        var legacy = Restore(null, now, failure.Result, null);
+        Assert.Equal(now, legacy.Time);
+        Assert.Null(legacy.Start);
+        Assert.Equal("failure", legacy.Outcome.Value);
+        _ = Assert.Throws<InvalidFieldException>(() => Restore(null, now, failure.Result, new("busy")));
+        _ = Assert.Throws<InvalidFieldException>(() => Restore(now, null, failure.Result, null));
+        _ = Assert.Throws<InvalidFieldException>(() => Restore(now, now, null, null));
+    }
+
+    [Fact]
     public void DispatchPreservesValidatedValuesAndDropsTheQuery()
     {
         var spec = new JobSpec(new("Probe"), new("Test"), new("https://example.test/ok?hidden=yes"),
             new(600), new(10), true, new("GET", null, null));
         var job = new Definition(new(Guid.NewGuid()), new(1), spec);
         var now = DateTimeOffset.UnixEpoch;
-        var run = Run.Create(job, new(Guid.NewGuid()), now, now) with
-        {
-            Finish = now,
-            Result = new(503, RunError.HTTP, 5)
-        };
+        var run = Run.Create(job, new(Guid.NewGuid()), now, now)
+            .Complete(now, new(503, RunError.HTTP, 5));
         Assert.Same(spec.Name, run.Name);
         Assert.Same(spec.Description, run.Description);
         Assert.Same(spec.Timeout, run.Timeout);

@@ -33,6 +33,49 @@ public sealed class Archive : IArchive
     }
 
     /// <inheritdoc/>
+    public async Task<HistoryLoss> LossAsync(DateTimeOffset cutoff, CancellationToken token)
+    {
+        await using var query = _pool.CreateCommand("""
+            SELECT dropped_total,writer_recovering,first_event,last_event
+            FROM keepwarm_settings LEFT JOIN keepwarm_history_gaps ON last_event>=@cutoff
+            ORDER BY position
+            """);
+        _ = query.Parameters.AddWithValue("cutoff", cutoff);
+        await using var reader = await query.ExecuteReaderAsync(token);
+        _ = await reader.ReadAsync(token);
+        var count = (long)reader["dropped_total"];
+        var recovering = (bool)reader["writer_recovering"];
+        var gaps = ImmutableArray.CreateBuilder<HistoryGap>();
+        do
+        {
+            if (Timestamp(reader, "first_event") is { } first)
+            {
+                gaps.Add(new(first, Timestamp(reader, "last_event")!.Value));
+            }
+        } while (await reader.ReadAsync(token));
+
+        return new(count, recovering, gaps.ToImmutable());
+    }
+
+    /// <inheritdoc/>
+    public async Task SaveLossAsync(HistoryLoss loss, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(loss);
+        // A single Npgsql batch runs in one implicit transaction.
+        await using var query = _pool.CreateCommand("""
+            UPDATE keepwarm_settings SET dropped_total=@count,writer_recovering=@recovering;
+            DELETE FROM keepwarm_history_gaps;
+            INSERT INTO keepwarm_history_gaps(position,first_event,last_event)
+            SELECT n,a,b FROM unnest(@first,@last) WITH ORDINALITY AS gap(a,b,n)
+            """);
+        _ = query.Parameters.AddWithValue("count", loss.Count);
+        _ = query.Parameters.AddWithValue("recovering", loss.Recovering);
+        _ = query.Parameters.AddWithValue("first", loss.Gaps.Select(g => g.First.UtcDateTime).ToArray());
+        _ = query.Parameters.AddWithValue("last", loss.Gaps.Select(g => g.Last.UtcDateTime).ToArray());
+        _ = await query.ExecuteNonQueryAsync(token);
+    }
+
+    /// <inheritdoc/>
     public async Task<Retention> ChangeAsync(RetentionDays days, RetentionDays expected, DateTimeOffset boundary,
         AuditActor actor, CancellationToken token)
     {
@@ -105,6 +148,7 @@ public sealed class Archive : IArchive
         const int size = 5000;
         await using var expire = _pool.CreateCommand("""
             DELETE FROM keepwarm_changes WHERE changed<@before;
+            DELETE FROM keepwarm_history_gaps WHERE last_event<@before;
             DELETE FROM keepwarm_receipts WHERE event_time<@before;
             DELETE FROM keepwarm_missed_batches WHERE event_time<@before;
             UPDATE keepwarm_incidents SET failures=ARRAY(

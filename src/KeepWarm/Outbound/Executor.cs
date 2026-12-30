@@ -47,7 +47,7 @@ internal sealed class Executor : IExecutor
         {
             while (true)
             {
-                (code, failure) = await OnceAsync(attempt, cts.Token);
+                (code, failure) = await OnceAsync(attempt, cts.Token, token);
                 if (spec.Payload.Method.Value != "GET" || retries >= checks.Retries ||
                     !(failure is RunError.CONNECTION or RunError.DNS ||
                       (failure == RunError.HTTP && Transient(code))))
@@ -78,7 +78,8 @@ internal sealed class Executor : IExecutor
         StatusCodes.Status408RequestTimeout or StatusCodes.Status502BadGateway or
         StatusCodes.Status503ServiceUnavailable or StatusCodes.Status504GatewayTimeout;
 
-    private async Task<(int? Code, string? Failure)> OnceAsync(Attempt attempt, CancellationToken deadline)
+    private async Task<(int? Code, string? Failure)> OnceAsync(Attempt attempt,
+        CancellationToken deadline, CancellationToken stoppingToken)
     {
         var spec = attempt.Job.Spec;
         var checks = spec.Checks;
@@ -107,7 +108,11 @@ internal sealed class Executor : IExecutor
 
             failure = await ResponseInspector.InspectAsync(response, checks, _cap, deadline);
         }
-        catch (OperationCanceledException) { throw; }
+        catch (OperationCanceledException)
+        {
+            // Only headers received by this attempt belong to its outcome.
+            failure = stoppingToken.IsCancellationRequested ? RunError.CANCELLED : RunError.TIMEOUT;
+        }
         catch (HttpRequestException ex)
         {
             failure = ex.GetBaseException() switch

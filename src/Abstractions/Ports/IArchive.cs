@@ -21,6 +21,28 @@ public interface IArchive
     Task<Retention> PolicyAsync(CancellationToken token);
 
     /// <summary>
+    /// Reads retained gaps and the writer recovery state at startup.
+    /// </summary>
+    /// <param name="cutoff">
+    /// Inclusive retention boundary.
+    /// </param>
+    /// <param name="token">
+    /// Host cancellation.
+    /// </param>
+    Task<HistoryLoss> LossAsync(DateTimeOffset cutoff, CancellationToken token);
+
+    /// <summary>
+    /// Durably replaces the bounded loss checkpoint.
+    /// </summary>
+    /// <param name="loss">
+    /// Current writer recovery state and lost windows.
+    /// </param>
+    /// <param name="token">
+    /// Host cancellation.
+    /// </param>
+    Task SaveLossAsync(HistoryLoss loss, CancellationToken token);
+
+    /// <summary>
     /// Persists a policy with an irreversible cutoff.
     /// </summary>
     /// <param name="days">

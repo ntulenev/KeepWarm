@@ -78,7 +78,7 @@ internal sealed class Digests(INotificationOutbox archive, IHistory history,
         var report = await history.TotalsAsync(new(period, null, null, null, null, null, null, null), token);
         var counts = report.Statistics;
         var state = history.Status;
-        var partial = state.Coverage(now, period.From).Partial;
+        var partial = state.Coverage(now, period.From, period.To).Partial;
         var message = DeliveryMessage.Digest(cadence, period, counts, partial);
         var sent = await channels.SendAsync(message, token);
         await archive.RecordAsync(cadence, end, sent, token);

@@ -236,7 +236,20 @@ public sealed class Registry : IRegistry
     public int Pending => _pending.Reader.Count;
 
     /// <inheritdoc/>
-    public long Dropped => Interlocked.Read(ref _dropped);
+    public HistoryLoss Loss => _loss;
+
+    /// <inheritdoc/>
+    public void ConfirmLoss(HistoryLoss expected, HistoryLoss saved)
+    {
+        ArgumentNullException.ThrowIfNull(saved);
+        lock (_gate)
+        {
+            if (ReferenceEquals(_loss, expected))
+            {
+                _loss = saved;
+            }
+        }
+    }
 
     /// <inheritdoc/>
     public void SetWindow(PortalName portal, Maintenance? window)
@@ -266,7 +279,7 @@ public sealed class Registry : IRegistry
     {
         if (!_pending.Writer.TryWrite(run))
         {
-            _ = Interlocked.Increment(ref _dropped);
+            _loss = _loss.Record(run.Time);
         }
 
         _ = _history.Add(run);
@@ -301,7 +314,7 @@ public sealed class Registry : IRegistry
     private readonly Channel<Run> _pending;
     private readonly Dictionary<PortalName, Maintenance> _windows = [];
     private Retention _policy;
-    private long _dropped;
+    private volatile HistoryLoss _loss = HistoryLoss.Empty;
     private readonly InstanceId _instance = new(Guid.NewGuid());
     private readonly DateTimeOffset _start;
     private readonly TimeProvider _clock;

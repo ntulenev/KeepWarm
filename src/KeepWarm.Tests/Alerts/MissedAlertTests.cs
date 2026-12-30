@@ -78,11 +78,8 @@ public sealed class MissedAlertTests
         await restarted.InspectAsync(token);
         _ = Assert.Single(target.Requests);
 
-        var failure = Run.Create(first, new(Guid.NewGuid()), now.AddSeconds(-70), now.AddSeconds(-70)) with
-        {
-            Finish = now.AddSeconds(-69),
-            Result = new(503, "http", 1000)
-        };
+        var failure = Run.Create(first, new(Guid.NewGuid()), now.AddSeconds(-70), now.AddSeconds(-70))
+            .Complete(now.AddSeconds(-69), new(503, "http", 1000));
         await archive.AppendAsync([failure, Skip(first, 50)], token);
         await restarted.InspectAsync(token);
         _ = Assert.Single(target.Requests);

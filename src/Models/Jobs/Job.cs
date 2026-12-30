@@ -181,13 +181,11 @@ public sealed class Job
         }
 
         var current = active.Revision.Value >= State.Job.HealthSince.Value;
-        var run = active with
+        var recovered = current && State.Streak > 0 && result.Error == null;
+        var run = active.Complete(now, result, recovered) with
         {
-            Finish = now,
-            Result = result,
             InMaintenance = maintenance != null && maintenance.Portal == active.Portal &&
-                maintenance.Includes(now),
-            Recovery = current && State.Streak > 0 && result.Error == null
+                maintenance.Includes(now)
         };
         State = State with { Active = null };
         if (!current)

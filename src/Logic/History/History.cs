@@ -36,7 +36,7 @@ public sealed class History : IHistoryBackend, IDisposable
         {
             lock (_gate)
             {
-                return new(_policy, _registry.Pending + _inFlight, _registry.Dropped,
+                return new(_policy, _registry.Pending + _inFlight, _registry.Loss,
                     _failed, _cleaned, _deleted, _cleanupFailed,
                     _oldest is { } time ? Math.Max(0, (_clock.GetUtcNow() - time).TotalSeconds) : 0);
             }
@@ -49,6 +49,9 @@ public sealed class History : IHistoryBackend, IDisposable
         _policy = await _archive.PolicyAsync(token);
         _registry.Configure(_policy);
         var cutoff = _policy.Cutoff(_clock.GetUtcNow());
+        _saved = await _archive.LossAsync(cutoff, token);
+        _registry.ConfirmLoss(HistoryLoss.Empty, _saved);
+        _drainedAt = _saved.Count;
         foreach (var item in await _archive.RestoreAsync(cutoff, token))
         {
             _registry.Restore(item);
@@ -308,6 +311,26 @@ public sealed class History : IHistoryBackend, IDisposable
             await _archive.AppendAsync(batch, token);
         }
 
+        var loss = _registry.Loss;
+        if (loss.Recovering)
+        {
+            var empty = _registry.Pending == 0;
+            var recovered = empty && batch.Count != 0 && _drainedAt == loss.Count;
+            if (recovered || loss.Count != _saved.Count)
+            {
+                var checkpoint = new HistoryLoss(loss.Count, !recovered,
+                    [.. loss.Gaps.Where(gap => gap.Last >= cutoff)]);
+                await _archive.SaveLossAsync(checkpoint, token);
+                _registry.ConfirmLoss(loss, checkpoint);
+                _saved = checkpoint;
+            }
+
+            if (empty)
+            {
+                _drainedAt = loss.Count;
+            }
+        }
+
         batch.Clear();
         lock (_gate)
         {
@@ -330,6 +353,8 @@ public sealed class History : IHistoryBackend, IDisposable
     private DateTimeOffset? _oldest;
     private int _disposed;
     private int _inFlight;
+    private long _drainedAt;
+    private HistoryLoss _saved = HistoryLoss.Empty;
     private bool _failed;
     private bool _cleanupFailed;
     private long _deleted;

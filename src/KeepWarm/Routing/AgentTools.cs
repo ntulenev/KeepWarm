@@ -176,7 +176,7 @@ internal sealed class AgentTools
             .Filter(state.Now, "7d");
         var report = await _history.TotalsAsync(filter, _http.HttpContext!.RequestAborted);
         var health = _history.Status;
-        var completeness = health.Coverage(state.Now, filter.Period.From);
+        var completeness = health.Coverage(state.Now, filter.Period.From, filter.Period.To);
         var t = report.Statistics;
         return new
         {
@@ -270,7 +270,7 @@ internal sealed class AgentTools
         var filter = new RunQuery(jobId, null, null, null, null, null, null, portal).Filter(state.Now, "7d");
         var report = await _history.IncidentsAsync(filter, _http.HttpContext!.RequestAborted);
         var status = _history.Status;
-        var completeness = status.Coverage(state.Now, filter.Period.From);
+        var completeness = status.Coverage(state.Now, filter.Period.From, filter.Period.To);
 
         return new
         {

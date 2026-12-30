@@ -169,11 +169,8 @@ public sealed class AgentReportTests
         var end = DateTimeOffset.UtcNow.AddMinutes(-1);
         Run Sample(int seconds, int? code, string? error)
         {
-            return Run.Create(job, new(Guid.NewGuid()), null, end.AddSeconds(-seconds).AddMilliseconds(-25)) with
-            {
-                Finish = end.AddSeconds(-seconds),
-                Result = new(code, error, 25)
-            };
+            return Run.Create(job, new(Guid.NewGuid()), null, end.AddSeconds(-seconds).AddMilliseconds(-25))
+                .Complete(end.AddSeconds(-seconds), new(code, error, 25));
         }
 
         var errors = Enumerable.Range(1, 101).Select(i => Sample(i, 503, RunError.HTTP));

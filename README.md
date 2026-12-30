@@ -58,8 +58,9 @@ scheduled attempt, last scheduled success, consecutive misses and next due time.
 | Maintenance or paused | Warnings are suppressed while scheduled checks are intentionally suspended. |
 
 The default outbound alert threshold remains three consecutive failures. Missed-slot
-warnings appear in the console only. A successful response shows that the configured
-checks passed. The application’s internal cache state may still be unknown.
+warnings appear in the console. Outbound warnings for two consecutive unexpected misses
+are off by default. A successful response means the configured checks passed.
+The application’s internal cache state may still be unknown.
 
 **Preview schedule** estimates the next three starts using the host’s stagger setting.
 Single and bulk resume show the first due times and peak demand before you confirm. For example,
@@ -248,6 +249,11 @@ Failed cleanup retries after one minute. Records exactly at the cutoff remain vi
   [reporting measurements](docs/verification.md#reporting-for-10-to-20-sites).
 - A partial history notice indicates limited coverage or missing writes. Check queued and
   dropped rows and the last cleanup in **Settings**. A new database starts with empty history.
+- After queue overflow the writer needs to drain the backlog and commit a fresh batch
+  before readiness, heartbeat and missed-slot notifications recover. The cumulative drop
+  count remains visible. Reports overlapping a known loss window stay partial until it ages
+  out. The writer saves these windows when storage recovers. It keeps up to 128 windows
+  and combines the oldest pair when full. A crash before storage recovers can lose evidence.
 - Set `Webhook.Endpoint` in private host settings to an HTTPS receiver and optionally set
   `Webhook.ConsoleOrigin` to the HTTPS origin of the console. Restart, open **Settings** and
   enable delivery. The default threshold is three consecutive failures. Valid values are 1–100.
@@ -303,7 +309,10 @@ REST and MCP drafts. Existing jobs keep standard 2xx acceptance with no retries.
 
 All configured checks must pass. Failed checks and slow responses contribute to incident
 alerts. Attempts share one timeout and one run ID. History records the final result,
-elapsed time including backoff and retry count. Response bodies are never stored. Avoid
+elapsed time including backoff and retry count. HTTP status belongs to the last attempt.
+A timeout before headers leaves it blank. A timeout while reading the body retains the
+received status. Cancellation during backoff keeps the last response because the next
+attempt has not started. Response bodies are never stored. Avoid
 secrets in checks. **Portal report** compares portals on demand. **Export CSV** downloads
 the filtered run history. Availability is the success percentage among completed checks.
 
