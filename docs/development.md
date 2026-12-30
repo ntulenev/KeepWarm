@@ -48,6 +48,12 @@ The coverage script runs the .NET tests including database integration tests and
 Cobertura report under `artifacts/coverage/full`. A standalone `dotnet test` skips the tests
 that require the isolated cluster.
 
+The browser suite checks the phone layout in Chromium. It measures the selected text
+inside native filters because a page can fit the screen while the labels are clipped.
+To repeat the touch and rotation checks in WebKit after publishing locally, run
+`npx playwright install webkit` and
+`npx playwright test tests/e2e/mobile.spec.js --browser=webkit`.
+
 The cleanup preview reports sizes. Only `-Apply` deletes untracked project-local bin and obj
 directories after path, link and tracked-file checks. Run it manually after each implementation
 stage with the server and builds stopped. Restore packages before rebuilding.

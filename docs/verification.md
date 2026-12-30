@@ -4,6 +4,18 @@
 
 Run the [local release checks](development.md#verification-and-release) from the repository root.
 
+## v1.19.1 release checks
+
+All 272 .NET tests, 17 client tests and 15 Chromium browser tests passed.
+Production coverage reached 95.27% of lines and 89.13% of branches.
+The Release build, formatting, Roslyn probes, type checks and cleanup checks passed.
+
+The mobile test also passed in WebKit. It checks the space available for filter
+labels on Dashboard, Jobs and Run history at eight widths from 320 to 844 px.
+It exercises touch navigation, rotation, job and run details, management, the
+editor and expanded Settings. A separate 320 px WebKit check confirmed that a
+long service name wraps in both the visitor preview and the public dashboard.
+
 ## v1.19.0 release checks
 
 All 272 .NET tests, 17 client tests and 14 browser tests passed. Production coverage

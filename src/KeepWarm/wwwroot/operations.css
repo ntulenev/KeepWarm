@@ -78,16 +78,21 @@ header,.tools,.axis { justify-content:space-between }
 .monitoring details[open] { flex-basis:100% }
 .monitoring summary { color:var(--accent); cursor:pointer }
 .gap-entry { display:grid; gap:3px; border-left:2px solid var(--accent); padding:4px 12px }
-@media(max-width:700px) { .timeline .line { column-gap:12px } }
 .monitoring details div { font-variant-numeric:tabular-nums; margin-top:4px }
 .plot svg { display:block; height:100%; width:100% }
 .plot button:hover { background:#28364c99 }
 .quiet { position:absolute; inset:50% 0 auto; transform:translateY(-50%); text-align:center; pointer-events:none }
 .coverage { display:block; padding:8px 0 }
-#filters { margin:18px 0 12px; gap:8px }
-#filters input,#filters select { background:var(--rail); padding:7px 10px; font-size:13px; max-width:240px }
-#filters input[type=search] { flex:1; min-width:155px; max-width:350px }
-#filters .link { margin-left:auto; font-size:12px }
+#filters { margin:14px 0 12px; gap:10px 24px }
+.filter-fields,.filter-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+.filter-fields { flex:1 1 540px; min-width:0 }
+.filter-fields :is(input,select) { background:var(--rail); padding:8px 10px; font-size:14px; max-width:100% }
+.filter-fields input[type=search] { flex:1 0 160px; max-width:350px }
+.filter-fields input[type=number] { width:122px }
+.filter-fields select[name=jobId] { flex:1 0 164px; max-width:350px }
+.filter-fields button { overflow-wrap:anywhere }
+.filter-actions { gap:8px 18px; margin-left:auto }
+.filter-actions .link { font-size:13px; padding-block:8px }
 .rows,.empty { border-radius:10px; overflow:hidden }
 .empty { padding:40px 10px; text-align:center }
 .empty h2 { margin-bottom:6px }
@@ -116,7 +121,8 @@ header,.tools,.axis { justify-content:space-between }
 .target code { min-width:0; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .more { border:none; background:none; color:var(--muted); padding:8px 3px }
 .more:hover { color:var(--text) }
-.badge { font-weight:600; white-space:nowrap }
+.duration { white-space:nowrap }
+.badge { font-weight:600 }
 .marks,.trend { display:flex; gap:2px }
 .marks button { width:9px; height:22px; min-width:0; border:none; padding:0; font-size:9px;
     background:color-mix(in srgb,currentColor 14%,transparent); border-radius:2px }
@@ -150,7 +156,8 @@ dd { margin:0 }
 .detail .metrics strong { font-size:18px }
 dialog .actions { margin:20px 0 10px }
 .trend button { background:none; border:none; padding:0 }
-.trend meter { writing-mode:vertical-lr; direction:rtl; width:14px; height:58px }
+.trend meter { display:block; writing-mode:vertical-lr; direction:rtl; width:100%; height:58px }
+.trend button { flex:0 1 14px }
 .trend meter::-webkit-meter-bar { background:var(--edge); border:0 }
 .trend meter::-webkit-meter-optimum-value { background:currentColor }
 .trend meter { color:inherit }
@@ -163,60 +170,83 @@ dialog .actions { margin:20px 0 10px }
 @media(max-width:1120px) {
     #console { --sidebar-width:175px }
     aside { padding-inline:9px }
+    aside .brand { font-size:19px }
     #workspace { padding-inline:18px }
     .jobrow { grid-template-columns:1fr 70px 140px 110px 35px }
     .jobrow .marks { grid-row:2; grid-column:1/-1 }
     .jobrow.rowhead span:nth-child(4) { display:none }
     .metrics>div { padding:12px }
     .metrics strong { font-size:21px }
+    #filters { display:grid; grid-template-columns:minmax(0,1fr); gap:8px }
+    .filter-fields { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) }
+    .filter-fields :is(input,select) { width:100%; min-height:44px }
+    .filter-fields input[type=number] { width:100% }
+    .filter-fields button { grid-column:1/-1 }
+    .filter-actions { margin:0; justify-content:space-between }
 }
 @media(max-width:900px) {
     #console { padding-left:0 }
     aside { position:static; width:100%; padding:10px 16px; border:0; border-bottom:1px solid var(--edge);
         display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:5px 10px }
-    aside .brand { margin:0; font-size:19px }
+    aside .brand { margin:0 }
     footer { display:contents }
     footer #instance { display:none }
     footer #release { grid-area:1/2; max-width:40vw; text-align:right }
     footer .account { grid-area:2/1; margin:0 }
-    footer button { grid-area:2/2; justify-self:end; padding:6px 10px; font-size:12px }
+    footer button { grid-area:2/2; justify-self:end; min-height:44px; padding:6px 10px; font-size:12px }
     nav { grid-row:3; grid-column:1/-1; display:flex; justify-content:space-around }
-    nav a { font-size:13px; padding:7px; gap:7px }
+    nav a { font-size:14px; padding:7px; gap:7px; min-height:44px; justify-content:center }
     #workspace { padding:18px 14px 30px }
     .runrow { gap:8px }
 }
 @media(max-width:700px) {
     h1 { font-size:22px }
-    header { align-items:start; display:grid; grid-template-columns:1fr auto }
-    header .actions { gap:6px }
-    header button { font-size:13px; padding:8px }
-    #status { gap:4px; margin-top:10px }
-    #status small { font-size:11px }
-    .metrics { grid-template-columns:repeat(6,1fr) }
-    .metrics>div { grid-column:span 2; padding:10px 8px }
+    header { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px }
+    header .actions { gap:8px }
+    header button { padding:8px 12px }
+    #refresh { width:44px }
+    #status { gap:3px 12px; overflow-wrap:anywhere }
+    .tools { margin-top:16px }
+    #windows { display:grid; grid-template-columns:repeat(4,1fr) 1.6fr }
+    #windows button { padding:6px; font-size:14px; min-width:44px }
+    .metrics { grid-template-columns:repeat(6,minmax(0,1fr)) }
+    .metrics>div { grid-column:span 2; grid-template-rows:1fr auto auto; padding:10px 8px; overflow-wrap:anywhere }
     .metrics>div:nth-child(n+4) { grid-column:span 3; border-top:1px solid var(--edge) }
     .metrics strong { font-size:19px }
-    .metrics small { font-size:11px }
     .detail .metrics>div:nth-child(n) { grid-column:span 1 }
     .timeline { padding:10px }
     .timeline h2 { width:100% }
-    .timeline .line { gap:9px }
-    .plot { gap:1px; height:70px }
-    #filters input[type=search] { flex-basis:100%; max-width:none }
-    #filters select { flex:1; max-width:100%; font-size:12px; padding-inline:5px }
-    #filters .link { padding:6px }
-    .jobrow,.runrow { grid-template-columns:1fr 1fr; position:relative; gap:10px; padding:14px }
-    .jobrow>div:first-child { grid-column:1/-1; margin-right:34px }
-    .jobrow .marks { grid-row:auto; grid-column:1/-1; order:4 }
-    .more { position:absolute; right:14px; top:8px }
+    .timeline .line { gap:6px 12px }
+    .plot { gap:1px }
+    .filter-fields { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .filter-fields :is(input,select),#groups select { padding-inline:9px }
+    .filter-actions { gap:6px 10px }
+    .filter-actions .link { font-size:14px; text-align:center }
+    .jobrow,.runrow { grid-template-columns:repeat(2,minmax(0,1fr)); position:relative;
+        align-items:start; gap:6px 12px; padding:14px; font-size:14px }
+    .jobrow>div:first-child { grid-column:1/-1; margin-bottom:6px }
+    .job-heading { margin-right:40px; min-height:28px; flex-wrap:wrap; gap:4px 8px }
+    .jobrow .job-heading .link { white-space:normal; overflow-wrap:anywhere; font-size:16px }
+    .jobrow .job-heading small { white-space:normal; max-width:100%; font-size:12px }
+    .target { align-items:baseline }
+    .target code { white-space:normal; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2;
+        -webkit-box-orient:vertical }
+    .jobrow .marks { grid-row:auto; grid-column:1/-1; order:4; margin-top:6px }
+    .more { position:absolute; right:6px; top:5px; width:44px; height:44px }
     .interval:before { content:"Every " }
-    .jobrow>div:nth-child(5):before { content:"Schedule · "; color:var(--muted) }
+    .jobrow :is(.next-due,.paused) { grid-column:1; color:var(--muted); font-size:13px }
+    .next-due:before { content:"Next · " }
+    .latest { grid-column:2; grid-row:2/4; text-align:right }
+    .latest small { font-size:13px }
+    .runrow>:first-child { font-weight:600 }
+    .runrow>:is(:nth-child(2),:nth-child(4)) { text-align:right }
+    .runrow>small { grid-column:1/-1; font-size:13px }
+    .runrow>small:empty { display:none }
+    .runrow code { font-size:13px }
     .rowhead { display:none }
-    .marks button { width:13px; height:26px }
-    dialog { padding:30px 16px }
-    .detail dl { grid-template-columns:108px minmax(0,1fr) }
-    .editor .actions { gap:4px }
-    .editor button { padding-inline:6px }
+    .marks { display:grid; grid-template-columns:repeat(10,minmax(0,1fr)); gap:4px }
+    .marks button { width:100%; height:32px; font-size:13px; border-radius:4px }
+    .marks small { grid-column:1/-1 }
     nav svg { width:15px }
 }
 @media(prefers-reduced-motion:reduce) {
@@ -225,13 +255,9 @@ dialog .actions { margin:20px 0 10px }
 dialog>label { display:grid; gap:7px; margin-block:14px }
 dialog>h3 { margin-top:28px; color:var(--accent) }
 dialog>p { font-size:14px; color:var(--muted); line-height:1.55; margin:10px 0 16px }
-@media(max-width:600px) {
-    header .actions { gap:5px }
-    header .actions button { padding:8px }
-    #windows button { padding-inline:10px }
-}
 #groups { display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-block:14px }
-#groups select { max-width:220px }
+#portal-info { display:contents }
+#groups select { max-width:220px; min-height:44px }
 .alert-rule,.risk-settings { display:grid; gap:12px; font-size:14px }
 .alert-rule input { margin-left:8px; width:auto }
 .alert-rule button,.risk-settings button { justify-self:start }
@@ -257,7 +283,6 @@ dialog>p { font-size:14px; color:var(--muted); line-height:1.55; margin:10px 0 1
 .change-log { display:grid; overflow-wrap:anywhere; gap:4px; font-size:14px; margin-bottom:12px }
 .change-log small { margin-top:12px }
 .plot button { min-width:0 }
-@media (max-width:480px) { header { grid-template-columns: minmax(0,1fr); gap:12px } header .actions { justify-content:flex-start } }
 #groups small { overflow-wrap:anywhere }
 .job-heading { display:flex; gap:9px; align-items:center; min-width:0 }
 .job-heading .link { min-width:0 }
@@ -265,7 +290,6 @@ dialog>p { font-size:14px; color:var(--muted); line-height:1.55; margin:10px 0 1
 .alert-rule label { display:flex; align-items:center; flex-wrap:wrap; gap:5px }
 .alert-rule label:has(input[type=checkbox]) { flex-wrap:nowrap; gap:9px }
 .alert-rule input[type=checkbox] { flex:none; margin:0; accent-color:var(--accent) }
-#filters input[type=number] { width:122px }
 .batch-list { max-height: 30vh; overflow-y:auto; margin:4px 0 14px; border-block:1px solid #293952 }
 .batch-list label { display:flex; align-items:center; gap:10px; padding:9px 5px; margin:0; overflow-wrap:anywhere }
 .batch-list label + label { border-top:1px solid #22314a }
@@ -314,3 +338,80 @@ dialog.public-preview { background:var(--canvas); padding:0; width:100%; height:
 .calendar-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr)); gap:12px; margin:16px 0 }
 .occurrences:not(:empty) { font-size:13px; line-height:1.8; padding:12px; border-left:3px solid var(--accent);
     background:var(--canvas); font-variant-numeric:tabular-nums }
+
+@media(max-width:900px) {
+    #workspace :is(header,.filter-actions,#windows) button,
+    #list>button,dialog button:not(.trend button),.empty button { min-height:44px }
+    #groups select { max-width:100% }
+    .filter-fields :is(input,select),#groups select { font-size:16px }
+    dialog :is(input:not([type=checkbox]),select,textarea) { max-width:100%; min-height:44px; font-size:16px }
+    dialog h2 { margin-right:100px; min-height:36px }
+}
+@media(max-width:700px) {
+    #groups { gap:8px 12px }
+    #list>button { width:100%; margin-top:12px }
+    .hint button { width:32px; height:32px; font-size:15px }
+    .attention-row button,.risk-row button,.monitoring summary { padding-block:10px }
+    .monitoring details summary { min-height:40px }
+    .monitoring { gap:4px 12px }
+    .axis small { flex:1 }
+    .axis small:last-child { text-align:right }
+    dialog { padding:18px 16px 30px; border:0 }
+    .close { top:10px; right:12px; width:44px }
+    .detail>small:first-child { margin-right:98px; min-height:32px; letter-spacing:.5px }
+    .detail h2 { margin:0; min-height:0 }
+    .detail dl { grid-template-columns: minmax(0,35%) minmax(0,1fr); font-size:14px }
+    .detail dd { font-variant-numeric:tabular-nums }
+    .detail .metrics { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .detail .metrics>div { padding:8px }
+    .detail .metrics>div:nth-child(2n) { border-left:0 }
+    .editor,.editor details[open] { display:grid; gap:14px }
+    .editor label,.maintenance-panel label:not(.publication-choice) { font-size:14px }
+    dialog>label input,dialog input[type=file],.setting-group>select { width:100% }
+    dialog input[type=checkbox] { width:20px; height:20px; flex:none; margin:0; accent-color:var(--accent) }
+    dialog summary { min-height:44px; padding-block:11px }
+    dialog label:has(input[type=checkbox]) { min-height:44px }
+    .alert-rule label:has(input[type=number]),.alert-timing label { display:grid; grid-template-columns:minmax(0,1fr) }
+    .alert-rule input[type=number],.alert-timing select { width:100%; margin:0 }
+    .alert-rule,.risk-settings,.alert-timing,.publication { grid-template-columns:minmax(0,1fr) }
+    .alert-rule,.maintenance-panel .actions { gap:8px }
+    .maintenance-panel .publication-choice { padding-left:0 }
+    .maintenance-panel details { padding-block:6px }
+    .maintenance-panel .actions:has(label) { display:grid; grid-template-columns:1fr 1fr; gap:4px 8px }
+    dialog .actions { gap:8px; margin:12px 0 }
+    dialog .actions button { padding-inline:10px; flex:1 1 124px }
+    .incidents .actions button { text-align:center }
+    .incidents>section { margin-top:18px }
+    .editor output:empty,.editor [role=alert]:empty { display:none }
+    dialog[data-guide=report]>div:not(#pip) h3 { margin-top:16px; padding-top:12px; border-top:1px solid var(--edge) }
+}
+@media(max-width:540px) {
+    header:has(#add) { grid-template-columns:minmax(0,1fr) }
+    header .actions:has(#add) { display:grid; grid-template-columns:1fr auto 1fr }
+    #windows { width:100% }
+    .tools { gap:6px }
+    .filter-actions { display:grid; grid-template-columns:auto auto auto }
+    #manage-jobs { grid-column:1/-1 }
+    .request { grid-template-columns:minmax(0,1fr) }
+    .schedule { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end }
+    .schedule label:last-child,.editor .actions .primary { grid-column:1/-1 }
+    .editor .actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .editor .actions button { padding-inline:5px }
+    .detail dt { font-size:13px }
+}
+@media(max-width:365px) {
+    .filter-fields { grid-template-columns:minmax(0,1fr) }
+    .filter-actions { gap:6px }
+    .filter-actions .link { font-size:13px }
+    .filter-actions #export-runs { padding-inline:8px; font-size:13px }
+    .metrics>div { padding-inline:6px }
+    .metrics strong { font-size:17px }
+    nav a { padding-inline:4px; font-size:13px; gap:4px }
+    nav svg { display:none }
+    .jobrow,.runrow { padding:12px; column-gap:8px }
+    .marks { gap:2px }
+    #windows button { padding-inline:3px }
+    .editor .actions { grid-template-columns:minmax(0,1fr) }
+    .detail dl { grid-template-columns:minmax(0,1fr); row-gap:2px }
+    .detail dd+dt { margin-top:8px }
+}

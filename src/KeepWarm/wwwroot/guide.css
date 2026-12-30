@@ -56,3 +56,29 @@ html { scroll-padding-block:18px var(--pip-space,0px) }
     .pip-open img { transition:none }
     .pip-open:hover img { transform:none }
 }
+
+@media(max-width:900px) {
+    /* Dock the closed guide beside the version or the dialog close button. */
+    #console { position:relative }
+    #console:has(> #pip) #release { margin-right:52px; max-width:32vw }
+    #pip:has(> .pip-open:not([hidden])) {
+        position:absolute; inset:6px 14px auto auto;
+    }
+    dialog #pip:has(> .pip-open:not([hidden])) { right:66px; top:6px }
+    #console:has(> #pip > .pip-open:not([hidden])) #workspace { padding-bottom:30px }
+    .pip-open img { width:46px; height:52px }
+    .pip-badge { width:20px; height:20px; font-size:12px; right:0; bottom:0 }
+    .pip-hint { display:none }
+    #pip-panel select { min-height:44px; font-size:16px }
+    .pip-close { width:44px; height:44px }
+    .pip-controls button { min-height:44px }
+}
+@media(max-width:365px) {
+    aside .brand { gap:5px; font-size:17px }
+    aside .brand img { width:36px }
+    #console:has(> #pip) #release { font-size:11px; margin-right:46px }
+    #pip-panel { padding:10px 12px }
+    .pip-controls { gap:6px }
+    .pip-controls button { min-width:62px; padding-inline:8px }
+    .pip-title strong { font-size:16px }
+}

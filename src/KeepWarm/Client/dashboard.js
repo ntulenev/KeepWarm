@@ -37,7 +37,11 @@ export function mount(doc, root, request, session, logout) {
           <button class="primary" id="add">+ Add job</button></div></header>
       <div class="line tools"><small id="updated" role="status"></small><div id="windows"></div></div>
       <p role="alert" id="message"></p><div id="report"></div>
-      <div id="groups"></div><div id="filters"></div><div id="list"></div>
+      <div id="groups" hidden>
+        <select aria-label="Portal filter"><option value="">All portals</option></select>
+        <div id="portal-info"></div>
+      </div>
+      <div id="filters"></div><div id="list"></div>
     </main>
     <dialog aria-label="Details"></dialog>`;
     /** @param {string} id */
@@ -45,6 +49,12 @@ export function mount(doc, root, request, session, logout) {
     const dialog = root.querySelector("dialog");
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const windows = get("windows");
+    const portalFilter = /** @type {HTMLSelectElement} */(root.querySelector("#groups select"));
+    portalFilter.onchange = () => {
+        params.delete("jobId");
+        update("portal",portalFilter.value);
+        refresh();
+    };
     get("release").textContent = "KeepWarm v" + version;
     get("login-name").textContent = loginName;
     get("logout").onclick = logout;
@@ -150,7 +160,9 @@ export function mount(doc, root, request, session, logout) {
         customRange.id = "custom-range";
         windows.append(customRange);
         const bar = get("filters");
-        bar.replaceChildren();
+        const fields = el("div","","filter-fields");
+        const actions = el("div","","filter-actions");
+        bar.replaceChildren(fields,actions);
         /** @param {string} key @param {string} label @param {string[]} values */
         function select(key,label,values) {
             const node = doc.createElement("select");
@@ -160,7 +172,7 @@ export function mount(doc, root, request, session, logout) {
             for (const value of values) node.add(new Option(value,value));
             node.value = params.get(key) || "";
             node.onchange = () => update(key,node.value);
-            bar.append(node);
+            fields.append(node);
         }
         if (section === "history") {
             select("jobId","All jobs",[]);
@@ -171,8 +183,9 @@ export function mount(doc, root, request, session, logout) {
             code.placeholder = code.ariaLabel = "HTTP code";
             code.value = params.get("code");
             code.onchange = () => update("code",code.value);
-            bar.append(code);
-            if (params.get("from")) bar.append(button(time(params.get("from")) + " – " +
+            code.inputMode = "numeric";
+            fields.append(code);
+            if (params.get("from")) fields.append(button(time(params.get("from")) + " – " +
                 time(params.get("to")) + " ×",() => {
                     params.delete("from"); update("to",""); controls();
                 }));
@@ -182,7 +195,7 @@ export function mount(doc, root, request, session, logout) {
             search.placeholder = search.ariaLabel = "Search jobs";
             search.value = params.get("q") || "";
             search.oninput = () => update("q",search.value);
-            bar.append(search);
+            fields.append(search);
             select("method","All methods",["GET","POST","PUT","DELETE"]);
             select("enabled","Any state",["Enabled","Paused"]);
             select("outcome","Any outcome",["success","failure","never"]);
@@ -193,11 +206,11 @@ export function mount(doc, root, request, session, logout) {
             csv.textContent = "Export CSV";
             csv.id = "export-runs";
             csv.disabled = true;
-            bar.append(csv);
+            actions.append(csv);
         } else {
             const report = button("Portal report",portalReport,"link");
             report.id = "portal-report";
-            bar.append(report);
+            actions.append(report);
         }
         const timeline = button("Incidents",() => {
             editing = true;
@@ -209,7 +222,8 @@ export function mount(doc, root, request, session, logout) {
             incidents(doc,box,request,query,open).then(guide.sync);
         },"link");
         timeline.id = "incidents";
-        bar.append(timeline);
+        actions.append(timeline);
+        actions.append(button("Clear filters",() => go(section),"link"));
         if (section === "jobs" && !readOnly) {
             const bulk = button("Manage jobs",() => {
                 if (!state || pending) return;
@@ -218,14 +232,24 @@ export function mount(doc, root, request, session, logout) {
                 manage(doc,dialog,filterJobs(state.jobs,params),command,request,value => pending = value);
             });
             bulk.id = "manage-jobs";
-            bar.append(bulk);
+            actions.append(bulk);
         }
-        bar.append(button("Clear filters",() => go(section),"link"));
         syncAvailability();
     }
     function syncAvailability() {
         for (const action of root.querySelectorAll("#manage-jobs,#settings,#custom-range"))
             action.toggleAttribute("disabled",!state);
+    }
+    // Keep an open native picker intact when a background refresh returns the same options.
+    /** @param {HTMLSelectElement} select @param {Map<string,string>} choices @param {string} value */
+    function syncChoices(select,choices,value) {
+        const same = select.length === choices.size + 1 && Array.from(choices).every(([id,label],i) =>
+            select.options[i+1].value === id && select.options[i+1].textContent === label);
+        if (!same) {
+            select.length = 1;
+            choices.forEach((name,id) => select.add(new Option(name,id)));
+        }
+        if (select.value !== value) select.value = value;
     }
     async function portalReport() {
         editing = true;
@@ -369,32 +393,24 @@ export function mount(doc, root, request, session, logout) {
             ? "Browsing older runs · Updated " + time(refreshedAt) + " · Refresh to restart"
             : "Updated " + time(state.now);
         get("updated").className = "";
+        const gapsOpen = !!report.querySelector(".monitoring details[open]");
         report.replaceChildren();
         const h = state.history;
-        const groups = get("groups");
-        groups.replaceChildren();
+        const info = get("portal-info");
+        info.replaceChildren();
         const portal = params.get("portal");
         const names = new Set(state.portals.map(p => p.name));
         if (section === "history") for (const name of state.historyPortals) names.add(name);
         if (portal) names.add(portal);
+        get("groups").hidden = !names.size;
         if (names.size) {
-            const select = doc.createElement("select");
-            select.ariaLabel = "Portal filter";
-            select.add(new Option("All portals",""));
-            for (const name of names) select.add(new Option(name,name));
-            select.value = portal || "";
-            select.onchange = () => {
-                params.delete("jobId");
-                update("portal",select.value);
-                refresh();
-            };
-            groups.append(select);
+            syncChoices(portalFilter,new Map(Array.from(names,name => [name,name])),portal || "");
             const relevant = state.portals.filter(p => !portal || p.name === portal);
             const failed = relevant.reduce((n,p) => n + p.failing,0);
-            groups.append(el("small",relevant.reduce((n,p) => n + p.enabled,0) + " enabled · " +
+            info.append(el("small",relevant.reduce((n,p) => n + p.enabled,0) + " enabled · " +
                 failed + " failing",failed ? "failure" : ""));
             for (const p of relevant) if (p.maintenance)
-                groups.append(el("small",p.name + (p.maintenance.active ? " · Maintenance until " :
+                info.append(el("small",p.name + (p.maintenance.active ? " · Maintenance until " :
                     " · Maintenance starts ") + time(p.maintenance.active ? p.maintenance.ends : p.maintenance.starts)));
         }
         get("message").textContent = h.writeFailed || h.cleanupFailed || h.recovering || state.completeness.missing ?
@@ -403,7 +419,7 @@ export function mount(doc, root, request, session, logout) {
             warmingPanel(doc,state.warming,showRuns),riskPanel(doc,state.warming,open),views.timeline(state));
         if (section !== "jobs") {
             const tracking = state.completeness.monitoring;
-            if (tracking) report.append(views.monitoring(tracking));
+            if (tracking) report.append(views.monitoring(tracking,gapsOpen));
             else report.append(el("small","Monitoring coverage unavailable for this period.","coverage"));
         }
         if (section !== "jobs") report.append(el("small",
@@ -421,9 +437,7 @@ export function mount(doc, root, request, session, logout) {
             for (const job of state.jobs) choices.set(job.id,job.name);
             const id = params.get("jobId");
             if (id && !choices.has(id)) choices.set(id,id);
-            select.length = 1;
-            choices.forEach((name,id) => select.add(new Option(name,id)));
-            select.value = params.get("jobId") || "";
+            syncChoices(select,choices,id || "");
             if (events.length) list.append(views.historyList(events));
             if (cursor) list.append(button("Load older runs",() => refresh(true)));
         } else {
@@ -521,8 +535,9 @@ export function mount(doc, root, request, session, logout) {
                 const detail = await request(kind === "run" ? "runs/" + id :
                     "dashboard?" + detailQuery(id));
                 if (closed || token !== serial || editing || pending) return;
-                const scroll = dialog.scrollTop;
-                const name = dialog.contains(doc.activeElement) ? doc.activeElement.textContent : null;
+                const sameView = dialog.open && dialog.dataset.guide === kind;
+                const scroll = sameView ? dialog.scrollTop : 0;
+                const name = sameView && dialog.contains(doc.activeElement) ? doc.activeElement.textContent : null;
                 if (kind === "run") { showDialog("run"); dialog.append(views.runDetail(detail)); }
                 else details(detail);
                 dialog.scrollTop = scroll;

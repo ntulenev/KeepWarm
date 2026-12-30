@@ -28,8 +28,8 @@ export function createViews(doc, open, history) {
         }
         return strip;
     }
-    /** @param {import("./types").Monitoring} tracking */
-    function monitoring(tracking) {
+    /** @param {import("./types").Monitoring} tracking @param {boolean} expanded */
+    function monitoring(tracking,expanded) {
         const {percentage,gaps,from,to} = tracking;
         const line = el("div","","monitoring");
         const value = gaps.length && percentage === 100 ? ">99.99" : percentage;
@@ -40,7 +40,8 @@ export function createViews(doc, open, history) {
             el("small",time(from) + " – " + time(to)));
         if (!gaps.length) return line;
 
-        const details = el("details");
+        const details = doc.createElement("details");
+        details.open = expanded;
         details.append(el("summary",gaps.length === 1 ? "1 monitoring gap" : gaps.length + " monitoring gaps"));
         details.append(el("small","Stripes mark gaps in monitoring. Uptime uses recorded checks only."));
         const explanation = {
@@ -140,9 +141,13 @@ export function createViews(doc, open, history) {
             target.append(el("b",j.method),el("code",j.url));
             target.title = j.url;
             summary.append(target);
-            const latest = el("div");
+            const latest = el("div","","latest");
             latest.append(badge(j.latest));
-            if (j.latest) latest.append(el("small",time(j.latest.finish) + " · " + ms(j.latest.durationMs)));
+            if (j.latest) {
+                const when = el("small",time(j.latest.finish));
+                when.append(el("span"," · " + ms(j.latest.durationMs),"duration"));
+                latest.append(when);
+            }
             const recent = el("div","","marks");
             if (!j.marks.length) recent.append(el("small","No recent data"));
             for (const run of [...j.marks].reverse()) {
@@ -153,7 +158,7 @@ export function createViews(doc, open, history) {
                 point.dataset.focus = run.id;
                 recent.append(point);
             }
-            const next = el("div",j.enabled ? time(j.next) : "Paused");
+            const next = el("div",j.enabled ? time(j.next) : "Paused",j.enabled ? "next-due" : "paused");
             const check = checks.get(j.id);
             if (check && j.enabled) {
                 const signal = el("small",label(check),"signal " + check.state);
