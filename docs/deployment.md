@@ -85,7 +85,8 @@ alert after missing pulses. A healthy scheduler, writer, cleanup and database ar
 No destination is configured by default. Allow at least 30 seconds for a graceful stop.
 Dispatch closes first, workers finish or cancel, then the writer retries unflushed batches
 for up to ten seconds. An abrupt kill or prolonged database outage can still lose results.
-Restart restores retained health and starts fresh intervals without replaying HTTP requests.
+Restart restores retained health and resumes the saved schedule without replaying HTTP
+requests. A check may be due immediately after startup.
 
 ### PowerShell deployment and recovery
 

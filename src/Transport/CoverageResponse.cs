@@ -48,9 +48,19 @@ public sealed record CoverageResponse(
         return new(value.Start, value.Limited, value.Pending, value.Missing, value.Delayed, value.Partial)
         {
             Monitoring = value.Monitoring is { } report
-                ? new(report.From, report.To, report.Percentage, [.. report.Gaps.Select(g =>
-                    new InterruptionResponse(g.From, g.To, g.Estimated))])
+                ? new(report.From, report.To, report.Percentage,
+                    [.. report.Gaps.Select(Interruption)])
                 : null
         };
     }
+
+    private static InterruptionResponse Interruption(MonitoringGap gap) =>
+        new(gap.From, gap.To, gap.Estimated, gap.Cause.Value,
+            gap.Schedules is { } ranges ?
+            [.. ranges.GroupBy(r => r.Job).Select(group =>
+            {
+                var job = group.First();
+                return new GapJobResponse(job.Job.Value, job.Name.Value,
+                    job.Portal.Value, job.First, group.Sum(r => r.Count));
+            })] : null);
 }

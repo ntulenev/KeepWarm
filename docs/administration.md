@@ -110,7 +110,7 @@ See [host configuration](deployment.md#run-locally) to generate the initial admi
 
 PostgreSQL stores job definitions, revisions, portal assignments, maintenance windows, history,
 incident state, the schedule change log and shared settings. The host restores jobs and retained
-health at startup. Enabled schedules wait at least one full interval after loading. Existing jobs start
+health at startup. Enabled schedules resume at the next saved slot. Existing jobs start
 under **Ungrouped**. Portal names are case-sensitive. Rename or move a job in the editor.
 For checks saved before v1.14.2, a clock correction could put the recorded start after
 completion. The reader treats that start as unknown and preserves the completion, measured
@@ -143,5 +143,5 @@ older definitions cannot be compared. Renames and cadence edits then preserve he
 For the [planned workload](../README.md#planned-workload), set `Limits.StaggerSeconds` to 20
 to spread synchronized starts across the default eight workers. The scheduler waits a full
 interval first, then offsets colliding jobs of equal cadence within the next interval.
-It uses best-effort spacing and keeps the assigned cadence until a scheduling edit or
-restart. Zero preserves aligned starts.
+Restarting preserves this spacing. Changing the interval or resuming a paused job
+starts a new cadence. Zero disables staggering for new schedules.

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json;
 
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
@@ -19,7 +20,7 @@ public sealed class MonitoringStore(IDatabasePool pool) : IMonitoringStore
     public async Task<MonitoringLog?> LoadAsync(DateTimeOffset cutoff, CancellationToken token)
     {
         await using var query = pool.DataSource.CreateCommand("""
-            SELECT since,observed,stopped,started,resumed,estimated
+            SELECT since,observed,stopped,started,resumed,estimated,cause,schedules
             FROM keepwarm_checkpoint LEFT JOIN keepwarm_interruptions ON resumed>@cutoff
             ORDER BY resumed
             """);
@@ -37,7 +38,10 @@ public sealed class MonitoringStore(IDatabasePool pool) : IMonitoringStore
         {
             if (reader["started"] is DateTime start)
             {
-                gaps.Add(new(start, (DateTime)reader["resumed"], (bool)reader["estimated"]));
+                var cause = GapCause.Restore(reader["cause"] as string,
+                    (bool)reader["estimated"]);
+                gaps.Add(new(start, (DateTime)reader["resumed"], cause,
+                    ReadSchedules(reader["schedules"] as string)));
             }
         }
         while (await reader.ReadAsync(token));
@@ -57,8 +61,9 @@ public sealed class MonitoringStore(IDatabasePool pool) : IMonitoringStore
                 WHERE keepwarm_checkpoint.observed < excluded.observed
                 RETURNING observed
             ), recorded AS (
-                INSERT INTO keepwarm_interruptions(started,resumed,estimated)
-                SELECT @start,observed,@estimate FROM advanced WHERE @start IS NOT NULL
+                INSERT INTO keepwarm_interruptions(started,resumed,estimated,cause,schedules)
+                SELECT @start,observed,@estimate,@cause,@schedules
+                FROM advanced WHERE @start IS NOT NULL
                 ON CONFLICT DO NOTHING
             )
             SELECT EXISTS (SELECT FROM advanced)
@@ -69,6 +74,35 @@ public sealed class MonitoringStore(IDatabasePool pool) : IMonitoringStore
         _ = query.Parameters.AddWithValue("start", NpgsqlDbType.TimestampTz,
             (object?)snapshot.Resumed?.From.UtcDateTime ?? DBNull.Value);
         _ = query.Parameters.AddWithValue("estimate", snapshot.Resumed?.Estimated == true);
+        _ = query.Parameters.AddWithValue("cause", NpgsqlDbType.Text,
+            (object?)snapshot.Resumed?.Cause.Value ?? DBNull.Value);
+        _ = query.Parameters.AddWithValue("schedules", NpgsqlDbType.Jsonb,
+            snapshot.Resumed?.Schedules is { } rows ?
+            JsonSerializer.Serialize(rows.Select(r => new
+            {
+                job = r.Job.Value,
+                name = r.Name.Value,
+                portal = r.Portal.Value,
+                first = r.First,
+                interval = r.Interval.Seconds,
+                count = r.Count
+            })) : DBNull.Value);
         return await query.ExecuteScalarAsync(token) is true;
+    }
+
+    private static ImmutableArray<GapSchedule>? ReadSchedules(string? json)
+    {
+        if (json == null)
+        {
+            return null;
+        }
+        using var rows = JsonDocument.Parse(json);
+        return [.. rows.RootElement.EnumerateArray().Select(r => new GapSchedule(
+            new(r.GetProperty("job").GetGuid()),
+            new(r.GetProperty("name").GetString()),
+            new(r.GetProperty("portal").GetString()),
+            r.GetProperty("first").GetDateTimeOffset(),
+            new(r.GetProperty("interval").GetInt32()),
+            r.GetProperty("count").GetInt32()))];
     }
 }

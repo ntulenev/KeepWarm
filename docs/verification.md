@@ -4,6 +4,14 @@
 
 Run the [local release checks](development.md#verification-and-release) from the repository root.
 
+## v1.17.0 release checks
+
+All 258 .NET tests, 17 client tests and 13 browser tests passed. Production coverage reached
+95.73% of lines and 89.12% of branches. PostgreSQL tests covered repeated starts, manual
+checks, duplicate writes, a changed interval and maintenance during downtime. The browser
+test verified interruption details, mobile layout and matching REST and MCP reports after
+two restarts without adding failed or skipped checks.
+
 ## v1.16.3 release checks
 
 The Release build, formatting, client type checks, Roslyn probes and cleanup checks passed.

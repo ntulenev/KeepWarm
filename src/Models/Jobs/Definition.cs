@@ -74,6 +74,22 @@ public sealed record Definition(
     /// </summary>
     public DateTimeOffset? InitialDue => CadenceSince == Revision ? FirstExpected : null;
 
+    /// <summary>
+    /// Restores the saved cadence without dispatching elapsed slots.
+    /// </summary>
+    /// <param name="now">
+    /// Time at which the catalogue is loaded.
+    /// </param>
+    public DateTimeOffset? ResumeAt(DateTimeOffset now) =>
+        Spec.Enabled && (SavedDue ?? FirstExpected) is { } anchor
+            ? Spec.Interval.AtOrAfter(anchor, now)
+            : null;
+
+    /// <summary>
+    /// Next deadline after the latest durable scheduled result, if any.
+    /// </summary>
+    public DateTimeOffset? SavedDue { get; init; }
+
     private static InvalidFieldException InvalidBoundary() =>
         new("revision", "Health and cadence cannot start after the job revision.");
 

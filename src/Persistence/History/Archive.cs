@@ -732,13 +732,23 @@ public sealed class Archive : IArchive
             greatest(history_floor, now() - metrics_retention_days * interval '24 hours') AS floor_at
         FROM keepwarm_settings FOR SHARE;
         SELECT id, health_revision FROM keepwarm_jobs
-        WHERE id=ANY(@jobs) AND (SELECT alerts_enabled FROM keepwarm_settings)
+        WHERE id=ANY(@jobs)
         ORDER BY id FOR UPDATE;
         WITH accepted AS (
             INSERT INTO keepwarm_metrics
             SELECT * FROM jsonb_populate_recordset(NULL::keepwarm_metrics, CAST(@rows AS jsonb))
             ON CONFLICT (event_id) DO NOTHING
             RETURNING *
+        ), advanced AS (
+            UPDATE keepwarm_jobs j
+            SET next_due=d.deadline
+            FROM (
+                SELECT a.job_id, max(a.due) + make_interval(secs => j.interval_seconds) AS deadline
+                FROM accepted a JOIN keepwarm_jobs j ON j.id=a.job_id
+                WHERE j.enabled AND a.due IS NOT NULL AND a.revision >= j.cadence_revision
+                GROUP BY a.job_id,j.interval_seconds
+            ) d
+            WHERE j.id=d.job_id AND (j.next_due IS NULL OR j.next_due < d.deadline)
         )
         SELECT a.*, coalesce(in_maintenance, EXISTS (
             SELECT FROM keepwarm_maintenance w WHERE w.portal=a.portal

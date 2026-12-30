@@ -17,12 +17,12 @@ public sealed class Monitoring(IMonitoringStore store) : IMonitoring
 
     /// <inheritdoc/>
     public async Task<MonitoringGap?> ObserveAsync(DateTimeOffset instant, DateTimeOffset cutoff,
-        bool stopping, CancellationToken token)
+        bool stopping, Snapshot? schedule, CancellationToken token)
     {
         var restart = _current == null;
         var previous = _current ?? await store.LoadAsync(cutoff, token);
         var next = previous == null ? new MonitoringLog(instant, instant, stopping, []) :
-            previous.Advance(instant, cutoff, restart && !stopping, stopping);
+            previous.Advance(instant, cutoff, restart && !stopping, stopping, schedule);
         if (ReferenceEquals(previous, next))
         {
             _current = previous;

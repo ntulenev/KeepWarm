@@ -150,8 +150,11 @@ and the event timestamp plus ID cursor. Each request reads committed events with
 or precomputed summaries.
 
 At startup the host reloads the latest completed attempt, success and failure timestamps and
-failure streak for each retained job. The scheduler starts fresh intervals and never replays
-missed HTTP calls. Increasing the shared retention window preserves a persistent lower
+failure streak for each retained job. A scheduled event advances the stored deadline in the
+same transaction as the event. Manual runs, duplicate events and completions from an older
+cadence cannot shift it. At startup the scheduler advances the saved deadline by whole
+intervals to the first slot at or after startup. It never replays elapsed HTTP calls.
+Increasing the shared retention window preserves a persistent lower
 boundary so that previously hidden rows cannot reappear while waiting for cleanup.
 
 A PostgreSQL trigger records opening and recovery transitions in the same transaction as

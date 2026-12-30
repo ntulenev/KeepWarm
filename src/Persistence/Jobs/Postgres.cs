@@ -58,7 +58,8 @@ public sealed class Postgres : IStorage
             {
                 HealthSince = new((long)reader["health_revision"]),
                 CadenceSince = new((long)reader["cadence_revision"]),
-                FirstExpected = reader["first_expected"] is DateTime first ? new DateTimeOffset(first) : null
+                FirstExpected = reader["first_expected"] is DateTime first ? first : null,
+                SavedDue = reader["next_due"] is DateTime due ? due : null
             });
         }
         return jobs.ToImmutable();
@@ -188,6 +189,7 @@ public sealed class Postgres : IStorage
             portal=@portal, method=@method, body=@body, content_type=@type,
             expected_code=@status, contains_text=@contains, json_path=@path, json_value=@value,
             slow_ms=@slow, retries=@retries, cadence_revision=@cadence, first_expected=@first,
+            next_due=CASE WHEN cadence_revision=@cadence AND @enabled THEN next_due END,
             missed_through=CASE WHEN cadence_revision=@cadence AND @enabled THEN missed_through END,
             health_revision=CASE WHEN @reset THEN @revision ELSE health_revision END
         WHERE id=@id AND revision=@expected

@@ -19,9 +19,12 @@ public interface IMonitoring : IMonitoringReader
     /// <param name="stopping">
     /// Whether dispatch is ending.
     /// </param>
+    /// <param name="schedule">
+    /// Current catalogue, when available, for a newly closed gap.
+    /// </param>
     /// <param name="token">
     /// Write cancellation.
     /// </param>
     Task<MonitoringGap?> ObserveAsync(DateTimeOffset instant, DateTimeOffset cutoff,
-        bool stopping, CancellationToken token);
+        bool stopping, Snapshot? schedule, CancellationToken token);
 }
