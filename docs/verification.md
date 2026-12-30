@@ -4,6 +4,17 @@
 
 Run the [local release checks](development.md#verification-and-release) from the repository root.
 
+## v1.18.1 release checks
+
+The Release build, formatting, Roslyn probes, client type checks and cleanup checks passed.
+All 269 .NET tests, 17 client tests and 14 browser tests passed. Production coverage reached
+95.29% of lines and 89.05% of branches.
+
+The new browser check reproduced the crowded **Upcoming risks** fields on v1.18.0.
+At 1,440, 390 and 320 px it now verifies that labels clear the inputs, the three fields
+align and the help text stays on separate rows. At 320 px it also exercises the error for
+equal TLS thresholds, corrects the urgent threshold and saves the changes.
+
 ## v1.18.0 release checks
 
 The Release build, formatting, Roslyn probes, client type checks and cleanup checks passed.

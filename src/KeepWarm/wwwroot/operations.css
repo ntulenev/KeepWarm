@@ -55,8 +55,6 @@ header,.tools,.axis { justify-content:space-between }
 .risk-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,3fr); gap:8px 18px;
     align-items:center; padding:10px 20px; font-size:13px; border-bottom:1px solid var(--edge) }
 .risk-row button { white-space:normal; text-align:left; overflow-wrap:anywhere; justify-self:start }
-.risk-settings small { display:block; margin-bottom:10px }
-.risk-settings .failure:empty { display:none }
 @media (max-width:760px) {
     .slot-counts,.attention-row,.attention-title,.risk-title { padding:10px }
     .attention-row { grid-template-columns:1fr 1fr }
@@ -226,9 +224,17 @@ dialog>p { font-size:14px; color:var(--muted); line-height:1.55; margin:10px 0 1
 }
 #groups { display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-block:14px }
 #groups select { max-width:220px }
-.alert-rule { display:grid; gap:12px; font-size:14px }
+.alert-rule,.risk-settings { display:grid; gap:12px; font-size:14px }
 .alert-rule input { margin-left:8px; width:auto }
-.alert-rule button { justify-self:start }
+.alert-rule button,.risk-settings button { justify-self:start }
+.risk-settings { margin-top:28px }
+.risk-settings h3 { color:var(--accent) }
+.risk-settings label { display:grid; grid-template-columns:minmax(0,12.5rem) 7rem; gap:8px 16px; align-items:center }
+.risk-settings input { width:100% }
+.risk-settings .failure:empty { display:none }
+@media(max-width:380px) {
+    .risk-settings label { grid-template-columns:minmax(0,1fr) }
+}
 .change-log { display:grid; overflow-wrap:anywhere; gap:4px; font-size:14px; margin-bottom:12px }
 .change-log small { margin-top:12px }
 .plot button { min-width:0 }
