@@ -471,7 +471,11 @@ job and cause. It identifies the latest failed run and suggests what to check. U
 `incident_summary` for aggregate failures, recoveries, affected jobs, recorded incident
 openings, recoveries and unconfirmed deliveries. Both accept `portal` and `jobId`.
 Alert transitions depend on whether notifications were enabled at the time.
-Open **Incidents** to follow a failure through recovery. The list uses the selected
+Open **Incidents** to follow a failure through recovery. **Active incidents** shows
+unresolved alerts across the retained evidence for the selected portal or job, independent
+of the date filter. The opening time, duration and delivery status disappear with the
+opening record. A recent failure keeps the incident visible until recovery, a reset or
+expiry. REST and MCP expose the same live list in `active`. The notification history uses the selected
 time range and portal, plus the job filter on Run history. **Superseded** means
 the target or check criteria changed. Earlier combined results cannot identify
 individual channels. A run link disappears once its evidence expires.

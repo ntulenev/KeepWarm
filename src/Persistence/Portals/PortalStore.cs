@@ -68,14 +68,19 @@ public sealed class PortalStore : IPortalBackend
     public async Task<AlertRule> AlertsAsync(CancellationToken token)
     {
         await using var query = _pool.CreateCommand("""
+            WITH policy AS (
+                SELECT *, greatest(history_floor, now()-metrics_retention_days*interval '24 hours') AS floor_at
+                FROM keepwarm_settings
+            )
             SELECT alerts_enabled, failure_threshold, daily_since, weekly_since, notify_missed,
                 (SELECT count(*) FROM keepwarm_notifications n JOIN keepwarm_metrics m USING (event_id)
                     JOIN keepwarm_jobs j ON j.id=m.job_id AND m.revision>=j.health_revision
-                    WHERE attempted IS NULL) AS pending,
-                (SELECT count(*) FROM keepwarm_notifications WHERE attempted IS NOT NULL
-                    AND delivered IS DISTINCT FROM true) +
-                    (SELECT count(*) FROM keepwarm_digests WHERE delivered IS DISTINCT FROM true) AS failed
-            FROM keepwarm_settings
+                    WHERE attempted IS NULL AND m.event_time>=floor_at) AS pending,
+                (SELECT count(*) FROM keepwarm_notifications JOIN keepwarm_metrics USING (event_id)
+                    WHERE attempted IS NOT NULL AND delivered IS DISTINCT FROM true AND event_time>=floor_at) +
+                (SELECT count(*) FROM keepwarm_digests
+                    WHERE delivered IS DISTINCT FROM true AND last_end>=floor_at) AS failed
+            FROM policy
             """);
         await using var reader = await query.ExecuteReaderAsync(token);
         _ = await reader.ReadAsync(token);

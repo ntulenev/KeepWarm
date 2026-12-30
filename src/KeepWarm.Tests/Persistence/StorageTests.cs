@@ -193,6 +193,57 @@ public sealed class StorageTests
     }
 
     [PostgresFact]
+    public async Task ActiveIncidentOutlivesOpeningWithoutKeepingExpiredLinksOrCountersAsync()
+    {
+        await using var pool = await LocalDatabase.CreatePoolAsync();
+        var token = CancellationToken.None;
+        var storage = new Postgres(pool);
+        _ = await storage.LoadAsync(token);
+        var job = Definition();
+        var actor = AuditActor.System;
+        Assert.True(await storage.CommitAsync(null, job, actor, new("create"), token));
+        var settings = new PortalStore(pool);
+        var archive = new Archive(pool);
+        var now = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        await settings.AlertsAsync(new(true, new(1)), actor, token);
+        var first = Event(job, now.AddDays(-4), 10, "http");
+        var opening = Event(job, now.AddDays(-2), 10, "http");
+        var last = Event(job, now.AddHours(-2), 10, "http");
+        await archive.AppendAsync([first, Event(job, now.AddDays(-3), 10), opening, last], token);
+        var reserved = await settings.ClaimAsync(token);
+        await settings.AcknowledgeAsync(reserved!.EventId, false, token);
+        await using var digest = pool.DataSource.CreateCommand(
+            "INSERT INTO keepwarm_digests VALUES ('weekly',now()-interval '3 days',false)");
+        _ = await digest.ExecuteNonQueryAsync(token);
+        var prior = await settings.AlertsAsync(token);
+        Assert.Equal(2, prior.Pending);
+        Assert.Equal(2, prior.Failed);
+        var filter = new RunQuery(job.Id.Value, null, null, null, null, null, null).Filter(now);
+        var current = await archive.TimelineAsync(filter, token);
+        Assert.Empty(current.Items);
+        var active = Assert.Single(current.Active);
+        Assert.Equal(opening.Id, active.Opening);
+        Assert.Equal("pending", active.Delivery!.Value);
+        Assert.Equal(last.Id, active.Failure);
+        Assert.Empty((await archive.TimelineAsync(filter with { Portal = new("Other") }, token)).Active);
+
+        var floor = now.AddDays(-1);
+        _ = await archive.ChangeAsync(new(1), new(7), floor, actor, token);
+        var trimmed = await settings.AlertsAsync(token);
+        Assert.Equal(0, trimmed.Pending);
+        Assert.Equal(0, trimmed.Failed);
+        Assert.Null(await settings.ClaimAsync(token));
+        Assert.Null(Assert.Single((await archive.TimelineAsync(filter, token)).Active).Opening);
+        _ = await archive.PurgeAsync(floor, token);
+        var remaining = Assert.Single((await new Archive(pool).TimelineAsync(filter, token)).Active);
+        Assert.Null(remaining.Opened);
+        Assert.Null(remaining.Delivery);
+        Assert.Equal(last.Id, remaining.Failure);
+        await archive.AppendAsync([Event(job, now.AddSeconds(-1), 10)], token);
+        Assert.Empty((await archive.TimelineAsync(filter, token)).Active);
+    }
+
+    [PostgresFact]
     public async Task IncidentDeliveryIsReservedOnceAcrossAdaptersAsync()
     {
         await using var pool = await LocalDatabase.CreatePoolAsync();
