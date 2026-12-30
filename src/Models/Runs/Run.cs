@@ -119,6 +119,88 @@ public sealed record Run(
     public RequestTimeout Timeout { get; } = Timeout ?? throw new ArgumentNullException(nameof(Timeout));
 
     /// <summary>
+    /// Scheduled slot, absent only on manual calls.
+    /// </summary>
+    public DateTimeOffset? Due
+    {
+        get;
+        init => field = RequireDue(value, Skip);
+    } = RequireDue(Due, Skip);
+
+    /// <summary>
+    /// Actual dispatch instant, unavailable for skips and some older completed events.
+    /// </summary>
+    public DateTimeOffset? Start { get; } = ValidateStart(Start, Finish, Skip);
+
+    private static DateTimeOffset? ValidateStart(DateTimeOffset? start, DateTimeOffset? finish, SkipReason? skip)
+    {
+        if (skip != null ? start != null : start == null && finish == null)
+        {
+            throw new InvalidFieldException("start", "A running attempt needs a start and a skip cannot have one.");
+        }
+
+        return start;
+    }
+
+    /// <summary>
+    /// Completion instant, present exactly when a result exists.
+    /// </summary>
+    public DateTimeOffset? Finish { get; } = Finish.HasValue == (Result != null) ? Finish :
+        throw new InvalidFieldException("finish", "A result requires a completion time.");
+
+    /// <summary>
+    /// Only completed attempts have a response or execution error.
+    /// </summary>
+    public Result? Result { get; } = Skip == null || Result == null ? Result :
+        throw new InvalidFieldException("result", "A skipped slot cannot have a result.");
+
+    /// <summary>
+    /// Reason for a skipped slot.
+    /// </summary>
+    public SkipReason? Skip { get; } = Skip;
+
+    /// <summary>
+    /// Whether this success ended a failure streak.
+    /// </summary>
+    public bool Recovery
+    {
+        get;
+        init => field = RequireRecovery(value, Result);
+    } = RequireRecovery(Recovery, Result);
+
+    private static bool RequireRecovery(bool value, Result? result) =>
+        !value || result is { Error: null } ? value :
+            throw new InvalidFieldException("recovery", "Only a success may record recovery.");
+
+    private static DateTimeOffset? RequireDue(DateTimeOffset? due, SkipReason? skip) =>
+        skip == null || due != null ? due :
+            throw new InvalidFieldException("due", "A skipped slot requires a due time.");
+
+    /// <summary>
+    /// Completes an active attempt with one terminal result.
+    /// </summary>
+    /// <param name="finish">
+    /// Server completion time.
+    /// </param>
+    /// <param name="result">
+    /// Final attempt outcome.
+    /// </param>
+    /// <param name="recovery">
+    /// Whether this success ends a streak.
+    /// </param>
+    public Run Complete(DateTimeOffset finish, Result result, bool recovery = false)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (Start == null || Finish != null)
+        {
+            throw new InvalidOperationException("Only a running attempt can finish.");
+        }
+
+        return new(Id, JobId, Revision, Name, Description, Method, Url, Timeout, Due,
+            Start, finish, result, null, recovery, Portal);
+    }
+
+    /// <summary>
     /// Maintenance at completion, or unknown for legacy and skipped records.
     /// </summary>
     public bool? InMaintenance { get; init; }

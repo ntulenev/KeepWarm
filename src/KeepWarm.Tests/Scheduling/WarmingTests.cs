@@ -38,7 +38,7 @@ public sealed class WarmingTests
         var activity = new JobActivity([]);
         activity = activity with { Schedules = activity.Schedules.Add(job.Job.Id, evidence) };
         var policy = new Retention(new(7), now.AddDays(-3), DateTimeOffset.UnixEpoch);
-        var status = new HistoryStatus(policy, 0, 0, false, now, 0, false, 0);
+        var status = new HistoryStatus(policy, 0, HistoryLoss.Empty, false, now, 0, false, 0);
         JsonElement Project(HistoryStatus writer)
         {
             return JsonSerializer.SerializeToElement(View.Warming(snapshot, filter, activity, writer,

@@ -28,7 +28,7 @@ internal sealed class MetricWriter : BackgroundService
     {
         await _history.DrainAsync(stoppingToken);
         var status = _history.Status;
-        var level = status.Pending == 0 && status.Dropped == 0 ? LogLevel.Information : LogLevel.Error;
+        var level = status.Pending == 0 && status.WriterHealthy ? LogLevel.Information : LogLevel.Error;
         if (_logger.IsEnabled(level))
         {
             _logger.Log(level,

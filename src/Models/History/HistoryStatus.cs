@@ -9,7 +9,7 @@ namespace KeepWarm.Models;
 /// <param name="Pending">
 /// Records waiting to commit.
 /// </param>
-/// <param name="Dropped">
+/// <param name="Loss">
 /// Events dropped when the buffer was full.
 /// </param>
 /// <param name="WriteFailed">
@@ -30,13 +30,18 @@ namespace KeepWarm.Models;
 public sealed record HistoryStatus(
     Retention Policy,
     int Pending,
-    long Dropped,
+    HistoryLoss Loss,
     bool WriteFailed,
     DateTimeOffset? LastCleanup,
     long Deleted,
     bool CleanupFailed,
     double LagSeconds)
 {
+    /// <summary>
+    /// Cumulative drops, including outages that have recovered.
+    /// </summary>
+    public long Dropped => Loss.Count;
+
     /// <summary>
     /// Determines whether cleanup and the metric writer are healthy.
     /// </summary>
@@ -52,7 +57,7 @@ public sealed record HistoryStatus(
     /// <summary>
     /// Indicates that metric writes are timely and complete.
     /// </summary>
-    public bool WriterHealthy => !WriteFailed && Dropped == 0 && LagSeconds < MAX_LAG_SECONDS;
+    public bool WriterHealthy => !WriteFailed && !Loss.Recovering && LagSeconds < MAX_LAG_SECONDS;
 
     /// <summary>
     /// Classifies retention, pending writes and lost data separately.
@@ -63,11 +68,17 @@ public sealed record HistoryStatus(
     /// <param name="from">
     /// Requested start.
     /// </param>
-    public ReportCoverage Coverage(DateTimeOffset now, DateTimeOffset from)
+    /// <param name="to">
+    /// Exclusive report boundary, or the current instant.
+    /// </param>
+    public ReportCoverage Coverage(DateTimeOffset now, DateTimeOffset from, DateTimeOffset? to = null)
     {
         var cutoff = Policy.Cutoff(now);
         var start = Policy.Coverage > cutoff ? Policy.Coverage : cutoff;
-        return new(start, start > from, Pending, Dropped > 0 || WriteFailed, LagSeconds >= MAX_LAG_SECONDS);
+        var lower = from > cutoff ? from : cutoff;
+        var end = to ?? now;
+        var missing = lower < end && Loss.Gaps.Any(gap => gap.Last >= lower && gap.First < end);
+        return new(start, start > from, Pending, missing || WriteFailed, LagSeconds >= MAX_LAG_SECONDS);
     }
 
     private const int MAX_LAG_SECONDS = 60;

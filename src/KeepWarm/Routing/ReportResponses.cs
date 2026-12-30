@@ -71,7 +71,7 @@ internal static class ReportResponses
     {
         var filter = query.Filter(snapshot.Now, window ?? "7d");
         var report = await history.TimelineAsync(filter, token);
-        var completeness = history.Status.Coverage(snapshot.Now, filter.Period.From);
+        var completeness = history.Status.Coverage(snapshot.Now, filter.Period.From, filter.Period.To);
         return new
         {
             filter.Period.From,

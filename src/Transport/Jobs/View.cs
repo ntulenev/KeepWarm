@@ -310,7 +310,7 @@ public static class View
             };
         }).ToArray();
 
-        var completeness = status.Coverage(snapshot.Now, filter.Period.From);
+        var completeness = status.Coverage(snapshot.Now, filter.Period.From, filter.Period.To);
         return new
         {
             snapshot.Now,
@@ -348,7 +348,7 @@ public static class View
         var scheduler = SchedulerHealth.Inspect(snapshot);
 
         var cutoff = status.Policy.Cutoff(snapshot.Now);
-        var completeness = status.Coverage(snapshot.Now, period.From);
+        var completeness = status.Coverage(snapshot.Now, period.From, period.To);
         return new
         {
             instance = snapshot.Instance.Value,
@@ -377,6 +377,7 @@ public static class View
                 status.Pending,
                 status.LagSeconds,
                 status.Dropped,
+                status.Loss.Recovering,
                 status.WriteFailed,
                 status.CleanupFailed,
                 status.LastCleanup,

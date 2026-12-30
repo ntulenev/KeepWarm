@@ -386,7 +386,7 @@ export function mount(doc, root, request, version, readOnly, logout) {
                 groups.append(el("small",p.name + (p.maintenance.active ? " · Maintenance until " :
                     " · Maintenance starts ") + time(p.maintenance.active ? p.maintenance.ends : p.maintenance.starts)));
         }
-        get("message").textContent = h.writeFailed || h.cleanupFailed || h.dropped ?
+        get("message").textContent = h.writeFailed || h.cleanupFailed || h.recovering || state.completeness.missing ?
             "Check history in Settings · " + h.pending + " queued · " + h.dropped + " dropped" : "";
         if (section === "dashboard") report.append(views.metrics(state),
             warmingPanel(doc,state.warming,showRuns),views.timeline(state));
@@ -582,8 +582,8 @@ export function mount(doc, root, request, version, readOnly, logout) {
         },"primary");
         dialog.append(el("h2","Settings"),publicationControl(doc,request),el("h3","History"),
             el("p","One window for all portals. Expired records cannot be restored."),label,info,save,
-            el("h3","History status"),el("p",h.pending + " queued · " + Math.ceil(h.lagSeconds) + " s lag · " + h.dropped + " dropped · " +
-                (h.writeFailed ? "Retrying writes" : "Writer active")),
+            el("h3","History status"),el("p",h.pending + " queued · " + Math.ceil(h.lagSeconds) + " s lag · " + h.dropped + " dropped in total · " +
+                (h.writeFailed ? "Retrying writes" : h.recovering ? "Waiting for a fresh write" : "Writer active")),
             el("p","Last cleanup · " + (h.lastCleanup ? time(h.lastCleanup) : "Pending") +
                 " · " + h.deleted + " deleted" + (h.cleanupFailed ? " · Cleanup failed" : "")));
         const s = state.scheduler;

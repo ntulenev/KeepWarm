@@ -237,8 +237,8 @@ public sealed class TimingTests
         var now = clock.Now;
         Run Sample(long ms, string? error = null)
         {
-            return Run.Create(job, new(Guid.NewGuid()), null, now) with
-            { Finish = now, Result = new(null, error, ms) };
+            return Run.Create(job, new(Guid.NewGuid()), null, now)
+                .Complete(now, new(null, error, ms));
         }
 
         var skip = Run.Create(job, new(Guid.NewGuid()), now, null, "capacity");

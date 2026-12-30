@@ -496,9 +496,6 @@ public sealed class StorageTests
             new("POST", "{}", "application/json"), new("Shop")));
 
     private static Run Event(Definition job, DateTimeOffset end, long ms, string? error = null) =>
-        Run.Create(job, new(Guid.NewGuid()), null, end.AddMilliseconds(-ms)) with
-        {
-            Finish = end,
-            Result = new(error == null ? 200 : 503, error, ms)
-        };
+        Run.Create(job, new(Guid.NewGuid()), null, end.AddMilliseconds(-ms))
+            .Complete(end, new(error == null ? 200 : 503, error, ms));
 }

@@ -17,6 +17,17 @@ internal sealed class TestArchive(IRegistry registry) : ITestArchive
 
     public ImmutableArray<Run> Retained { get; set; } = [];
 
+    public HistoryLoss Loss { get; set; } = HistoryLoss.Empty;
+
+    public Task<HistoryLoss> LossAsync(DateTimeOffset cutoff, CancellationToken token) =>
+        Task.FromResult(Loss);
+
+    public Task SaveLossAsync(HistoryLoss loss, CancellationToken token)
+    {
+        Loss = loss;
+        return Task.CompletedTask;
+    }
+
     public bool Offline { get; set; }
     public List<RunId> Writes { get; } = [];
 

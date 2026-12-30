@@ -1,8 +1,16 @@
 # Release verification
 
 Run the [local release checks](../README.md#verification-and-release) from the repository root.
-Version 1.12.1 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
+Version 1.12.2 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
 All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
+
+## v1.12.2 release checks
+
+The final build passed 217 .NET tests including isolated PostgreSQL integration,
+17 client tests and ten Chromium scenarios. Production coverage reached 95.54% of lines
+and 88.53% of branches. Chromium exercised 156 of 187 bundle functions. The checks
+cover overflow, drain, recovery, loss windows over restart and cleanup, retry status,
+legacy rows without start times, and invalid run transitions.
 
 ## v1.12.1 release checks
 

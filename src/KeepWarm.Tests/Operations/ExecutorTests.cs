@@ -13,6 +13,42 @@ namespace KeepWarm.Tests;
 public sealed class ExecutorTests
 {
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task RetryReportsOnlyItsOwnHeadersAsync(bool headers, bool cancel)
+    {
+        using var stop = new CancellationTokenSource();
+        var calls = 0;
+        using var transport = new StubTransport((_, _) =>
+        {
+            if (++calls == 1)
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            }
+
+            if (cancel)
+            {
+                stop.Cancel();
+            }
+
+            if (!headers)
+            {
+                throw new OperationCanceledException();
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StreamContent(new InterruptedBody())
+            });
+        });
+        var result = await ExecuteAsync(transport, new(retries: 1), token: stop.Token);
+        Assert.Equal(1, result.Retries);
+        Assert.Equal(cancel ? RunError.CANCELLED : RunError.TIMEOUT, result.Error!.Value);
+        Assert.Equal(headers ? 200 : null, result.Code?.Value);
+    }
+
+    [Theory]
     [InlineData(HttpRequestError.NameResolutionError, RunError.DNS, 1)]
     [InlineData(HttpRequestError.ConnectionError, RunError.CONNECTION, 1)]
     [InlineData(HttpRequestError.SecureConnectionError, RunError.TLS, 0)]

@@ -122,9 +122,20 @@ public interface IRegistry
     int Pending { get; }
 
     /// <summary>
-    /// Number of events lost to buffer saturation.
+    /// Current loss evidence, including unflushed drops.
     /// </summary>
-    long Dropped { get; }
+    HistoryLoss Loss { get; }
+
+    /// <summary>
+    /// Installs a checkpoint unless another event was dropped in the meantime.
+    /// </summary>
+    /// <param name="expected">
+    /// Snapshot at the start of the storage operation.
+    /// </param>
+    /// <param name="saved">
+    /// Restored or recovered snapshot.
+    /// </param>
+    void ConfirmLoss(HistoryLoss expected, HistoryLoss saved);
 
     /// <summary>
     /// Replaces a portal window under the scheduling lock.
