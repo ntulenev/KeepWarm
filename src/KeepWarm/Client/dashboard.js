@@ -15,8 +15,9 @@ import { filterJobs, interval, time } from "./format.js";
 /** @typedef {import("./types").EventRow} Run */
 
 /** @param {Document} doc @param {Element} root @param {import("./types").Request} request
- * @param {string} version @param {boolean} readOnly @param {()=>Promise<void>} logout */
-export function mount(doc, root, request, version, readOnly, logout) {
+ * @param {{version:string,readOnly:boolean,loginName:string}} session @param {()=>Promise<void>} logout */
+export function mount(doc, root, request, session, logout) {
+    const {version, readOnly, loginName} = session;
     const {button,el} = elements(doc);
     root.innerHTML = `<aside>
       <div class="brand"><img src="/coil.svg" width="44" height="44" alt="">KeepWarm</div>
@@ -26,6 +27,7 @@ export function mount(doc, root, request, version, readOnly, logout) {
         <a href="#history"><svg viewBox="0 0 20 20"><path d="M2 3v5h5M2 8a8 8 0 1 1 1 7M10 5v6l4 2"/></svg>Run history</a>
       </nav>
       <footer><b id="instance"></b><small id="release"></small>
+        <div class="account">Signed in as <bdi id="login-name"></bdi></div>
         <button id="logout">Sign out</button></footer>
     </aside>
     <main id="workspace">
@@ -43,6 +45,7 @@ export function mount(doc, root, request, version, readOnly, logout) {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const windows = get("windows");
     get("release").textContent = "KeepWarm v" + version;
+    get("login-name").textContent = loginName;
     get("logout").onclick = logout;
     if (readOnly) {
         get("add").remove();

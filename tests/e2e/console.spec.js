@@ -20,14 +20,18 @@ test("Published console persists jobs across restart with a fresh session", asyn
         const login = async () => {
             await page.goto(app.url);
             await expect(page.getByText("Open dashboard")).toBeEnabled();
+            await expect(page.getByText("A little heat for your sleeping apps.",{exact:true})).toBeVisible();
             await page.getByLabel("Login").fill("operator");
             await page.getByLabel("Password",{exact:true}).fill(app.password);
             await page.keyboard.press("Enter");
             await expect(page.getByText("Scheduler active")).toBeVisible();
             await expect(page.locator("#release")).toHaveText("KeepWarm v" + release);
+            await expect(page.locator("footer .account")).toHaveText("Signed in as operator");
         };
         await login();
         await page.getByRole("button",{name:"Close guide"}).click();
+        await page.reload();
+        await expect(page.locator("#login-name")).toHaveText("operator");
         await expect(page.getByText("No scheduled jobs")).toBeVisible();
         await page.getByText("Add your first job").click();
         await page.getByLabel("Name",{exact:true}).fill("Fixture");
@@ -75,6 +79,7 @@ test("Published console persists jobs across restart with a fresh session", asyn
         await login();
         await page.getByText("Sign out").click();
         await expect(page.getByLabel("Login")).toBeVisible();
+        await expect(page.locator("#login-name")).toHaveCount(0);
         const headers = {Authorization:"Bearer " + app.key};
         const jobs = await page.request.get(app.url + "/api/jobs",{headers});
         expect(jobs.status()).toBe(200);

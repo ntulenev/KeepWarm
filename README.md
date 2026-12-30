@@ -548,7 +548,9 @@ Send `Authorization: Bearer <raw-token>` over HTTPS. Agents need no admin login 
 Use a separate
 high-entropy key per agent. Browser clients use the HTTP-only session cookie and `X-CSRF`
 returned by `GET /api/session`. Sign in with `POST /api/session` using `loginName` and `password`,
-then bootstrap again. Sign out with `DELETE /api/session`.
+then bootstrap again. The session returns the signed-in browser user's `loginName` for the
+label beside **Sign out**. It returns `null` without a valid browser session.
+Sign out with `DELETE /api/session`.
 
 Point a Streamable HTTP MCP client supporting a static Authorization header at
 `https://localhost:7443/mcp`. Use a reachable HTTPS URL when the agent runs elsewhere.

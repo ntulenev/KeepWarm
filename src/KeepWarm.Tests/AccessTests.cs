@@ -66,18 +66,22 @@ public sealed class AccessTests
             (await client.GetAsync("/api/dashboard")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,
             (await client.PostAsJsonAsync("/api/session", login)).StatusCode);
-        await BootstrapAsync(client);
+        var guest = await LoadSessionAsync(client);
+        Assert.Null(guest.GetProperty("loginName").GetString());
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await client.PostAsJsonAsync("/api/session",
                 login with { password = "wrong" })).StatusCode);
         _ = (await client.PostAsJsonAsync("/api/session", login)).EnsureSuccessStatusCode();
-        await BootstrapAsync(client);
+        var session = await LoadSessionAsync(client);
+        Assert.Equal(login.loginName, session.GetProperty("loginName").GetString());
         _ = (await client.GetAsync("/api/dashboard")).EnsureSuccessStatusCode();
         _ = (await client.DeleteAsync("/api/session")).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await client.GetAsync("/api/dashboard")).StatusCode);
         client.DefaultRequestHeaders.Authorization = new("Bearer", host.Key);
         _ = (await client.GetAsync("/api/dashboard")).EnsureSuccessStatusCode();
+        var signedOut = await LoadSessionAsync(client);
+        Assert.Null(signedOut.GetProperty("loginName").GetString());
     }
 
     [Fact]
@@ -100,10 +104,13 @@ public sealed class AccessTests
         }
     }
 
-    internal static async Task BootstrapAsync(HttpClient client)
+    internal static Task BootstrapAsync(HttpClient client) => LoadSessionAsync(client);
+
+    private static async Task<JsonElement> LoadSessionAsync(HttpClient client)
     {
         var state = await client.GetFromJsonAsync<JsonElement>("/api/session");
         _ = client.DefaultRequestHeaders.Remove("X-CSRF");
         client.DefaultRequestHeaders.Add("X-CSRF", state.GetProperty("csrf").GetString());
+        return state;
     }
 }
