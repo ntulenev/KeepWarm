@@ -11,6 +11,15 @@ import { time } from "./format.js";
  * @param {import("./types").State} state @param {URLSearchParams} params */
 export function showSettings(doc,dialog,request,dismiss,state,params) {
     const {el,button} = elements(doc);
+    /** @param {string} title @param {boolean} [expanded] */
+    function group(title,expanded = false) {
+        const panel = doc.createElement("details");
+        panel.className = "setting-group";
+        panel.open = expanded;
+        panel.append(el("summary",title));
+        dialog.append(panel);
+        return panel;
+    }
     const h = state.history;
     const label = el("label","Retention in days");
     label.dataset.help = "retention";
@@ -35,18 +44,23 @@ export function showSettings(doc,dialog,request,dismiss,state,params) {
         } catch (e) { info.textContent = e.message; }
         finally { save.disabled = false; }
     },"primary");
-    dialog.append(el("h2","Settings"),publicationControl(doc,request),el("h3","History"),
-        el("p","One window for all portals. Expired records cannot be restored."),label,info,save,
+    dialog.append(el("h2","Settings"),publicationControl(doc,request));
+    const retention = group("History",true);
+    retention.append(el("p","One window for all portals. Expired records cannot be restored."),label,info,save);
+    const s = state.scheduler;
+    const health = group("History and scheduler status",
+        h.writeFailed || h.recovering || h.cleanupFailed || !!s.stalled || !!s.overdue || !s.responsive);
+    health.append(
         el("h3","History status"),el("p",h.pending + " queued · " + Math.ceil(h.lagSeconds) + " s lag · " + h.dropped + " dropped in total · " +
             (h.writeFailed ? "Retrying writes" : h.recovering ? "Waiting for a fresh write" : "Writer active")),
         el("p","Last cleanup · " + (h.lastCleanup ? time(h.lastCleanup) : "Pending") +
             " · " + h.deleted + " deleted" + (h.cleanupFailed ? " · Cleanup failed" : "")));
-    const s = state.scheduler;
-    dialog.append(el("h3","Scheduler"),el("p",s.active + " active · " + s.overdue + " overdue · " +
+    health.append(el("h3","Scheduler"),el("p",s.active + " active · " + s.overdue + " overdue · " +
         s.stalled + " stalled"),el("small","Recent 5 min · " + s.missed + " missed slots · " +
             s.peakDelayMs + " ms peak dispatch delay"));
-    dialog.append(riskSettings(doc,request,dismiss));
-    showAlerts(doc,dialog,request,dismiss);
-    showMaintenance(doc,dialog,request,dismiss,state,params);
-    showChanges(doc,dialog,request,state);
+    group("Upcoming risks").append(riskSettings(doc,request,dismiss));
+    showAlerts(doc,group("Failure and recovery alerts"),request,dismiss,days,h.days);
+    if (state.portals.length || state.emptyCalendars.length)
+        showMaintenance(doc,group("Portal maintenance"),request,dismiss,state,params);
+    showChanges(doc,group("Change log"),request,state);
 }

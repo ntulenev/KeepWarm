@@ -4,6 +4,13 @@
 
 Run the [local release checks](development.md#verification-and-release) from the repository root.
 
+## v1.18.3 release checks
+
+All 269 .NET tests, 17 client tests and 14 browser tests passed. Production coverage
+reached 95.26% of lines and 89.06% of branches. Checks included keyboard navigation,
+Pip opening a collapsed section, draft preservation, estimates for one and three failures,
+and weekly coverage warnings on both sides of the eight-day boundary.
+
 ## v1.18.2 release checks
 
 All 269 .NET tests, 17 client tests and 14 browser tests passed. Production coverage

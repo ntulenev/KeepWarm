@@ -127,7 +127,7 @@ internal static class Jobs
             return Results.Ok(View.Event(run, !snapshot.Jobs.Any(j => j.Job.Id == run.JobId)));
         });
         _ = app.MapGet("/api/settings/alerts", async (IPortalSettings settings, IChannelDiagnostics delivery,
-            CancellationToken token) =>
+            ISchedules schedules, CancellationToken token) =>
         {
             var rule = await settings.AlertsAsync(token);
             return Results.Ok(new
@@ -141,7 +141,9 @@ internal static class Jobs
                 rule.Daily,
                 rule.Weekly,
                 rule.Missed,
-                rule.Resumed
+                rule.Resumed,
+                intervals = schedules.Read().Jobs.Where(j => j.Job.Spec.Enabled)
+                    .Select(j => j.Job.Spec.Interval.Seconds).Distinct().Order().ToArray()
             });
         });
         _ = app.MapPost("/api/settings/notifications/test", async (ChannelTest input, IChannelDiagnostics delivery,

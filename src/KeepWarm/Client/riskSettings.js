@@ -7,7 +7,7 @@ export function riskSettings(doc,request,dismiss) {
     const section = el("section","","risk-settings");
     const status = el("small","Loading thresholds…");
     status.setAttribute("role","status");
-    section.append(el("h3","Upcoming risks"),status);
+    section.append(status);
     request("settings/risks").then(policy => {
         /** @param {string} title @param {number} value @param {number} min @param {number} max */
         function number(title,value,min,max) {

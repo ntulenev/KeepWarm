@@ -69,7 +69,24 @@ test("Private risk warnings use retained history and audited settings across res
         await expect(page.locator("dialog")).toContainText("TLS expiry UTC");
         await expect(page.locator("dialog")).toContainText("Earlier median");
         await button("Close").click();
+        await page.route("**/api/settings/alerts",async route => {
+            const response = await route.fetch();
+            const rules = await response.json();
+            expect(rules.intervals).toEqual([600]);
+            await route.fulfill({response,json:{...rules,weekly:true,configured:true}});
+        },{times:1});
         await button("Settings").click();
+        const retention = page.getByLabel("Retention in days");
+        await expect(page.locator("p.retention-note")).toBeVisible();
+        await retention.fill("8");
+        await expect(page.locator("p.retention-note")).toBeHidden();
+        const alerts = page.getByText("Failure and recovery alerts",{exact:true});
+        await alerts.click();
+        await expect(page.locator(".alert-rule .retention-note")).toContainText("8 days");
+        await page.getByLabel("Weekly summary",{exact:false}).uncheck();
+        await expect(page.locator(".alert-rule .retention-note")).toBeHidden();
+        await alerts.click();
+        await page.getByText("Upcoming risks",{exact:true}).click();
         await checkThresholdLayout(page);
         const urgent = page.getByLabel("TLS urgent (days)");
         await urgent.fill("30");

@@ -26,6 +26,7 @@ test("Portal calendar previews, skips, authorizes agents and announces only opte
     const button = name => page.getByRole("button",{name,exact:true});
     const settings = async () => {
         await button("Settings").click();
+        await page.getByText("Portal maintenance",{exact:true}).click();
         await page.getByText(/^Recurring maintenance/).click();
     };
     try {
@@ -88,6 +89,7 @@ test("Portal calendar previews, skips, authorizes agents and announces only opte
         const skip = {portal,revision:2,start:saved.upcoming[0].starts};
         expect((await mcp("maintenance_command",{action:"skip",skip})).code).toBe("stale");
         await button("Settings").click();
+        await page.getByText("Portal maintenance",{exact:true}).click();
         await page.getByText("Schedule a one-off window").click();
         const today = new Date();
         const stamp = hours => new Date(+today+hours*3600000).toISOString().slice(0,16);
@@ -159,10 +161,12 @@ test("Empty portals keep manageable calendars and warn the next job", async ({pa
         await page.keyboard.press("Escape");
         page.on("dialog",dialog => dialog.accept());
         await button("Settings").click();
+        await page.getByText("Portal maintenance",{exact:true}).click();
         await expect(page.getByLabel("Maintenance portal")).toContainText("Shop · No jobs");
         await button("Disable schedule").click();
         await expect.poll(async () => (await read()).series[0].enabled).toBe(false);
         await button("Settings").click();
+        await page.getByText("Portal maintenance",{exact:true}).click();
         await button("End maintenance").click();
         await expect.poll(async () => (await read()).windows).toHaveLength(0);
         expect(await (await page.request.get(api+"jobs",{headers})).json()).toEqual([]);

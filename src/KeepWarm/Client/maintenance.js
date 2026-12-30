@@ -6,7 +6,6 @@ import { recurring, range } from "./recurring.js";
  * @param {import("./types").State} state @param {URLSearchParams} params */
 export function showMaintenance(doc,dialog,request,dismiss,state,params) {
     const empty = state.emptyCalendars;
-    if (!state.portals.length && !empty.length) return;
     const {el,button} = elements(doc);
     const portals = doc.createElement("select");
     portals.ariaLabel = "Maintenance portal";
@@ -15,7 +14,7 @@ export function showMaintenance(doc,dialog,request,dismiss,state,params) {
     const selected = params.get("portal");
     if (selected && (empty.includes(selected) || state.portals.some(p => p.name === selected))) portals.value = selected;
     const panel = el("section","","maintenance-panel");
-    dialog.append(el("h3","Portal maintenance"),el("p","Scheduled slots are skipped. Manual runs remain available."),
+    dialog.append(el("p","Scheduled slots are skipped. Manual runs remain available."),
         portals,panel);
     async function read() {
         const portal = portals.value;
