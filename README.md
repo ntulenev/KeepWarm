@@ -585,6 +585,13 @@ npm run test:e2e
 dotnet restore src/KeepWarm.slnx
 ```
 
+The shared [Roslyn analyzers](src/Analyzers) run during normal builds. They check service
+and transport boundaries, named results, business values, immutable snapshots, domain
+dependencies and use of the service clock. The business value rule recognizes known names
+and types. Review new concepts when changing application or storage contracts.
+After building the solution, `./build/Verify-Rules.ps1 -NoDependencies` can reuse the
+compiled project references for the positive and negative compiler probes.
+
 After a successful coverage run, `Test-Coverage.ps1` checks the newest report for at least
 90% line and 85% branch coverage across production .NET assemblies. Pass `-Report` with
 a Cobertura file path to check a specific run. Browser and Node tests run separately.

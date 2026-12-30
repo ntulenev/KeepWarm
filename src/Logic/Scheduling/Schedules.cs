@@ -49,7 +49,7 @@ public sealed class Schedules : ISchedules, IDisposable
         {
             if (ids.Count == 0 && jobs.Length >= _limits.Jobs)
             {
-                throw new RejectedException("limit");
+                throw new RejectedException(RejectionCode.Limit);
             }
 
             Validate(jobs, ids.Count == 1 ? ids[0] : null, draft);
@@ -72,11 +72,6 @@ public sealed class Schedules : ISchedules, IDisposable
         await _gate.WaitAsync(token);
         try
         {
-            if (change.Id != null && change.Expected == null)
-            {
-                throw new RejectedException("revision_required");
-            }
-
             var snapshot = Read();
             var now = snapshot.Now;
             if (_approvals.Previous(change, now) is { } previous)
@@ -91,24 +86,24 @@ public sealed class Schedules : ISchedules, IDisposable
             {
                 if (prior == null)
                 {
-                    throw new RejectedException("missing");
+                    throw new RejectedException(RejectionCode.Missing);
                 }
 
                 if (change.Expected != prior.Revision)
                 {
-                    throw new RejectedException("stale");
+                    throw new RejectedException(RejectionCode.Stale);
                 }
             }
             else if (jobs.Length >= _limits.Jobs)
             {
-                throw new RejectedException("limit");
+                throw new RejectedException(RejectionCode.Limit);
             }
 
             if (change.Action.Value == "remove" && prior != null)
             {
                 if (prior.Spec.Enabled || view!.Active != null)
                 {
-                    throw new RejectedException("pause_and_wait");
+                    throw new RejectedException(RejectionCode.PauseAndWait);
                 }
 
                 _approvals.Require(change, prior.Spec, now);
@@ -123,7 +118,7 @@ public sealed class Schedules : ISchedules, IDisposable
                     prior.Spec with { Enabled = false },
                 "resume" when prior is { Spec.Enabled: false } =>
                     prior.Spec with { Enabled = true },
-                _ => throw new RejectedException("conflict")
+                _ => throw new RejectedException(RejectionCode.Conflict)
             };
             if (change.Action.Value != "pause")
             {
@@ -138,7 +133,7 @@ public sealed class Schedules : ISchedules, IDisposable
             if (change.Action.Value == "run")
             {
                 var claim = _registry.Dispatch(prior!.Id)
-                    ?? throw new RejectedException("busy");
+                    ?? throw new RejectedException(RejectionCode.Busy);
                 return _approvals.Remember(change, claim.Id, now);
             }
             var next = new Definition(change.Id ?? new(Guid.NewGuid()),
@@ -181,7 +176,7 @@ public sealed class Schedules : ISchedules, IDisposable
             var current = Read().Jobs;
             if (specs.Length == 0 || specs.Length > _limits.Jobs - current.Length)
             {
-                throw new RejectedException("limit");
+                throw new RejectedException(RejectionCode.Limit);
             }
 
             var names = current.Select(j => j.Job.Spec.Name.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -203,7 +198,7 @@ public sealed class Schedules : ISchedules, IDisposable
 
             if (!await _storage.ImportAsync(batch, actor, token))
             {
-                throw new RejectedException("conflict");
+                throw new RejectedException(RejectionCode.Conflict);
             }
 
             foreach (var job in batch)
@@ -247,7 +242,7 @@ public sealed class Schedules : ISchedules, IDisposable
             if (!await _storage.CommitAsync(prior, next, change.ActorLabel,
                 new(change.Action.Value), token))
             {
-                throw new RejectedException("conflict");
+                throw new RejectedException(RejectionCode.Conflict);
             }
 
             _registry.Publish(next?.Id ?? prior!.Id, next);

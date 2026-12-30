@@ -65,18 +65,8 @@ internal sealed class Notifier(INotificationOutbox archive, IDelivery channels,
     /// </returns>
     internal Task<bool> SendAsync(Notice notice, CancellationToken token)
     {
-        var origin = options.Value.ConsoleOrigin?.GetLeftPart(UriPartial.Authority);
-        var history = origin + "/#history?detail=run&id=" + notice.EventId.Value;
-        var text = $"KeepWarm {notice.Kind.Value} · {notice.Portal.Value} · job {notice.JobId.Value} · {notice.Time:u}";
-        return channels.SendAsync(origin == null ? text : text + " " + history, new
-        {
-            eventId = notice.EventId.Value,
-            jobId = notice.JobId.Value,
-            portal = notice.Portal.Value,
-            kind = notice.Kind.Value,
-            notice.Time,
-            history
-        }, new(new(notice.EventId.Value.ToString()), notice.Kind, notice.Time), token);
+        var message = DeliveryMessage.Incident(notice, options.Value.ConsoleOrigin);
+        return channels.SendAsync(message, token);
     }
 
     private static readonly TimeSpan _poll = TimeSpan.FromSeconds(2);

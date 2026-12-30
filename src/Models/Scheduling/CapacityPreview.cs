@@ -122,7 +122,7 @@ public sealed record CapacityPreview(int Workers, int Free, int StaggerSeconds,
             if (!jobs.TryGetValue(id, out var current) || !selected.Add(id) ||
                 (draft == null && current.Job.Spec.Enabled))
             {
-                throw new RejectedException("conflict");
+                throw new RejectedException(RejectionCode.Conflict);
             }
 
             var spec = (draft ?? current.Job.Spec) with { Enabled = true };

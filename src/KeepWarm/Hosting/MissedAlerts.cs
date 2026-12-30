@@ -107,15 +107,8 @@ internal sealed class MissedAlerts(ISchedules service, IHistory history, IMissed
                 continue;
             }
 
-            var text = $"KeepWarm missed checks · {portal.Key.Value} · {jobIds.Length} affected · {state.Now:u}";
-            _ = await delivery.SendAsync(text, new
-            {
-                eventId = item.Key.Value,
-                kind = item.Kind.Value,
-                item.Time,
-                portal = portal.Key.Value,
-                jobIds = jobIds.Select(id => id.Value)
-            }, item, token);
+            var message = DeliveryMessage.Missed(item, portal.Key, jobIds);
+            _ = await delivery.SendAsync(message, token);
         }
     }
 

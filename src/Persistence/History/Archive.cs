@@ -515,7 +515,7 @@ public sealed class Archive : IArchive
         await using var reader = await query.ExecuteReaderAsync(token);
         if (!await reader.ReadAsync(token))
         {
-            throw new RejectedException("stale");
+            throw new RejectedException(RejectionCode.Stale);
         }
 
         return new(new((int)reader["metrics_retention_days"]), Timestamp(reader, "coverage_start")!.Value,

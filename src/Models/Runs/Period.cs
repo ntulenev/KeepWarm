@@ -3,20 +3,82 @@ namespace KeepWarm.Models;
 /// <summary>
 /// Half-open reporting range ending at the shared UTC cutoff.
 /// </summary>
-/// <param name="From">
-/// Inclusive lower bound.
-/// </param>
-/// <param name="To">
-/// Exclusive upper bound.
-/// </param>
-/// <param name="Step">
-/// Chart bucket width.
-/// </param>
-public sealed record Period(
-    DateTimeOffset From,
-    DateTimeOffset To,
-    TimeSpan Step)
+public sealed record Period
 {
+    /// <summary>
+    /// Validates a nonempty reporting window and a whole-second bucket width.
+    /// </summary>
+    /// <param name="from">
+    /// Inclusive start.
+    /// </param>
+    /// <param name="to">
+    /// Exclusive end.
+    /// </param>
+    /// <param name="step">
+    /// Chart bucket width.
+    /// </param>
+    public Period(DateTimeOffset from, DateTimeOffset to, TimeSpan step)
+        : this(from, to, step, false)
+    {
+        if (from >= to || (to - from).TotalDays > MAX_DAYS ||
+            (to - from) / step > MAX_BUCKETS)
+        {
+            throw new InvalidFieldException("from", "Choose a positive, bounded chart range.");
+        }
+    }
+
+    private Period(DateTimeOffset from, DateTimeOffset to, TimeSpan step, bool lookup)
+    {
+        if (from > to || step.Ticks < TimeSpan.TicksPerSecond ||
+            step.Ticks % TimeSpan.TicksPerSecond != 0 || step.TotalSeconds > int.MaxValue)
+        {
+            throw new InvalidFieldException("period", "Invalid range or chart step.");
+        }
+
+        From = from.ToUniversalTime();
+        To = to.ToUniversalTime();
+        Step = step;
+        IsLookup = lookup;
+    }
+
+    /// <summary>
+    /// Creates a direct event lookup across retained history.
+    /// </summary>
+    /// <param name="now">
+    /// Exclusive upper bound.
+    /// </param>
+    public static Period Lookup(DateTimeOffset now) =>
+        new(DateTimeOffset.UnixEpoch, now, TimeSpan.FromDays(1), true);
+
+    /// <summary>
+    /// Intersects the range with retention, allowing an empty intersection.
+    /// </summary>
+    /// <param name="cutoff">
+    /// Earliest retained instant.
+    /// </param>
+    public Period RetainedFrom(DateTimeOffset cutoff) =>
+        cutoff <= From ? this : new(cutoff < To ? cutoff : To, To, Step, IsLookup);
+
+    /// <summary>
+    /// Inclusive UTC start.
+    /// </summary>
+    public DateTimeOffset From { get; }
+
+    /// <summary>
+    /// Exclusive UTC end.
+    /// </summary>
+    public DateTimeOffset To { get; }
+
+    /// <summary>
+    /// Width of a chart bucket.
+    /// </summary>
+    public TimeSpan Step { get; }
+
+    /// <summary>
+    /// Whether a single event identifier is required.
+    /// </summary>
+    internal bool IsLookup { get; }
+
     /// <summary>
     /// Builds a supported reporting window.
     /// </summary>
@@ -62,13 +124,12 @@ public sealed record Period(
     /// </returns>
     public static Period Custom(DateTimeOffset from, DateTimeOffset to)
     {
-        const int maxBuckets = 168;
         if (from >= to || (to - from).TotalDays > MAX_DAYS)
         {
             throw new InvalidFieldException("from", "Choose a positive range up to 365 days.");
         }
 
-        var minutes = Math.Max(1, Math.Ceiling((to - from).TotalMinutes / maxBuckets));
+        var minutes = Math.Max(1, Math.Ceiling((to - from).TotalMinutes / MAX_BUCKETS));
         return new(from.ToUniversalTime(), to.ToUniversalTime(), TimeSpan.FromMinutes(minutes));
     }
 
@@ -87,5 +148,6 @@ public sealed record Period(
         return run.Time >= From && run.Time < To;
     }
 
+    private const int MAX_BUCKETS = 168;
     private const int MAX_DAYS = 365;
 }

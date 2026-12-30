@@ -121,7 +121,7 @@ public sealed class Postgres : IStorage
             _ = command.Parameters.AddWithValue("timeout", after.Spec.Timeout.Seconds);
             _ = command.Parameters.AddWithValue("portal", after.Spec.Portal.Value);
             var checks = after.Spec.Checks;
-            _ = command.Parameters.AddWithValue("status", (object?)checks.ExpectedCode ?? DBNull.Value);
+            _ = command.Parameters.AddWithValue("status", (object?)checks.ExpectedCode?.Value ?? DBNull.Value);
             _ = command.Parameters.AddWithValue("contains", (object?)checks.Contains ?? DBNull.Value);
             _ = command.Parameters.AddWithValue("path", (object?)checks.JsonPath ?? DBNull.Value);
             _ = command.Parameters.AddWithValue("value", (object?)checks.JsonValue ?? DBNull.Value);

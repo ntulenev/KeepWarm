@@ -1,5 +1,4 @@
 using KeepWarm.Abstractions.Application;
-using KeepWarm.Models;
 
 namespace KeepWarm.Outbound;
 
@@ -16,14 +15,8 @@ internal interface IDelivery : IChannelDiagnostics
     /// <summary>
     /// Delivers one redacted message to all configured recipients.
     /// </summary>
-    /// <param name="text">
-    /// Plain text for people.
-    /// </param>
-    /// <param name="payload">
-    /// Webhook envelope.
-    /// </param>
-    /// <param name="item">
-    /// Unique message key.
+    /// <param name="message">
+    /// Typed message with its receipt identity and redacted content.
     /// </param>
     /// <param name="token">
     /// Host cancellation.
@@ -31,5 +24,5 @@ internal interface IDelivery : IChannelDiagnostics
     /// <returns>
     /// Success for every selected channel.
     /// </returns>
-    Task<bool> SendAsync(string text, object payload, DeliveryEvent item, CancellationToken token);
+    Task<bool> SendAsync(DeliveryMessage message, CancellationToken token);
 }

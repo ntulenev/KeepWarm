@@ -23,7 +23,12 @@ public sealed class StreakTests
         var health = new Health(definition.Id, run, now, null, []);
         var other = new JobId(Guid.NewGuid());
         _ = Assert.Throws<ArgumentException>(() => job.Restore(health with { Job = other }));
-        _ = Assert.Throws<ArgumentException>(() => job.Restore(health with { Latest = run with { JobId = other } }));
+        var otherRun = Run.Create(new(other, definition.Revision, spec), run.Id, null, now) with
+        {
+            Finish = now,
+            Result = run.Result
+        };
+        _ = Assert.Throws<ArgumentException>(() => job.Restore(health with { Latest = otherRun }));
         _ = Assert.Throws<ArgumentException>(() => job.Restore(health with { Latest = null }));
         _ = Assert.Throws<ArgumentException>(() => job.Restore(health with { FailureTicks = default }));
         Assert.Null(job.State.Latest);

@@ -1,8 +1,28 @@
 # Release verification
 
 Run the [local release checks](../README.md#verification-and-release) from the repository root.
-Version 1.11.1 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
+Version 1.12.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
 All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
+
+## v1.12.0 release checks
+
+The Release run passed 202 .NET tests including isolated PostgreSQL integration,
+17 Node tests and ten Chromium scenarios. Chromium ran 156 of 187 (83.42%)
+reported functions in the published bundle.
+
+| Release | .NET tests | Regression checks |
+| --- | ---: | --- |
+| v1.11.2 | 175 | Route service lookups, factory resolution, shared DI instances and nested response projections |
+| v1.11.3 | 181 | Typed history, query-free URLs, response status bounds and legacy delivery outcomes |
+| v1.11.4 | 182 | Immutable snapshots and policy isolation after mutating host, origin and range arrays |
+| v1.11.5 | 184 | Core dependencies, controlled request deadlines and diagnostic timestamps |
+| v1.12.0 | 202 | Command shape, revision checks, record copies, empty retention windows and independent channel receipts |
+
+The [compiler probes](../build/Verify-Rules.ps1) exercise the 15 build rules. They
+include accepted examples and intentional violations. KW012 checks known business
+names and primitive signatures. A separate recursive test follows model properties
+reachable from application and repository contracts. Adding a new business concept
+still requires deciding which values belong in a dedicated type.
 
 ## v1.11.1 release checks
 
@@ -160,6 +180,11 @@ production assemblies. The local thresholds are 90% of lines and 85% of branches
 
 | Release | Production lines | Production branches | Skipped tests |
 | --- | ---: | ---: | ---: |
+| v1.12.0 | 4,005 / 4,189 (95.61%) | 2,363 / 2,680 (88.17%) | 0 |
+| v1.11.5 | 3,828 / 4,007 (95.53%) | 2,279 / 2,584 (88.20%) | 0 |
+| v1.11.4 | 3,828 / 4,007 (95.53%) | 2,279 / 2,584 (88.20%) | 0 |
+| v1.11.3 | 3,822 / 4,001 (95.53%) | 2,269 / 2,574 (88.15%) | 0 |
+| v1.11.2 | 3,730 / 3,919 (95.18%) | 2,095 / 2,337 (89.64%) | 0 |
 | v1.11.1 | 3,721 / 3,903 (95.34%) | 2,095 / 2,335 (89.72%) | 0 |
 | v1.11.0 | 3,713 / 3,895 (95.33%) | 2,095 / 2,335 (89.72%) | 0 |
 | v1.10.0 | 3,549 / 3,732 (95.10%) | 2,026 / 2,261 (89.61%) | 0 |
@@ -184,6 +209,18 @@ adapters in the instrumented test process.
 ## Reporting for 10 to 20 sites
 
 One scheduled check per site every ten minutes produces 1,008 events per site in seven days.
+
+For v1.12.0, the local benchmark loaded 10,080 and 20,160 events. Each measurement
+covers 40 warm reads while other checks ran. These figures describe this machine
+and test run. At each load, the cold public dashboard served 40 concurrent reads
+with **two metric queries in total**.
+
+| v1.12.0 | Metric SELECTs per read | 10 sites, median / p95 (ms) | 20 sites, median / p95 (ms) |
+| --- | ---: | ---: | ---: |
+| Dashboard | 2 | 27.24 / 39.88 | 63.46 / 75.67 |
+| Jobs | 1 | 14.50 / 22.85 | 28.43 / 57.19 |
+| Run history | 1 | 14.02 / 18.59 | 22.23 / 26.69 |
+| MCP weekly summary | 1 | 12.94 / 15.86 | 19.34 / 25.94 |
 
 For v1.11.0, `node tests/e2e/reporting.js` starts with a cold public report and issues
 40 concurrent anonymous requests. At both 10 and 20 sites, PostgreSQL executed **two

@@ -6,10 +6,10 @@ namespace KeepWarm.Models;
 /// <param name="code">
 /// Stable failure category.
 /// </param>
-public sealed class RejectedException(string code) : Exception(code)
+public sealed class RejectedException(RejectionCode code) : Exception(code?.Value)
 {
     /// <summary>
     /// Machine-readable failure category.
     /// </summary>
-    public string Code { get; } = code;
+    public RejectionCode Code { get; } = code ?? throw new ArgumentNullException(nameof(code));
 }

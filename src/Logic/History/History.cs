@@ -167,12 +167,12 @@ public sealed class History : IHistoryBackend, IDisposable
         {
             if (_policy.Days != expected)
             {
-                throw new RejectedException("stale");
+                throw new RejectedException(RejectionCode.Stale);
             }
 
             if (days.Value < expected.Value && !confirmed)
             {
-                throw new RejectedException("confirm_retention");
+                throw new RejectedException(RejectionCode.ConfirmRetention);
             }
 
             _policy = await _archive.ChangeAsync(days, expected, _policy.Boundary(days, _clock.GetUtcNow()), actor, token);
@@ -237,12 +237,26 @@ public sealed class History : IHistoryBackend, IDisposable
     }
 
     /// <inheritdoc/>
-    public Task<Report> ReportAsync(HistoryFilter filter, IReadOnlyList<JobId> jobs,
-        CancellationToken token)
+    public async Task<SummaryReport> ReportAsync(Snapshot snapshot, HistoryFilter filter,
+        bool comparable, CancellationToken token)
     {
+        ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(filter);
+        var visible = filter.VisibleJobs(snapshot).ToArray();
+        if (comparable)
+        {
+            if (filter.Job == null || visible.Length != 1)
+            {
+                throw new InvalidFieldException("jobId", "Choose a current job.");
+            }
+
+            filter = filter with { MinRevision = visible[0].Job.HealthSince };
+        }
+
         var cutoff = _policy.Cutoff(_clock.GetUtcNow());
-        return _archive.MeasureAsync(Restrict(filter, cutoff), cutoff, jobs, token);
+        var data = await _archive.MeasureAsync(Restrict(filter, cutoff), cutoff,
+            [.. visible.Select(j => j.Job.Id)], token);
+        return new(filter, data, Status);
     }
 
     /// <inheritdoc/>
@@ -269,7 +283,7 @@ public sealed class History : IHistoryBackend, IDisposable
 
     private static HistoryFilter Restrict(HistoryFilter filter, DateTimeOffset cutoff) =>
         filter.Period.From < cutoff
-            ? filter with { Period = filter.Period with { From = cutoff } } : filter;
+            ? filter with { Period = filter.Period.RetainedFrom(cutoff) } : filter;
 
     private void Fill(List<Run> batch, int size)
     {

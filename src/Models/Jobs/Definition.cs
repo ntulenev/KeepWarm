@@ -17,15 +17,51 @@ public sealed record Definition(
     Revision Revision,
     JobSpec Spec)
 {
+    private static Revision RequireVersion(Revision version) =>
+        version.Value > 0 ? version :
+            throw new InvalidFieldException("revision", "Use a committed revision.");
+
+    /// <summary>
+    /// Nonempty schedule identity.
+    /// </summary>
+    public JobId Id { get; } = Id.Value != Guid.Empty ? Id :
+        throw new InvalidFieldException("jobId", "Choose a valid job.");
+
+    /// <summary>
+    /// Current committed revision.
+    /// </summary>
+    public Revision Revision
+    {
+        get;
+        init => field = RequireVersion(value);
+    } = RequireVersion(Revision);
+
+    /// <summary>
+    /// Validated request settings.
+    /// </summary>
+    public JobSpec Spec
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(value));
+    } = Spec ?? throw new ArgumentNullException(nameof(Spec));
+
     /// <summary>
     /// Earliest revision with comparable health results.
     /// </summary>
-    public Revision HealthSince { get; init; } = Revision;
+    public Revision HealthSince
+    {
+        get;
+        init => field = RequireVersion(value);
+    } = Revision;
 
     /// <summary>
     /// First revision of the current scheduling period.
     /// </summary>
-    public Revision CadenceSince { get; init; } = new(1);
+    public Revision CadenceSince
+    {
+        get;
+        init => field = RequireVersion(value);
+    } = new(1);
 
     /// <summary>
     /// First due slot after enabling or rescheduling, if known.

@@ -72,7 +72,7 @@ public sealed class TimingTests
         Assert.Equal(clock.Now.AddDays(-2), preview.Cutoff);
         var error = await Assert.ThrowsAsync<RejectedException>(() =>
             history.SetAsync(new(2), new(7), false, AuditActor.System, cancellation));
-        Assert.Equal("confirm_retention", error.Code);
+        Assert.Equal("confirm_retention", error.Code.Value);
         _ = await history.SetAsync(new(2), new(7), true, AuditActor.System, cancellation);
         _ = await Assert.ThrowsAsync<RejectedException>(() => history.SetAsync(new(1), new(7), true, AuditActor.System, cancellation));
         var increased = await history.SetAsync(new(30), new(2), false, AuditActor.System, cancellation);

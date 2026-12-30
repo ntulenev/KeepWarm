@@ -31,6 +31,7 @@ public sealed class CompositionTests
         Assert.False(typeof(IScheduler).IsAssignableFrom(commands.GetType()));
         Assert.Same(services.GetRequiredService<IPolicy>(), services.GetRequiredService<IConnector>());
         Assert.Same(services.GetRequiredService<IHistory>(), services.GetRequiredService<IMetricPipeline>());
+        Assert.Same(services.GetRequiredService<IHistory>(), services.GetRequiredService<IHistoryReader>());
         Assert.Same(services.GetRequiredService<IPortalStore>(), services.GetRequiredService<INotificationOutbox>());
         Assert.Same(services.GetRequiredService<IPortalStore>(), services.GetRequiredService<IReceipts>());
         _ = Assert.Throws<InvalidOperationException>(services.GetRequiredService<IExecutor>);
@@ -54,7 +55,7 @@ public sealed class CompositionTests
         await settings.InitializeAsync(token);
         Assert.False(settings.Configured);
         var rejected = await Assert.ThrowsAsync<RejectedException>(() => settings.AlertsAsync(new(true, new(3)), AuditActor.System, token));
-        Assert.Equal("webhook_missing", rejected.Code);
+        Assert.Equal("webhook_missing", rejected.Code.Value);
         _ = await Assert.ThrowsAsync<InvalidFieldException>(() => settings.AlertsAsync(new(false, new(0)), AuditActor.System, token));
         await settings.AlertsAsync(new(false, new(3)), AuditActor.System, token);
         Assert.False((await settings.AlertsAsync(token)).Enabled);

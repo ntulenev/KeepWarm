@@ -113,6 +113,7 @@ internal interface IResultProbe
     Task<string> LookupAsync(Guid id); // expect KW012
     void Authenticate(string login); // expect KW012
     Task<IReadOnlyList<Dictionary<string, int>>> GroupAsync(); // expect KW012
+    Task<IReadOnlyDictionary<long, KeepWarm.Models.JobName>> RawKeysAsync(); // expect KW012
     int Timeout { get; } // expect KW012
     Task<List<KeepWarm.Models.JobId>> MutableAsync(); // expect KW013
     static object Factory(IServiceProvider provider) =>
@@ -177,6 +178,7 @@ internal interface IMetricProbe
     Task<ImmutableDictionary<JobId, JobName>> ReadAsync(CancellationToken token);
     Task<long> CountAsync(DateTimeOffset from, bool enabled);
     int Pending { get; }
+    Task<IReadOnlyDictionary<JobId, long>> CountsAsync(CancellationToken token);
 }
 '@ @()
 Test-RuleProbe 'KeepWarm' @'
@@ -214,6 +216,7 @@ internal sealed class Probe
     {
         _ = DateTimeOffset.UtcNow; // expect KW015
         _ = DateTime.Now; // expect KW015
+        _ = TimeProvider.System.GetUtcNow(); // expect KW015
         _ = Task.Delay(TimeSpan.Zero); // expect KW015
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1)); // expect KW015
         using var timeout = new CancellationTokenSource(TimeSpan.Zero); // expect KW015

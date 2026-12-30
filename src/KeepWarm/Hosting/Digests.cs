@@ -79,23 +79,8 @@ internal sealed class Digests(INotificationOutbox archive, IHistory history,
         var counts = report.Statistics;
         var state = history.Status;
         var partial = state.Coverage(now, period.From).Partial;
-        var kind = cadence.Value;
-        var text = $"KeepWarm {kind} to {end:u} · {counts.Success} passed · {counts.Failed} failed · " +
-            $"{counts.Skipped} skipped · {counts.Cancelled} cancelled" + (partial ? " · partial coverage" : "");
-        var sent = await channels.SendAsync(text, new
-        {
-            kind,
-            period.From,
-            period.To,
-            partial,
-            counts.Success,
-            counts.Failed,
-            counts.Skipped,
-            counts.Cancelled,
-            counts.Rate,
-            counts.Average,
-            counts.P95
-        }, new(new($"{kind}-{end:yyyyMMdd}"), new(kind), end), token);
+        var message = DeliveryMessage.Digest(cadence, period, counts, partial);
+        var sent = await channels.SendAsync(message, token);
         await archive.RecordAsync(cadence, end, sent, token);
     }
 }

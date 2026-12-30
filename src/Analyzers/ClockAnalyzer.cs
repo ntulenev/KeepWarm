@@ -39,7 +39,8 @@ public sealed class ClockAnalyzer : DiagnosticAnalyzer
     {
         var uncontrolled = context.Operation switch
         {
-            IPropertyReferenceOperation property => DirectClock(property.Property),
+            IPropertyReferenceOperation property => DirectClock(property.Property,
+                context.ContainingSymbol.ContainingType),
             IInvocationOperation call => Uncontrolled(call.TargetMethod),
             IObjectCreationOperation { Constructor: { } constructor } =>
                 Uncontrolled(constructor),
@@ -52,10 +53,18 @@ public sealed class ClockAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static bool DirectClock(IPropertySymbol property) =>
-        property.Name is "Now" or "UtcNow" or "Today" &&
-        property.ContainingType.ToDisplayString() is "System.DateTime" or
-            "System.DateTimeOffset";
+    private static bool DirectClock(IPropertySymbol property, INamedTypeSymbol? owner)
+    {
+        if (property.Name == "System" &&
+            property.ContainingType.ToDisplayString() == "System.TimeProvider")
+        {
+            return owner?.ToDisplayString() != "KeepWarm.Hosting.Composition";
+        }
+
+        return property.Name is "Now" or "UtcNow" or "Today" &&
+            property.ContainingType.ToDisplayString() is "System.DateTime" or
+                "System.DateTimeOffset";
+    }
 
     private static bool Uncontrolled(IMethodSymbol method)
     {

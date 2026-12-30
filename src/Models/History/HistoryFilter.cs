@@ -57,6 +57,36 @@ public sealed record HistoryFilter(
             (Portal == null || j.Job.Spec.Portal == Portal));
     }
 
+    private static Period Validate(Period period, RunId? run)
+    {
+        ArgumentNullException.ThrowIfNull(period);
+        if (period.IsLookup && run == null)
+        {
+            throw new InvalidFieldException("runId", "Choose a run for a direct lookup.");
+        }
+
+        return period;
+    }
+
+    /// <summary>
+    /// Validated range for this selection.
+    /// </summary>
+    public Period Period
+    {
+        get;
+        init => field = Validate(value, Run);
+    } = Validate(Period, Run);
+
+    /// <summary>
+    /// An event lookup remains bound to its original identifier.
+    /// </summary>
+    public RunId? Run { get; } = Run;
+
+    /// <summary>
+    /// Identifier paired with the stable pagination time.
+    /// </summary>
+    public RunId? Tie { get; } = Tie;
+
     /// <summary>
     /// Validated result class.
     /// </summary>

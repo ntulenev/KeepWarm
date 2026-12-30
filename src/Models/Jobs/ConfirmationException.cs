@@ -12,17 +12,17 @@ namespace KeepWarm.Models;
 /// <param name="spec">
 /// Proposed job settings.
 /// </param>
-public sealed class ConfirmationException(string challenge, string action, JobSpec spec)
+public sealed class ConfirmationException(ConfirmationToken challenge, ScheduleAction action, JobSpec spec)
     : Exception("Confirmation required")
 {
     /// <summary>
     /// One-time token.
     /// </summary>
-    public string Challenge { get; } = challenge;
+    public ConfirmationToken Challenge { get; } = challenge;
     /// <summary>
     /// Requested command.
     /// </summary>
-    public string Action { get; } = action;
+    public ScheduleAction Action { get; } = action;
     /// <summary>
     /// Proposed configuration to summarize safely.
     /// </summary>
