@@ -15,9 +15,6 @@ namespace KeepWarm.Models;
 /// <param name="Cancelled">
 /// Shutdown cancellations.
 /// </param>
-/// <param name="Rate">
-/// Percentage of completed attempts that succeeded.
-/// </param>
 /// <param name="Average">
 /// Mean elapsed milliseconds.
 /// </param>
@@ -29,7 +26,6 @@ public sealed record Statistics(
     int Failed,
     int Skipped,
     int Cancelled,
-    double? Rate,
     double? Average,
     long? P95)
 {
@@ -60,21 +56,25 @@ public sealed record Statistics(
     /// <summary>
     /// Success percentage over completed exchanges.
     /// </summary>
-    public double? Rate { get; } = Rate is null or (>= 0 and <= 100) ? Rate :
-        throw new ArgumentOutOfRangeException(nameof(Rate));
+    public double? Rate => Completed == 0 ? null :
+        Math.Round(PERCENT * Success / Completed, 1);
+
+    private long Completed => (long)Success + Failed;
 
     /// <summary>
     /// Mean duration in milliseconds when measured.
     /// </summary>
     public double? Average { get; } =
-        Average == null || (Average >= 0 && double.IsFinite(Average.Value)) ? Average :
+        Average.HasValue == (Success > 0 || Failed > 0) &&
+        (Average == null || (Average >= 0 && double.IsFinite(Average.Value))) ? Average :
             throw new ArgumentOutOfRangeException(nameof(Average));
 
     /// <summary>
     /// Nearest rank duration in milliseconds when measured.
     /// </summary>
-    public long? P95 { get; } = P95 is null or >= 0 ? P95 :
-        throw new ArgumentOutOfRangeException(nameof(P95));
+    public long? P95 { get; } =
+        P95.HasValue == (Success > 0 || Failed > 0) && P95 is null or >= 0 ? P95 :
+            throw new ArgumentOutOfRangeException(nameof(P95));
 
     /// <summary>
     /// Calculates latency and rates over individual completed exchanges.
@@ -88,7 +88,6 @@ public sealed record Statistics(
     public static Statistics Measure(IEnumerable<Run> events)
     {
         ArgumentNullException.ThrowIfNull(events);
-        const int percent = 100;
         const double percentile = .95;
         int success = 0, failed = 0, skipped = 0, cancelled = 0;
         var times = new List<long>();
@@ -116,8 +115,9 @@ public sealed record Statistics(
         times.Sort();
         var count = times.Count;
         return new(success, failed, skipped, cancelled,
-            count == 0 ? null : Math.Round((double)success * percent / count, 1),
             count == 0 ? null : Math.Round(times.Average(), 1),
             count == 0 ? null : times[(int)Math.Ceiling(count * percentile) - 1]);
     }
+
+    private const double PERCENT = 100;
 }

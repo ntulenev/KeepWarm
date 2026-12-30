@@ -25,7 +25,7 @@ public sealed record RunError
     /// </param>
     internal static bool Known(string? value) =>
         value is CONNECTION or DNS or HTTP or TIMEOUT or CANCELLED or SLOW or OVERSIZE or
-            CONTENT or POLICY or TLS or TRANSPORT;
+            CONTENT or POLICY or TLS or TRANSPORT or UNSPECIFIED;
 
     /// <summary>
     /// Stable spelling for storage and transport.
@@ -86,4 +86,9 @@ public sealed record RunError
     /// The HTTP transport failed for another reason.
     /// </summary>
     public const string TRANSPORT = "transport";
+
+    /// <summary>
+    /// Historical failure with no recorded cause.
+    /// </summary>
+    public const string UNSPECIFIED = "unspecified";
 }

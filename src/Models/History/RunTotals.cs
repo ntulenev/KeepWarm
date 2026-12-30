@@ -9,13 +9,13 @@ namespace KeepWarm.Models;
 /// <param name="Manual">
 /// Manual attempts.
 /// </param>
-/// <param name="Scheduled">
-/// Scheduled attempts excluding skips.
+/// <param name="Schedule">
+/// Recorded scheduled outcomes.
 /// </param>
 public sealed record RunTotals(
     Statistics Statistics,
     int Manual,
-    int Scheduled)
+    ScheduleTotals Schedule)
 {
     /// <summary>
     /// Outcome measurements for this window.
@@ -37,9 +37,18 @@ public sealed record RunTotals(
     /// <summary>
     /// Recorded scheduled outcomes in this same reporting window.
     /// </summary>
-    public ScheduleTotals Schedule
+    public ScheduleTotals Schedule { get; } = Validate(Statistics, Manual, Schedule);
+
+    private static ScheduleTotals Validate(Statistics stats, int manual, ScheduleTotals schedule)
     {
-        get;
-        init => field = value ?? throw new ArgumentNullException(nameof(value));
-    } = new(Scheduled, 0, 0);
+        ArgumentNullException.ThrowIfNull(schedule);
+        var attempts = (long)stats.Success + stats.Failed + stats.Cancelled;
+        if ((long)manual + schedule.Attempted != attempts ||
+            schedule.Succeeded > stats.Success || stats.Success - schedule.Succeeded > manual ||
+            schedule.Missed > stats.Skipped)
+        {
+            throw new ArgumentException("Scheduled and overall totals disagree.", nameof(schedule));
+        }
+        return schedule;
+    }
 }

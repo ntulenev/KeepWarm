@@ -30,11 +30,11 @@ public sealed class DomainStateTests
         _ = Assert.Throws<InvalidFieldException>(() =>
             new HistoryFilter(period, null, id, null, null, null, _now, default(RunId)));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new Statistics(-1, 0, 0, 0, null, null, null));
+            new Statistics(-1, 0, 0, 0, null, null));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new Statistics(1, 0, 0, 0, double.NaN, 1, 1));
+            new Statistics(1, 0, 0, 0, double.NaN, 1));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new RunTotals(Statistics.Measure([]), -1, 0));
+            new RunTotals(Statistics.Measure([]), -1, new(0, 0, 0)));
         Assert.False(typeof(RunTotals).GetProperty(nameof(RunTotals.Scheduled))!.CanWrite);
     }
 
@@ -54,13 +54,53 @@ public sealed class DomainStateTests
         var history = new Health(current.Id, stale, null, _now, [_now.UtcTicks]);
         _ = Assert.Throws<ArgumentException>(() => job.Restore(history));
         var active = Run.Create(later, new(Guid.NewGuid()), null, _now);
-        _ = Assert.Throws<ArgumentException>(() => job.Restore(history with { Latest = active }));
-        var valid = history with { Latest = active.Complete(_now, stale.Result!) };
+        _ = Assert.Throws<ArgumentException>(() => job.Restore(new(current.Id, active, null, _now, [_now.UtcTicks])));
+        var failed = active.Complete(_now, stale.Result!);
+        var valid = new Health(current.Id, failed, null, _now, [_now.UtcTicks]);
         _ = Assert.Throws<ArgumentException>(() =>
-            job.Restore(valid with { FailureTicks = [_now.UtcTicks, _now.UtcTicks - 1] }));
+            job.Restore(new(current.Id, failed, null, _now, [_now.UtcTicks, _now.UtcTicks - 1])));
         Assert.Null(job.State.Latest);
         job.Restore(valid);
         Assert.Equal(1, job.State.Streak);
+    }
+
+    [Fact]
+    public void RestoredHealthRequiresMatchingTimesAndAnOrderedStreak()
+    {
+        var job = CreateDefinition();
+        var run = Run.Create(job, new(Guid.NewGuid()), null, _now);
+        var ok = run.Complete(_now, new(200, null, 2));
+        var error = run.Complete(_now, new(503, "http", 1));
+        var before = _now.AddSeconds(-1);
+        _ = Assert.Throws<ArgumentException>(() => new Health(job.Id, ok, null, _now, [_now.UtcTicks]));
+        _ = Assert.Throws<ArgumentException>(() => new Health(job.Id, ok, _now, _now, [_now.UtcTicks]));
+        _ = Assert.Throws<ArgumentException>(() => new Health(job.Id, ok, before, null, []));
+        _ = Assert.Throws<ArgumentException>(() => new Health(job.Id, error, null, _now, []));
+        _ = Assert.Throws<ArgumentException>(() => new Health(job.Id, error, null, before, [_now.UtcTicks]));
+        _ = Assert.Throws<ArgumentException>(() => new Health(job.Id, error, null, _now,
+            [_now.UtcTicks, before.UtcTicks, _now.UtcTicks]));
+        _ = Assert.Throws<ArgumentException>(() => new Health(job.Id, error, _now, _now,
+            [before.UtcTicks, _now.UtcTicks]));
+        var valid = new Health(job.Id, error, before, _now, [_now.UtcTicks]);
+        Assert.Equal(valid, valid with { });
+        Assert.All(typeof(Health).GetProperties(), p => Assert.False(p.CanWrite));
+    }
+
+    [Fact]
+    public void ReportTotalsReconcileTriggersOutcomesAndLatency()
+    {
+        var success = new Statistics(1, 0, 0, 0, 10, 10);
+        Assert.Equal(100, success.Rate);
+        Assert.Null(new Statistics(0, 0, 2, 1, null, null).Rate);
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new Statistics(1, 0, 0, 0, 10, null));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new Statistics(0, 0, 0, 1, 10, 10));
+        _ = Assert.Throws<ArgumentException>(() => new RunTotals(Statistics.Measure([]), 5, new(7, 0, 0)));
+        _ = Assert.Throws<ArgumentException>(() => new RunTotals(success, 0, new(1, 0, 0)));
+        _ = Assert.Throws<ArgumentException>(() => new RunTotals(success, 0, new(1, 1, 1)));
+        var totals = new RunTotals(success, 0, new(1, 1, 0));
+        Assert.Equal(totals, totals with { });
+        Assert.All(typeof(RunTotals).GetProperties(), p => Assert.False(p.CanWrite));
+        Assert.All(typeof(Statistics).GetProperties(), p => Assert.False(p.CanWrite));
     }
 
     [Fact]

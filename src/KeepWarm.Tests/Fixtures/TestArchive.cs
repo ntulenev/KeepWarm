@@ -72,11 +72,9 @@ internal sealed class TestArchive(IRegistry registry) : ITestArchive
     private static RunTotals Totals(IReadOnlyCollection<Run> rows)
     {
         var scheduled = rows.Count(r => r.Due != null && r.Skip == null);
-        return new(Statistics.Measure(rows), rows.Count(r => r.Due == null), scheduled)
-        {
-            Schedule = new(scheduled, rows.Count(r => r.Due != null && r.Outcome.Value == "success"),
-                rows.Count(r => r.Skip?.Value is "busy" or "capacity" or "delayed"))
-        };
+        return new(Statistics.Measure(rows), rows.Count(r => r.Due == null),
+            new(scheduled, rows.Count(r => r.Due != null && r.Outcome.Value == "success"),
+                rows.Count(r => r.Skip?.Value is "busy" or "capacity" or "delayed")));
     }
 
     public Task<JobActivity> ActivityAsync(HistoryFilter filter,

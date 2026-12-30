@@ -478,15 +478,11 @@ public sealed class Archive : IArchive
     {
         var ok = (int)reader["ok"];
         var failed = (int)reader["failed"];
-        const double percent = 100;
         var totals = new Statistics(ok, failed, (int)reader["skipped"], (int)reader["cancelled"],
-            ok + failed == 0 ? null : Math.Round(percent * ok / (ok + failed), 1),
             reader["mean"] is double mean ? Math.Round(mean, 1) : null, reader["p95"] as long?);
         var scheduled = (int)reader["scheduled"];
-        return new(totals, (int)reader["manual"], scheduled)
-        {
-            Schedule = new(scheduled, (int)reader["passed_slots"], (int)reader["missed_slots"])
-        };
+        return new(totals, (int)reader["manual"],
+            new(scheduled, (int)reader["passed_slots"], (int)reader["missed_slots"]));
     }
 
     private static async Task<JobActivity> ReadActivityAsync(NpgsqlDataReader reader,
@@ -530,10 +526,11 @@ public sealed class Archive : IArchive
                     AND outcome IN ('success','failure')
                 ORDER BY event_time DESC,event_id DESC LIMIT 1
             ) latest
-            CROSS JOIN LATERAL (
-                SELECT max(event_time) AS last_ok FROM keepwarm_metrics
+            LEFT JOIN LATERAL (
+                SELECT event_time AS last_ok, event_id AS ok_id FROM keepwarm_metrics
                 WHERE job_id=j.id AND revision>=j.health_revision AND outcome='success' AND event_time>=@cutoff
-            ) s
+                ORDER BY event_time DESC,event_id DESC LIMIT 1
+            ) s ON true
             CROSS JOIN LATERAL (
                 SELECT max(event_time) AS last_fail FROM keepwarm_metrics
                 WHERE job_id=j.id AND revision>=j.health_revision AND outcome='failure' AND event_time>=@cutoff
@@ -542,8 +539,8 @@ public sealed class Archive : IArchive
                 SELECT ARRAY(
                     SELECT event_time FROM keepwarm_metrics
                     WHERE job_id=j.id AND revision>=j.health_revision AND outcome='failure' AND event_time>=@cutoff
-                        AND (s.last_ok IS NULL OR event_time>s.last_ok)
-                    ORDER BY event_time
+                        AND (s.last_ok IS NULL OR (event_time,event_id)>(s.last_ok,s.ok_id))
+                    ORDER BY event_time,event_id
                 ) AS streak
             ) n
             """);
@@ -607,8 +604,15 @@ public sealed class Archive : IArchive
     /// </param>
     internal static Run Map(NpgsqlDataReader row)
     {
-        var skipped = (string)row["outcome"] == RunOutcome.SKIPPED;
-        var reason = row["reason"] as string;
+        var outcome = (string)row["outcome"];
+        var skipped = outcome == RunOutcome.SKIPPED;
+        var reason = outcome switch
+        {
+            RunOutcome.FAILURE => row["reason"] as string ?? RunError.UNSPECIFIED,
+            RunOutcome.CANCELLED => RunError.CANCELLED,
+            RunOutcome.SUCCESS => null,
+            _ => row["reason"] as string
+        };
         var start = Timestamp(row, "started");
         var finish = Timestamp(row, "finished");
         // Before v1.14.2 a backwards clock step could invalidate the wall-clock

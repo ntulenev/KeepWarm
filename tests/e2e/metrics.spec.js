@@ -175,6 +175,11 @@ test("Durable metrics survive restart and follow shared retention", async ({page
         record("failure",2);
         expect(alerts()).toEqual(["opened"]);
         await app.start();
+        // The imported failures above have no reason. Preserve their outcome on reload.
+        expect((await get("runs?outcome=failure")).items[0]).toMatchObject({
+            outcome:"failure",error:"unspecified"
+        });
+        expect((await get("dashboard")).jobs[0].streak).toBe(8);
         const open = await get("incidents?portal=Shop&window=1h");
         expect(Date.parse(open.to)-Date.parse(open.from)).toBe(3600000);
         const hour = await mcp("incident_timeline",{portal:"Shop",window:"1h"});
