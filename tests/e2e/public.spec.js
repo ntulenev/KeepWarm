@@ -48,6 +48,7 @@ test("Publishing shares only scheduled health and disabling revokes the anonymou
         await expect(publish).not.toBeChecked();
         const all = page.getByLabel("Select all in Storefront");
         await expect(all).not.toBeChecked();
+        await expect(page.getByRole("button",{name:"Preview dashboard"})).toBeDisabled();
         await all.check();
         await page.getByRole("textbox",{name:"Public name",exact:true}).fill("Card payments");
         await page.getByRole("textbox",{name:"Public portal",exact:true}).fill("Store");
@@ -77,7 +78,9 @@ test("Publishing shares only scheduled health and disabling revokes the anonymou
         expect(response.status()).toBe(200);
         expect(response.headers()["cache-control"]).toContain("no-store");
         const report = await response.json();
-        expect(Object.keys(report).sort()).toEqual(["asOf","jobs"]);
+        expect(Object.keys(report).sort()).toEqual(["asOf","incompleteHours","jobs"]);
+        expect(report.incompleteHours).toHaveLength(24);
+        expect(report.incompleteHours[0]).toBe(true);
         expect(report.jobs).toEqual([{name:"Card payments",portal:"Store",status:"paused",
             uptime:66.67,chart:[...Array(22).fill(null),100,50]}]);
         for (const hidden of [job.id,"Checkout","Storefront","private job","example.test","token","Internal details","secret","GET","503"]) {
@@ -96,6 +99,12 @@ test("Publishing shares only scheduled health and disabling revokes the anonymou
         await expect(visitor.locator(".hours span")).toHaveCount(24);
         await expect(visitor.locator("form,input,button,#console")).toHaveCount(0);
         expect(await visitor.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await expect(visitor.getByText(/Some history is missing/)).toBeVisible();
+        await visitor.route("**/public/data",route => route.fulfill({status:404}),{times:1});
+        await visitor.clock.fastForward(31000);
+        await expect(visitor.locator(".service")).toHaveCount(0);
+        await visitor.clock.fastForward(31000);
+        await expect(visitor.getByText("Card payments")).toBeVisible();
         await login("operator");
         await page.getByRole("button",{name:"Settings"}).click();
         await expect(publish).toBeChecked();

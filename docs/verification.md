@@ -1,8 +1,15 @@
 # Release verification
 
 Run the [local release checks](../README.md#verification-and-release) from the repository root.
-Version 1.13.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
+Version 1.13.1 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
 All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
+
+## v1.13.1 release checks
+
+All 221 .NET tests, 17 client tests and ten Chromium scenarios passed. A delayed
+PostgreSQL read overlapping a label change returned the new report and polling
+continued. Tests also cover revocation, an empty selection and an hour containing
+a known gap. Chromium exercised 184 of 217 bundle functions.
 
 ## v1.13.0 release checks
 
@@ -209,6 +216,7 @@ production assemblies. The local thresholds are 90% of lines and 85% of branches
 
 | Release | Production lines | Production branches | Skipped tests |
 | --- | ---: | ---: | ---: |
+| v1.13.1 | 4,291 / 4,487 (95.63%) | 2,574 / 2,898 (88.82%) | 0 |
 | v1.13.0 | 4,274 / 4,470 (95.62%) | 2,557 / 2,882 (88.72%) | 0 |
 | v1.12.2 | 4,133 / 4,326 (95.54%) | 2,461 / 2,780 (88.53%) | 0 |
 | v1.12.1 | 4,022 / 4,216 (95.40%) | 2,384 / 2,700 (88.30%) | 0 |

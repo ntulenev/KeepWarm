@@ -36,7 +36,11 @@ public sealed class PublicationTests
         var actor = AuditActor.System;
         var clock = new Clock { Now = DateTimeOffset.UnixEpoch.AddDays(10) };
         var registry = new Registry(clock, Options.Create(new Limits()));
-        var archive = new TestArchive(registry);
+        var gap = clock.Now.AddHours(-2);
+        var archive = new TestArchive(registry)
+        {
+            Loss = new(1, false, [new(gap, gap)])
+        };
         using var settings = new PortalSettings(registry, archive, Options.Create(new AlertDelivery()));
         using var history = new History(registry, archive, clock);
         await history.InitializeAsync(token);
@@ -52,6 +56,9 @@ public sealed class PublicationTests
         var draft = new DashboardPublication(true, settings.Publication.Version, [first, second]);
         var preview = await dashboard.PreviewAsync(draft, token);
         Assert.Equal(["Checkout", "Support"], preview.Jobs.Select(j => j.Name.Value));
+        Assert.Equal(24, preview.IncompleteHours.Length);
+        Assert.True(preview.IncompleteHours[22]);
+        Assert.Equal(1, preview.IncompleteHours.Count(value => value));
         Assert.Collection(archive.Requested,
             id => Assert.Equal(first.Job, id),
             id => Assert.Equal(second.Job, id));
@@ -76,11 +83,22 @@ public sealed class PublicationTests
         archive.ReadAllowed = gate.Task;
         var reading = dashboard.ReadAsync(token);
         Assert.False(reading.IsCompleted);
-        await settings.PublishAsync(new(false, settings.Publication.Version, []), actor, token);
-        await settings.PublishAsync(new(true, settings.Publication.Version, []), actor, token);
+        var changed = new PublicListing(first.Job, new("New label"), first.Portal);
+        await settings.PublishAsync(new(true, settings.Publication.Version, [changed]), actor, token);
+        gate.SetResult();
+        Assert.Equal("New label", Assert.Single((await reading)!.Jobs).Name.Value);
+
+        clock.Advance(16);
+        gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        archive.ReadAllowed = gate.Task;
+        reading = dashboard.ReadAsync(token);
+        await settings.PublishAsync(new(false, settings.Publication.Version, [changed]), actor, token);
         gate.SetResult();
         Assert.Null(await reading);
-        Assert.Empty((await dashboard.ReadAsync(token))!.Jobs);
+        await settings.PublishAsync(new(true, settings.Publication.Version, [changed]), actor, token);
+        registry.Publish(first.Job, null);
+        Assert.Null(await dashboard.ReadAsync(token));
+        _ = Assert.Throws<InvalidFieldException>(() => new DashboardPublication(true, new(1), []));
     }
 
     [PostgresFact]
@@ -125,7 +143,9 @@ public sealed class PublicationTests
         var replacement = Job("Shop");
         Assert.True(await storage.CommitAsync(null, replacement, actor, new("create"), token));
         _ = await storage.LoadAsync(token);
-        Assert.Empty((await settings.PublicationAsync(token)).Jobs);
+        var empty = await settings.PublicationAsync(token);
+        Assert.Empty(empty.Jobs);
+        Assert.False(empty.Enabled);
         var audit = Assert.Single(await storage.ChangesAsync(null, token), e => e.Action.Value == "publication");
         Assert.Equal(actor, audit.Actor);
         Assert.Contains("jobs=1", audit.Detail);

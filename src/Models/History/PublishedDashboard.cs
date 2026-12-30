@@ -11,9 +11,13 @@ namespace KeepWarm.Models;
 /// <param name="Jobs">
 /// Public entries for current jobs.
 /// </param>
+/// <param name="IncompleteHours">
+/// Hourly coverage warnings without internal diagnostics.
+/// </param>
 public sealed record PublishedDashboard(
     DateTimeOffset AsOf,
-    ImmutableArray<PublishedJob> Jobs)
+    ImmutableArray<PublishedJob> Jobs,
+    ImmutableArray<bool> IncompleteHours)
 {
     /// <summary>
     /// Number of one-hour intervals in the report.

@@ -1,7 +1,7 @@
 import { elements } from "./ui.js";
 
 /** @typedef {{name:string,portal:string,status:string,uptime:number|null,chart:(number|null)[]}} Entry */
-/** @typedef {{asOf:string,jobs:Entry[]}} Report */
+/** @typedef {{asOf:string,jobs:Entry[],incompleteHours:boolean[]}} Report */
 const hour = 3600000;
 const refresh = 30000;
 const time = new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:"UTC"});
@@ -25,6 +25,11 @@ export function draw(doc,data) {
     const guide = el("div","","key");
     guide.append(el("span","All passed","passed"),el("span","Some failed","partial"),
         el("span","All failed","failed"),el("span","No checks","absent"));
+    const partial = data.incompleteHours.some(Boolean);
+    if (partial) {
+        guide.append(el("span","Incomplete history","incomplete"));
+        body.append(el("p","Some history is missing. Uptime covers recorded checks only.","coverage-note"));
+    }
     body.append(guide);
     const end = Date.parse(data.asOf);
     let portal = "";
@@ -47,15 +52,15 @@ export function draw(doc,data) {
         const descriptions = entry.chart.map((rate,i) => {
             const start = end - (entry.chart.length-i)*hour;
             const label = time.format(start) + "–" + time.format(start + hour) + " UTC · " +
-                (rate === null ? "No checks" : percent(rate));
-            const cell = el("span","",rate === null ? "absent" : rate === 100 ? "passed" :
+                (data.incompleteHours[i] ? "Incomplete history" : rate === null ? "No checks" : percent(rate));
+            const cell = el("span","",data.incompleteHours[i] ? "incomplete" : rate === null ? "absent" : rate === 100 ? "passed" :
                 rate === 0 ? "failed" : "partial");
             cell.title = label;
             chart.append(cell);
             return label;
         });
         chart.setAttribute("aria-label",entry.name + " hourly uptime. " + descriptions.join(", "));
-        row.append(el("h3",entry.name),state,chart,el("strong",percent(entry.uptime)));
+        row.append(el("h3",entry.name),state,chart,el("strong",percent(entry.uptime) + (partial && entry.uptime !== null ? "*" : "")));
         group.append(row);
     }
     body.append(el("p","Uptime is the percentage of completed scheduled checks that passed in the last 24 hours. " +
@@ -78,6 +83,7 @@ export function showStatus(doc) {
                 if (current !== generation) return;
                 report.replaceChildren();
                 updated.textContent = "This dashboard is private.";
+                timer = window.setTimeout(load,refresh);
                 return;
             }
             if (!response.ok) throw new Error();
