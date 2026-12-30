@@ -32,6 +32,7 @@ public sealed class CompositionTests
         Assert.Same(services.GetRequiredService<IPolicy>(), services.GetRequiredService<IConnector>());
         Assert.Same(services.GetRequiredService<IHistory>(), services.GetRequiredService<IMetricPipeline>());
         Assert.Same(services.GetRequiredService<IPortalStore>(), services.GetRequiredService<INotificationOutbox>());
+        Assert.Same(services.GetRequiredService<IPortalStore>(), services.GetRequiredService<IReceipts>());
         _ = Assert.Throws<InvalidOperationException>(services.GetRequiredService<IExecutor>);
         using var first = services.CreateScope();
         using var second = services.CreateScope();

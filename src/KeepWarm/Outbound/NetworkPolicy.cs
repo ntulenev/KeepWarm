@@ -2,8 +2,6 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 
-using KeepWarm.Abstractions.Ports;
-
 using Microsoft.Extensions.Options;
 
 namespace KeepWarm.Outbound;
@@ -11,7 +9,7 @@ namespace KeepWarm.Outbound;
 /// <summary>
 /// Validates every resolution and connects directly to an approved address.
 /// </summary>
-internal sealed class NetworkPolicy : IPolicy, IConnector
+internal sealed class NetworkPolicy : INetworkPolicy
 {
     /// <summary>
     /// Reads deployment-specific exceptions.

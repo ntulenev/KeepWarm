@@ -5,7 +5,7 @@ using KeepWarm.Models;
 
 namespace KeepWarm.Tests;
 
-internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, INotificationOutbox
+internal sealed class TestArchive(IRegistry registry) : ITestArchive
 {
     public Task<Retention> PolicyAsync(CancellationToken token) => Task.FromResult(_policy);
 
@@ -15,7 +15,7 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
     public Task<long> CountAsync(DateTimeOffset before, CancellationToken token) =>
         Task.FromResult(Retained.LongCount(run => run.Time < before));
 
-    internal ImmutableArray<Run> Retained { get; set; } = [];
+    public ImmutableArray<Run> Retained { get; set; } = [];
 
     public bool Offline { get; set; }
     public List<RunId> Writes { get; } = [];
@@ -120,7 +120,7 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
         IReadOnlyList<JobId> jobs, CancellationToken token) =>
         Task.FromResult(new UptimeReport([], Buckets));
 
-    internal ImmutableArray<UptimeBucket> Buckets { get; set; } = [];
+    public ImmutableArray<UptimeBucket> Buckets { get; set; } = [];
 
     public Task<bool> IsPublishedAsync(CancellationToken token) => Task.FromResult(Published);
 

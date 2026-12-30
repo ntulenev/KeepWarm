@@ -110,7 +110,7 @@ public sealed class RouteTests
         using var host = new Portal();
         using var client = host.Browser();
         var pipeline = host.Services.GetRequiredService<IMetricPipeline>();
-        var archive = host.Services.GetRequiredService<TestArchive>();
+        var archive = host.Services.GetRequiredService<ITestArchive>();
         archive.Offline = true;
         await pipeline.CleanAsync(CancellationToken.None);
         var failed = await client.GetAsync("/ready");

@@ -97,14 +97,41 @@ internal sealed class Probe : System.IDisposable
 }
 '@ @()
 Test-RuleProbe 'KeepWarm.Tests' @'
+using Microsoft.Extensions.DependencyInjection;
+
 internal interface IResultProbe
 {
+    static object Factory(IServiceProvider provider) =>
+        provider.GetRequiredService<KeepWarm.Logic.History>(); // expect KW010
     (long Count, DateTimeOffset Cutoff) Preview(); // expect KW011
     Task<(int Code, bool Passed)> CheckAsync(); // expect KW011
     ValueTask<IReadOnlyList<Tuple<int, string>[]>> ReadAsync(); // expect KW011
     Dictionary<string, ValueTuple<int, int>?> Samples { get; } // expect KW011
 }
-'@ @('KW011')
+'@ @('KW010','KW011')
+Test-RuleProbe 'KeepWarm.Tests' @'
+using KeepWarm.Abstractions.Application;
+using KeepWarm.Models;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace KeepWarm.Routing;
+
+internal static class ValidRoutes
+{
+    internal static object Response(JobId id) => new { Nested = new { id.Value } };
+
+    internal static void Register(WebApplication app)
+    {
+        app.MapGet("/allowed", (HttpContext http) =>
+        {
+            _ = http.RequestServices.GetRequiredService<IHistory>();
+            return Results.Ok(Response(new JobId(Guid.NewGuid())));
+        });
+    }
+}
+'@ @()
 Test-RuleProbe 'KeepWarm.Tests' 'interface IFirst {} interface ISecond {}' @('KW006')
 Test-RuleProbe 'KeepWarm.Tests' 'class Outer { private class Inner {} }' @('KW006')
 Test-RuleProbe 'KeepWarm' @'
@@ -123,10 +150,19 @@ internal sealed class Probe
     {
         var port = LIMIT + 77;
     }
+    private static object Wrapped() => new { Nested = new { Job = new JobId(Guid.Empty) } }; // expect KW009
+    private static Task<object> Deferred() => Task.FromResult<object>(new JobId(Guid.Empty)); // expect KW009
     internal static void Routes(WebApplication app)
     {
         app.MapGet("/probe", (Access service) => Results.Ok());
-        app.MapGet("/model", () => Results.Ok(new { Id = new JobId(Guid.Empty) }));
+        app.MapGet("/model", () => Results.Ok(new { Id = new JobId(Guid.Empty) })); // expect KW009
+        app.MapGet("/indirect", (HttpContext http) =>
+        {
+            _ = http.RequestServices.GetRequiredService<KeepWarm.Abstractions.Ports.IArchive>(); // expect KW007
+            _ = http.RequestServices.GetService(typeof(KeepWarm.Abstractions.Ports.IArchive)); // expect KW007
+            return Results.Ok(Wrapped());
+        });
+        _ = app.Services.GetRequiredService<Access>(); // expect KW010
     }
     private sealed class Nested {}
 }

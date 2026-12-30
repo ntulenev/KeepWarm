@@ -177,7 +177,7 @@ public sealed class AgentReportTests
         }
 
         var errors = Enumerable.Range(1, 101).Select(i => Sample(i, 503, RunError.HTTP));
-        host.Services.GetRequiredService<TestArchive>().Retained =
+        host.Services.GetRequiredService<ITestArchive>().Retained =
         [
             .. errors, Sample(0, null, RunError.TIMEOUT), Sample(102, 200, null) with { Recovery = true },
             Sample(0, 503, RunError.HTTP) with { Portal = new("Other") }
