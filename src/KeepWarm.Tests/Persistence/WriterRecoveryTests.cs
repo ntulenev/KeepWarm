@@ -23,7 +23,7 @@ public sealed class WriterRecoveryTests
         var clock = new Clock { Now = DateTimeOffset.FromUnixTimeSeconds(1800000000) };
         var settings = Options.Create(new Limits { Workers = 1, History = 1 });
         var registry = new Registry(clock, settings);
-        using var history = new History(registry, archive, clock);
+        using var history = new History(registry, archive, clock, new Monitoring(new MonitoringStore(pool)));
         await history.InitializeAsync(token);
         var job = new Definition(new(Guid.NewGuid()), new(1), new(new("Fixture"), new("Test"),
             new("https://example.test/"), new(600), new(5), true, new("GET", null, null)));
@@ -56,7 +56,7 @@ public sealed class WriterRecoveryTests
 
         var restarted = new Registry(clock, settings);
         restarted.Publish(job.Id, job);
-        using var resumed = new History(restarted, archive, clock);
+        using var resumed = new History(restarted, archive, clock, new Monitoring(new MonitoringStore(pool)));
         await resumed.InitializeAsync(token);
         Assert.False(resumed.Status.WriterHealthy);
         clock.Advance(100);
@@ -67,7 +67,7 @@ public sealed class WriterRecoveryTests
         Assert.False(resumed.Status.Coverage(clock.Now, lost.AddMinutes(-1), lost).Missing);
         Assert.True(resumed.Status.Coverage(clock.Now, lost).Missing);
         Assert.False(resumed.Status.Coverage(clock.Now, lost.AddSeconds(1)).Missing);
-        using var again = new History(new Registry(clock, settings), archive, clock);
+        using var again = new History(new Registry(clock, settings), archive, clock, new Monitoring(new MonitoringStore(pool)));
         await again.InitializeAsync(token);
         Assert.True(again.Status.WriterHealthy);
         Assert.True(again.Status.Coverage(clock.Now, lost).Missing);

@@ -33,6 +33,7 @@ public sealed class CompositionTests
         Assert.Same(registry, services.GetRequiredService<IRegistryView>());
         Assert.Empty(services.GetServices<IPendingMetrics>());
         _ = Assert.Single(typeof(History).GetConstructors());
+        Assert.Same(services.GetRequiredService<IMonitoring>(), services.GetRequiredService<IMonitoringReader>());
         var scheduler = Assert.Single(services.GetServices<IScheduler>());
         Assert.Same(scheduler, services.GetRequiredService<IScheduler>());
         var commands = Assert.Single(services.GetServices<ISchedules>());
@@ -58,11 +59,13 @@ public sealed class CompositionTests
         var registry = new Registry(clock, Options.Create(new Limits()));
         var archive = new TestArchive(registry);
         _ = Assert.Throws<ArgumentNullException>("registry",
-            () => new History(null!, archive, clock));
+            () => new History(null!, archive, clock, archive));
         _ = Assert.Throws<ArgumentNullException>("archive",
-            () => new History(registry, null!, clock));
+            () => new History(registry, null!, clock, archive));
         _ = Assert.Throws<ArgumentNullException>("clock",
-            () => new History(registry, archive, null!));
+            () => new History(registry, archive, null!, archive));
+        _ = Assert.Throws<ArgumentNullException>("monitoring",
+            () => new History(registry, archive, clock, null!));
     }
 
     [Fact]

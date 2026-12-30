@@ -27,6 +27,27 @@ export function createViews(doc, open, history) {
         }
         return strip;
     }
+    /** @param {import("./types").Monitoring} tracking */
+    function monitoring(tracking) {
+        const {percentage,gaps,from,to} = tracking;
+        const line = el("div","","monitoring");
+        const value = gaps.length && percentage === 100 ? ">99.99" : percentage;
+        line.append(el("strong","Monitoring coverage · " + value + "%"),
+            el("small",time(from) + " – " + time(to)));
+        if (!gaps.length) return line;
+
+        const details = el("details");
+        details.append(el("summary",gaps.length === 1 ? "1 monitoring gap" : gaps.length + " monitoring gaps"));
+        details.append(el("small","Striped periods lack scheduler evidence. Service uptime uses recorded checks only."));
+        for (const gap of gaps) {
+            const seconds = Math.max(1,Math.round((Date.parse(gap.to)-Date.parse(gap.from))/1000));
+            const length = seconds >= 60 ? Math.round(seconds/6)/10 + " min" : seconds + " s";
+            details.append(el("div",time(gap.from) + " – " + time(gap.to) + " · " +
+                (gap.estimated ? "Estimated " : "") + length));
+        }
+        line.append(details);
+        return line;
+    }
     /** @param {State} state */
     function timeline(state) {
         const area = el("section","","timeline");
@@ -35,10 +56,17 @@ export function createViews(doc, open, history) {
             el("span","× Failed","failure"),el("span","– Skipped","muted"));
         const plot = el("div","","plot");
         const peak = Math.max(1,...state.chart.map(b => b.success + b.failed + b.skipped));
+        const gaps = state.completeness.monitoring?.gaps ?? [];
+        let index = 0;
         for (const b of state.chart) {
             const cell = button("",() => history({ from:b.start, to:b.end }));
             cell.title = time(b.start) + " – " + time(b.end) + " · " +
                 b.success + " successful · " + b.failed + " failed · " + b.skipped + " skipped";
+            while (index < gaps.length && Date.parse(gaps[index].to) <= Date.parse(b.start)) index++;
+            if (index < gaps.length && Date.parse(gaps[index].from) < Date.parse(b.end)) {
+                cell.classList.add("interrupted");
+                cell.title += " · Monitoring gap";
+            }
             cell.setAttribute("aria-label",cell.title);
             let y = 100;
             const svg = doc.createElementNS("http://www.w3.org/2000/svg","svg");
@@ -196,5 +224,5 @@ export function createViews(doc, open, history) {
             button("View run history",() => history({jobId:j.id}),"link"));
         return box;
     }
-    return {metrics,timeline,catalogue,historyList,jobDetail,runDetail};
+    return {metrics,monitoring,timeline,catalogue,historyList,jobDetail,runDetail};
 }

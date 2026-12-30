@@ -8,7 +8,7 @@ KeepWarm calls HTTP endpoints on a schedule and shows operators which calls fail
 and when they recovered. Run the .NET 10 host alongside PostgreSQL on an always-on server.
 The backoffice, REST clients and MCP agents share the same schedules and retained results.
 
-![KeepWarm dashboard showing six jobs, hourly request activity and recent results](docs/screenshots/dashboard.png)
+![KeepWarm dashboard showing six jobs, an eight-minute monitoring gap and recent results](docs/screenshots/dashboard.png)
 
 ## Planned workload
 
@@ -30,6 +30,39 @@ Set `Limits.StaggerSeconds` to 20 for this workload to spread synchronized start
 keeping the default eight workers. The scheduler waits a full interval first, then offsets
 colliding jobs of equal cadence within the next interval. It uses best-effort spacing and
 keeps the assigned cadence until a scheduling edit or restart. Zero preserves aligned starts.
+
+## Monitoring coverage
+
+**Monitoring coverage** measures the percentage of tracked time when KeepWarm could
+confirm scheduler activity. For example, 30 minutes without monitoring during a tracked
+hour gives 50% coverage. If all recorded calls passed, service uptime remains 100%.
+
+Striped bars in **Request activity** mark periods with gaps. Expand the gap count to see
+the times and durations. The public dashboard marks affected hours as incomplete and
+keeps internal timing details private. A pause or maintenance window applies to jobs,
+while monitoring coverage describes the whole host.
+
+- One shared checkpoint runs every ten seconds. A clean stop records a shutdown time.
+  After an abrupt stop, a restart at least ten seconds after the last checkpoint records
+  an estimated gap from that checkpoint. Shorter interruptions can go undetected.
+- More than twenty seconds between observations while running also indicates uncertainty,
+  including when checkpoint writes are unavailable. Reports mark the gap while the
+  heartbeat is overdue. A gap does not prove a site failed.
+- Tracking begins on the first v1.16.0 startup. Reports show the tracked portion of the
+  range within global history retention. Gaps expire with the same cutoff as metrics.
+  Restarting never replays requests or manufactures missed slots.
+
+```mermaid
+flowchart LR
+    Tick[Scheduler heartbeat] --> Sample[Shared checkpoint]
+    Sample --> Save[(Last observation)]
+    Save --> Resume{Activity resumed after a gap?}
+    Resume -->|Yes| Log[Record interruption]
+    Log --> Report[Dashboard, REST and MCP]
+    Log --> Public[Mark public hours incomplete]
+    Log --> Notice[Optional resumption notice]
+    Resume -->|No| Sample
+```
 
 ## Are the checks running?
 
@@ -418,6 +451,11 @@ Only the switches and incident threshold are edited in **Settings**.
 - In **Settings**, choose one configured channel and confirm **Send test**. The
   synthetic message has its own receipt. It leaves schedules and incident counts
   unchanged. Check **Incidents** before sending a second test after a timeout.
+- **Notify when monitoring resumes after a gap** is off by default. Enable it for one
+  notice per newly committed interruption through your configured channels. The message
+  gives the time monitoring resumed and the last heartbeat or shutdown. See **Incidents**
+  without portal or job filters for delivery receipts. For an alert while the host is
+  offline, use the independent external heartbeat monitor.
 - **Notify after two consecutive missed slots** starts off. Every 30 seconds the
   host checks for new overdue jobs and groups them by portal. Paused jobs and
   scheduled maintenance are excluded. A scheduled attempt ends suppression,
@@ -531,6 +569,12 @@ and a `window` of `1h` (default), `6h`, `24h` or `7d`. For a custom range pass
 `from` and `to` instead. Check `partial` before interpreting a zero. The report
 omits request URLs, payloads and credentials.
 
+Reports with `completeness` include `completeness.monitoring` with `from`, `to`,
+`percentage` and `gaps`. Each gap has inclusive `from`, exclusive `to` and `estimated`.
+The value is null when no part of the range has been tracked. Overlapping gaps set
+`partial` even with zero recorded failures. The separate `missing` flag covers metric
+write problems.
+
 Use `weekly_summary` for counts, rate and latency over the last seven days. It accepts
 `portal`, `jobId`, `from`, `to`, `outcome`, `trigger` and `code`. The `history` tool accepts the
 same filters plus `runId` and `cursor`. A history page returns at most 100 records.
@@ -606,7 +650,7 @@ the first upcoming UTC start as `start`. A stale version or occurrence returns
 | PUT /api/settings/maintenance/series | Save a recurring rule. Omit `revision` for creation and send the current value for updates |
 | POST /api/settings/maintenance/skip | Send `portal`, current `revision` and `start` from the saved rule’s first upcoming window |
 | POST /api/settings/notifications/test | Admin session and CSRF only. Select one configured `channel` and set `confirmed` to true |
-| GET or PUT /api/settings/alerts | Read delivery state or set `enabled`, `threshold`, `daily`, `weekly` and `missed` |
+| GET or PUT /api/settings/alerts | Read delivery state or set `enabled`, `threshold`, `daily`, `weekly`, `missed` and `resumed` |
 | GET or PUT /api/settings/dashboard | Administrator session only. GET returns publication version and job choices. PUT with CSRF accepts `published`, `version` and the complete `jobs` array of `{id,name,portal}` public listings. Omitting `jobs` keeps the approved selection. An empty array clears it while private |
 | POST /api/settings/dashboard/preview | Administrator session and CSRF. Validate the same draft and return the anonymous report without publishing |
 | GET /public, GET /public/data | Anonymous status page and its JSON feed, both return 404 when private |

@@ -101,6 +101,9 @@ internal static class Composition
                     MaxResponseDrainSize = 0,
                     ConnectCallback = sp.GetRequiredService<IConnector>().OpenAsync
                 });
+        _ = services.AddSingleton<IMonitoringStore, MonitoringStore>();
+        _ = services.AddSingleton<IMonitoring, Monitoring>();
+        _ = services.AddSingleton<IMonitoringReader>(sp => sp.GetRequiredService<IMonitoring>());
         _ = services.AddSingleton<IArchive, Archive>();
         _ = services.AddSingleton<IHistoryBackend, History>();
         _ = services.AddSingleton<IHistory>(sp => sp.GetRequiredService<IHistoryBackend>());
@@ -109,6 +112,7 @@ internal static class Composition
         _ = services.AddHostedService<MetricWriter>();
         _ = services.AddHostedService<HistoryCleanup>();
         _ = services.AddHostedService<Worker>();
+        _ = services.AddHostedService<MonitoringWorker>();
         _ = services.AddHostedService<Notifier>();
         _ = services.AddHostedService<Digests>();
         _ = services.AddSingleton<IMissedAlertsStore, MissedAlertsStore>();

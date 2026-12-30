@@ -123,7 +123,7 @@ internal static class TimelineReader
             UNION ALL
             SELECT DISTINCT delivery_key,kind,event_time,NULL::uuid,NULL::text,NULL::text,
                    NULL::uuid,NULL::uuid,NULL::uuid,NULL::timestamptz,NULL::boolean,'delivery'
-            FROM keepwarm_receipts WHERE kind IN ('daily','weekly','test')
+            FROM keepwarm_receipts WHERE kind IN ('daily','weekly','test','resumed')
               AND event_time>=@from AND event_time<@to AND @job IS NULL AND @portal IS NULL
             UNION ALL
             SELECT cadence||'-'||to_char(last_end AT TIME ZONE 'UTC','YYYYMMDD'),cadence,last_end,

@@ -140,7 +140,8 @@ internal static class Jobs
                 rule.Failed,
                 rule.Daily,
                 rule.Weekly,
-                rule.Missed
+                rule.Missed,
+                rule.Resumed
             });
         });
         _ = app.MapPost("/api/settings/notifications/test", async (ChannelTest input, IChannelDiagnostics delivery,
@@ -158,7 +159,7 @@ internal static class Jobs
             CancellationToken token) =>
         {
             var preferences = new AlertPreferences(rule.Enabled, new(rule.Threshold),
-                rule.Daily, rule.Weekly, rule.Missed);
+                rule.Daily, rule.Weekly, rule.Missed, rule.Resumed);
             await settings.AlertsAsync(preferences, new(http.User.FindFirst("actor")!.Value), token);
             return Results.NoContent();
         });

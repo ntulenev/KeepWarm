@@ -101,7 +101,7 @@ public sealed class SchedulerReliabilityTests
         var options = Options.Create(new Limits { Workers = 2 });
         var registry = new Registry(clock, options);
         var archive = new TestArchive(registry);
-        using var history = new History(registry, archive, clock);
+        using var history = new History(registry, archive, clock, archive);
         using var portals = new PortalSettings(registry, archive, Options.Create(new AlertDelivery()));
         var scheduler = new Scheduler(registry, new TestStorage(), options, history, portals);
         var first = new Definition(new(Guid.NewGuid()), new(1),

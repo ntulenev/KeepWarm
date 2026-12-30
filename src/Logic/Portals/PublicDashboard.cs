@@ -109,7 +109,7 @@ public sealed class PublicDashboard(IPortalSettings settings, IRegistryView regi
     {
         var start = now.AddHours(offset);
         var coverage = status.Coverage(now, start, start.AddHours(1));
-        return coverage.Limited || coverage.Missing || (offset == -1 && coverage.Delayed);
+        return coverage.Limited || coverage.Missing || coverage.Interrupted || (offset == -1 && coverage.Delayed);
     }
 
     private static PublishedJob Project(PublicListing label, JobView job, Snapshot snapshot, UptimeReport report,

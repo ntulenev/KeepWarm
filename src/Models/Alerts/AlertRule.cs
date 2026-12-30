@@ -24,6 +24,9 @@ namespace KeepWarm.Models;
 /// <param name="Missed">
 /// Notify on sustained unexpected skips.
 /// </param>
+/// <param name="Resumed">
+/// Notify when scheduler monitoring resumes after a gap.
+/// </param>
 public sealed record AlertRule(
     bool Enabled,
     FailureThreshold Threshold,
@@ -31,4 +34,5 @@ public sealed record AlertRule(
     long Failed,
     bool Daily = false,
     bool Weekly = false,
-    bool Missed = false);
+    bool Missed = false,
+    bool Resumed = false);

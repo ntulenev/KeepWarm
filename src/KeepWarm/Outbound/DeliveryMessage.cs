@@ -127,6 +127,29 @@ internal sealed record DeliveryMessage
     }
 
     /// <summary>
+    /// Describes a monitoring interruption without target or incident details.
+    /// </summary>
+    /// <param name="gap">
+    /// Newly recorded gap.
+    /// </param>
+    internal static DeliveryMessage Resumed(MonitoringGap gap)
+    {
+        ArgumentNullException.ThrowIfNull(gap);
+        var item = new DeliveryEvent(new(Guid.NewGuid().ToString()), DeliveryKind.Resumed, gap.To);
+        var qualifier = gap.Estimated ? "last heartbeat" : "shutdown";
+        var text = $"KeepWarm monitoring resumed at {gap.To:u} · {qualifier} at {gap.From:u}";
+        return new(item, text, JsonSerializer.SerializeToElement(new
+        {
+            eventId = item.Key.Value,
+            kind = item.Kind.Value,
+            item.Time,
+            gap.From,
+            gap.To,
+            gap.Estimated
+        }, JsonSerializerOptions.Web));
+    }
+
+    /// <summary>
     /// Reservation identity and time.
     /// </summary>
     internal DeliveryEvent Item { get; }

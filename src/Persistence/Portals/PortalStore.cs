@@ -73,7 +73,7 @@ public sealed class PortalStore : IPortalBackend
                 SELECT *, greatest(history_floor, now()-metrics_retention_days*interval '24 hours') AS floor_at
                 FROM keepwarm_settings
             )
-            SELECT alerts_enabled, failure_threshold, daily_since, weekly_since, notify_missed,
+            SELECT alerts_enabled, failure_threshold, daily_since, weekly_since, notify_missed, notify_resumed,
                 (SELECT count(*) FROM keepwarm_notifications n JOIN keepwarm_metrics m USING (event_id)
                     JOIN keepwarm_jobs j ON j.id=m.job_id AND m.revision>=j.health_revision
                     WHERE attempted IS NULL AND m.event_time>=floor_at) AS pending,
@@ -88,7 +88,7 @@ public sealed class PortalStore : IPortalBackend
         return new((bool)reader["alerts_enabled"], new((int)reader["failure_threshold"]),
             (long)reader["pending"], (long)reader["failed"],
             reader["daily_since"] is DateTime, reader["weekly_since"] is DateTime,
-            (bool)reader["notify_missed"]);
+            (bool)reader["notify_missed"], (bool)reader["notify_resumed"]);
     }
 
     /// <inheritdoc/>
@@ -97,6 +97,7 @@ public sealed class PortalStore : IPortalBackend
         await using var query = _pool.CreateCommand("""
             UPDATE keepwarm_settings SET alerts_enabled=@enabled, failure_threshold=@threshold,
                 notify_missed=coalesce(@missed,notify_missed),
+                notify_resumed=coalesce(@resumed,notify_resumed),
                 daily_since=CASE WHEN @daily THEN coalesce(daily_since,now())
                     WHEN NOT @daily THEN NULL ELSE daily_since END,
                 weekly_since=CASE WHEN @weekly THEN coalesce(weekly_since,now())
@@ -106,7 +107,7 @@ public sealed class PortalStore : IPortalBackend
             INSERT INTO keepwarm_changes(actor,action,detail)
             SELECT @actor,'notifications',concat('enabled=',alerts_enabled,', threshold=',failure_threshold,
                 ', daily=',daily_since IS NOT NULL,', weekly=',weekly_since IS NOT NULL,
-                ', missed=',notify_missed) FROM keepwarm_settings
+                ', missed=',notify_missed,', resumed=',notify_resumed) FROM keepwarm_settings
             """);
         ArgumentNullException.ThrowIfNull(preferences);
         ArgumentNullException.ThrowIfNull(actor);
@@ -114,6 +115,8 @@ public sealed class PortalStore : IPortalBackend
         _ = query.Parameters.AddWithValue("enabled", preferences.Enabled);
         _ = query.Parameters.AddWithValue("threshold", preferences.Threshold.Value);
         _ = query.Parameters.AddWithValue("daily", NpgsqlTypes.NpgsqlDbType.Boolean, (object?)preferences.Daily ?? DBNull.Value);
+        _ = query.Parameters.AddWithValue("resumed", NpgsqlTypes.NpgsqlDbType.Boolean,
+            (object?)preferences.Resumed ?? DBNull.Value);
         _ = query.Parameters.AddWithValue("missed", NpgsqlTypes.NpgsqlDbType.Boolean, (object?)preferences.Missed ?? DBNull.Value);
         _ = query.Parameters.AddWithValue("weekly", NpgsqlTypes.NpgsqlDbType.Boolean, (object?)preferences.Weekly ?? DBNull.Value);
         _ = await query.ExecuteNonQueryAsync(token);

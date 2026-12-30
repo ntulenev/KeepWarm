@@ -32,6 +32,11 @@ public sealed record CoverageResponse(
     bool Partial)
 {
     /// <summary>
+    /// Scheduler observations for the tracked portion of the window.
+    /// </summary>
+    public MonitoringResponse? Monitoring { get; private init; }
+
+    /// <summary>
     /// Selects the fields shared by HTTP and MCP clients.
     /// </summary>
     /// <param name="value">
@@ -40,6 +45,12 @@ public sealed record CoverageResponse(
     public static CoverageResponse From(ReportCoverage value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        return new(value.Start, value.Limited, value.Pending, value.Missing, value.Delayed, value.Partial);
+        return new(value.Start, value.Limited, value.Pending, value.Missing, value.Delayed, value.Partial)
+        {
+            Monitoring = value.Monitoring is { } report
+                ? new(report.From, report.To, report.Percentage, [.. report.Gaps.Select(g =>
+                    new InterruptionResponse(g.From, g.To, g.Estimated))])
+                : null
+        };
     }
 }

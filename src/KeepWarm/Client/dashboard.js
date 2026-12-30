@@ -390,6 +390,11 @@ export function mount(doc, root, request, version, readOnly, logout) {
             "Check history in Settings · " + h.pending + " queued · " + h.dropped + " dropped" : "";
         if (section === "dashboard") report.append(views.metrics(state),
             warmingPanel(doc,state.warming,showRuns),views.timeline(state));
+        if (section !== "jobs") {
+            const tracking = state.completeness.monitoring;
+            if (tracking) report.append(views.monitoring(tracking));
+            else report.append(el("small","Monitoring coverage unavailable for this period.","coverage"));
+        }
         if (section !== "jobs") report.append(el("small",
             (params.has("from") ? time(state.from) + " – " + time(state.to) + " · " : "") +
             (state.totals.manual ?? 0) + " manual · " + (state.totals.scheduled ?? 0) + " scheduled · " +

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 
+using KeepWarm.Abstractions.Application;
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
 
@@ -22,11 +23,15 @@ public sealed class History : IHistoryBackend, IDisposable
     /// <param name="clock">
     /// Shared server clock.
     /// </param>
-    public History(IHistoryBuffer registry, IArchive archive, TimeProvider clock)
+    /// <param name="monitoring">
+    /// Last confirmed scheduler activity.
+    /// </param>
+    public History(IHistoryBuffer registry, IArchive archive, TimeProvider clock,
+        IMonitoringReader monitoring)
         : this(registry ?? throw new ArgumentNullException(nameof(registry)),
             archive ?? throw new ArgumentNullException(nameof(archive)),
             clock ?? throw new ArgumentNullException(nameof(clock)),
-            new HistoryDrain(registry, archive, clock))
+            new HistoryDrain(registry, archive, clock), monitoring)
     {
     }
 
@@ -45,9 +50,13 @@ public sealed class History : IHistoryBackend, IDisposable
     /// <param name="drain">
     /// Batch persistence and recovery.
     /// </param>
+    /// <param name="monitoring">
+    /// Last confirmed scheduler activity.
+    /// </param>
     internal History(IHistoryBuffer registry, IArchive archive, TimeProvider clock,
-        IHistoryDrain drain)
+        IHistoryDrain drain, IMonitoringReader monitoring)
     {
+        _monitoring = monitoring ?? throw new ArgumentNullException(nameof(monitoring));
         _drain = drain;
         _registry = registry;
         _archive = archive;
@@ -61,7 +70,10 @@ public sealed class History : IHistoryBackend, IDisposable
         {
             lock (_gate)
             {
-                return _drain.Inspect(_policy, _cleaned, _deleted, _cleanupFailed);
+                return _drain.Inspect(_policy, _cleaned, _deleted, _cleanupFailed) with
+                {
+                    Monitoring = _monitoring.Current
+                };
             }
         }
     }
@@ -242,6 +254,7 @@ public sealed class History : IHistoryBackend, IDisposable
 
     private static readonly TimeSpan _probe = TimeSpan.FromSeconds(2);
     private readonly IHistoryDrain _drain;
+    private readonly IMonitoringReader _monitoring;
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly SemaphoreSlim _changes = new(1, 1);
     private readonly Lock _gate = new();

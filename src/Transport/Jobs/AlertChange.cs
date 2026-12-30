@@ -18,9 +18,13 @@ namespace KeepWarm.Transport;
 /// <param name="Missed">
 /// Notify on sustained unexpected skips.
 /// </param>
+/// <param name="Resumed">
+/// Notify when scheduler monitoring resumes after a gap.
+/// </param>
 public sealed record AlertChange(
     bool Enabled,
     int Threshold,
     bool? Daily = null,
     bool? Weekly = null,
-    bool? Missed = null);
+    bool? Missed = null,
+    bool? Resumed = null);

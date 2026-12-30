@@ -167,6 +167,7 @@ public sealed class Archive : IArchive
         await using var expire = _pool.CreateCommand("""
             DELETE FROM keepwarm_changes WHERE changed<@before;
             DELETE FROM keepwarm_history_gaps WHERE last_event<@before;
+            DELETE FROM keepwarm_interruptions WHERE resumed<=@before;
             DELETE FROM keepwarm_receipts WHERE event_time<@before;
             DELETE FROM keepwarm_missed_batches WHERE event_time<@before;
             UPDATE keepwarm_incidents SET failures=ARRAY(
