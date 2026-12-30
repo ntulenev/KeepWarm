@@ -40,6 +40,26 @@ public sealed record MaintenancePlan
     }
 
     /// <summary>
+    /// Resolves the window and verifies that the affected portal exists.
+    /// </summary>
+    /// <param name="portal">
+    /// Portal being maintained.
+    /// </param>
+    /// <param name="snapshot">
+    /// Current schedules and time.
+    /// </param>
+    public Maintenance? Resolve(PortalName portal, Snapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var window = Resolve(portal, snapshot.Now);
+        if (window != null && !snapshot.Jobs.Any(j => j.Job.Spec.Portal == portal))
+        {
+            throw new RejectedException(RejectionCode.Missing);
+        }
+        return window;
+    }
+
+    /// <summary>
     /// Resolves relative times against the scheduler clock.
     /// </summary>
     /// <param name="portal">

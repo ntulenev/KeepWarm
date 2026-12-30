@@ -18,6 +18,37 @@ public sealed record Retention(
     DateTimeOffset Floor)
 {
     /// <summary>
+    /// Checks the reviewed window and confirmation before computing a new floor.
+    /// </summary>
+    /// <param name="days">
+    /// Requested retention.
+    /// </param>
+    /// <param name="expected">
+    /// Retention the operator reviewed.
+    /// </param>
+    /// <param name="confirmed">
+    /// Explicit approval to discard history.
+    /// </param>
+    /// <param name="now">
+    /// Current time.
+    /// </param>
+    public DateTimeOffset ChangeBoundary(RetentionDays days, RetentionDays expected,
+        bool confirmed, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(days);
+        ArgumentNullException.ThrowIfNull(expected);
+        if (Days != expected)
+        {
+            throw new RejectedException(RejectionCode.Stale);
+        }
+        if (days.Value < Days.Value && !confirmed)
+        {
+            throw new RejectedException(RejectionCode.ConfirmRetention);
+        }
+        return Boundary(days, now);
+    }
+
+    /// <summary>
     /// Validated number of whole days of history.
     /// </summary>
     public RetentionDays Days { get; } = Days ?? throw new ArgumentNullException(nameof(Days));

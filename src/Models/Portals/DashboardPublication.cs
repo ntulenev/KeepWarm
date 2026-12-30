@@ -44,6 +44,58 @@ public sealed record DashboardPublication
     }
 
     /// <summary>
+    /// Retains the current labels for jobs still present on the server.
+    /// </summary>
+    /// <param name="snapshot">
+    /// Current schedules.
+    /// </param>
+    public ImmutableArray<PublicListing> Remaining(Snapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var live = snapshot.Jobs.Select(j => j.Job.Id).ToHashSet();
+        return [.. Jobs.Where(j => live.Contains(j.Job))];
+    }
+
+    /// <summary>
+    /// Verifies a proposed publication against the live selection and version.
+    /// </summary>
+    /// <param name="draft">
+    /// Requested publication.
+    /// </param>
+    /// <param name="snapshot">
+    /// Current schedules.
+    /// </param>
+    public void ValidateReplacement(DashboardPublication draft, Snapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        if (Version != draft.Version)
+        {
+            throw new RejectedException(RejectionCode.Stale);
+        }
+        if (draft.Remaining(snapshot).Length != draft.Jobs.Length)
+        {
+            throw new RejectedException(RejectionCode.Missing);
+        }
+    }
+
+    /// <summary>
+    /// Advances the publication version only for an effective change.
+    /// </summary>
+    /// <param name="draft">
+    /// Requested publication.
+    /// </param>
+    /// <param name="snapshot">
+    /// Current schedules.
+    /// </param>
+    public DashboardPublication Replace(DashboardPublication draft, Snapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        ValidateReplacement(draft, snapshot);
+        return Enabled == draft.Enabled && Jobs.SequenceEqual(draft.Jobs) ? this :
+            new(draft.Enabled, new(checked(Version.Value + 1)), draft.Jobs);
+    }
+
+    /// <summary>
     /// Checks that at least one approved service still exists.
     /// </summary>
     /// <param name="snapshot">

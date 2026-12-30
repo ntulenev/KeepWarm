@@ -56,6 +56,11 @@ internal sealed class Approvals
     /// </param>
     internal void Require(Change change, JobSpec spec, DateTimeOffset now)
     {
+        var requirement = ConfirmationRequirement.For(change.Action, spec);
+        if (!requirement.Required)
+        {
+            return;
+        }
         if (change.Confirmation is { } answer)
         {
             if (!_tokens.Remove(answer, out var item) || !Same(change, item.Change))
@@ -63,12 +68,7 @@ internal sealed class Approvals
                 throw new RejectedException(RejectionCode.InvalidConfirmation);
             }
 
-            if (change.Action.Value != "remove" && spec.Payload.Method.Value == "DELETE"
-                && change.TypedName?.Matches(spec.Name) != true)
-            {
-                throw new InvalidFieldException("typedName", "Type the exact job name.");
-            }
-
+            requirement.Validate(change.TypedName);
             return;
         }
         if (_tokens.Count >= CAPACITY)

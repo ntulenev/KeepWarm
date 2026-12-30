@@ -43,13 +43,12 @@ public sealed record SeriesChange(string? Portal, string? Frequency, string? Loc
     /// </summary>
     public MaintenanceSeries Parse()
     {
-        if (string.IsNullOrWhiteSpace(Portal) || Enabled == null || Revision is <= 0 or long.MaxValue)
+        if (string.IsNullOrWhiteSpace(Portal) || Enabled == null)
         {
-            throw new InvalidFieldException("portal", "Choose a portal, enabled state and valid revision.");
+            throw new InvalidFieldException("portal", "Choose a portal and enabled state.");
         }
 
-        if (string.IsNullOrWhiteSpace(Zone) || !TimeZoneInfo.TryFindSystemTimeZoneById(Zone, out var zone) ||
-            !(zone.HasIanaId || zone.Id == "UTC"))
+        if (string.IsNullOrWhiteSpace(Zone) || !TimeZoneInfo.TryFindSystemTimeZoneById(Zone, out var zone))
         {
             throw new InvalidFieldException("zone", "Choose UTC or an IANA time zone such as Europe/Berlin.");
         }
@@ -67,7 +66,7 @@ public sealed record SeriesChange(string? Portal, string? Frequency, string? Loc
             "weekly" when Days is { Length: > 0 and < daysPerWeek } => [.. Days.Select(ParseDay)],
             _ => throw new InvalidFieldException("days", "Choose daily or select one to six weekdays.")
         };
-        return new(new(Portal), new((Revision ?? 0) + 1), zone, start, days,
+        return new(new(Portal), Models.Revision.Next(Revision is { } prior ? new(prior) : null), zone, start, days,
             TimeSpan.FromMinutes(DurationMinutes), Enabled.Value, Announce);
     }
 

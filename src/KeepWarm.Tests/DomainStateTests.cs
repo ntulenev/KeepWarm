@@ -99,6 +99,38 @@ public sealed class DomainStateTests
             SchedulePolicy.Import([view], 2, [original with { Name = new("TEST") }]));
     }
 
+    [Fact]
+    public void ConfirmationDistinguishesCallingDeleteFromRemovingASchedule()
+    {
+        var spec = CreateDefinition().Spec.WithRequest(new("DELETE", null, null), new());
+        var paused = spec with { Enabled = false };
+        Assert.False(ConfirmationRequirement.For(new("create"), paused).Required);
+        var remove = ConfirmationRequirement.For(new("remove"), paused);
+        Assert.True(remove.Required);
+        Assert.Null(remove.Name);
+        var run = ConfirmationRequirement.For(new("run"), paused);
+        Assert.True(run.Required);
+        Assert.Equal(spec.Name, run.Name);
+        _ = Assert.Throws<InvalidFieldException>(() => run.Validate(new("test")));
+        run.Validate(new(spec.Name.Value));
+    }
+
+    [Fact]
+    public void ShorteningHistoryRequiresApprovalOfTheCurrentPolicy()
+    {
+        var current = new Retention(new(7), _now, _now);
+        var later = _now.AddDays(10);
+        var stale = Assert.Throws<RejectedException>(() =>
+            current.ChangeBoundary(new(3), new(6), true, later));
+        Assert.Equal(RejectionCode.Stale, stale.Code);
+        var rejected = Assert.Throws<RejectedException>(() =>
+            current.ChangeBoundary(new(3), current.Days, false, later));
+        Assert.Equal(RejectionCode.ConfirmRetention, rejected.Code);
+        Assert.Equal(later.AddDays(-3), current.ChangeBoundary(new(3), current.Days, true, later));
+        Assert.Equal(later.AddDays(-7), current.ChangeBoundary(new(8), current.Days, false, later));
+        _ = Assert.Throws<InvalidFieldException>(() => Revision.Next(new(long.MaxValue)));
+    }
+
     private static Definition CreateDefinition() => new(new(Guid.NewGuid()), new(1),
         new(new("Test"), new("Sample"), new("https://example.test/"), new(600),
             new(10), true, new("GET", null, null)));
