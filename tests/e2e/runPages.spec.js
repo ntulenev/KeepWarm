@@ -93,6 +93,7 @@ test("History can reach every run after a burst and export the selected retained
         for await (const chunk of stream) data += chunk;
         expect(data.trim().split(/\r?\n/)).toHaveLength(2);
         await button("Settings").click();
+        await page.getByText("Portal maintenance",{exact:true}).click();
         await expect(page.getByLabel("Maintenance portal").locator("option")).toHaveText(["Live"]);
     } finally { await app.stop(); }
 });

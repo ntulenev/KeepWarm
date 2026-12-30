@@ -78,6 +78,8 @@ export function createGuide(doc,root,dialog,readOnly,navigate,tryExample) {
         const scope = dialog.open ? dialog : root;
         target = scope.querySelector(steps[index].target);
         if (!target) return;
+        const group = /** @type {HTMLDetailsElement} */ (target.closest(".setting-group"));
+        if (group && scroll) group.open = true;
         target.classList.add("pip-target");
         if (target.matches(".editor details") && scroll) {
             /** @type {HTMLDetailsElement} */ (target).open = true;

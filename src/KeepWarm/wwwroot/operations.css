@@ -235,8 +235,19 @@ dialog>p { font-size:14px; color:var(--muted); line-height:1.55; margin:10px 0 1
 .alert-rule,.risk-settings { display:grid; gap:12px; font-size:14px }
 .alert-rule input { margin-left:8px; width:auto }
 .alert-rule button,.risk-settings button { justify-self:start }
-.risk-settings { margin-top:28px }
-.risk-settings h3 { color:var(--accent) }
+.setting-group { border-bottom:1px solid var(--edge) }
+.setting-group[open] { padding-bottom:18px }
+.setting-group>summary { color:var(--accent); cursor:pointer; padding:16px 0; font-weight:650 }
+.setting-group>summary:hover { color:var(--text) }
+.setting-group>label { display:grid; gap:7px; margin-block:14px }
+.setting-group>p { color:var(--muted); line-height:1.55; margin:0 0 12px }
+.setting-group>h3 { margin:12px 0 6px }
+.setting-group>summary+h3 { margin-top:0 }
+.setting-group select { max-width:100% }
+.setting-group .retention-note { color:var(--accent); font-size:13px }
+.alert-timing { display:grid; gap:6px; padding-left:12px; border-left:2px solid var(--edge) }
+.alert-timing select { width:fit-content; padding:5px 8px }
+.alert-timing small { font-size:13px }
 .risk-settings label { display:grid; grid-template-columns:minmax(0,12.5rem) 7rem; gap:8px 16px; align-items:center }
 .risk-settings input { width:100% }
 .risk-settings .failure:empty { display:none }

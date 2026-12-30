@@ -85,8 +85,10 @@ test("Admin transfer, bulk actions, audit entries, observer permissions and toke
         await expect(page.getByText("1 updated.",{exact:true})).toBeVisible();
         await page.keyboard.press("Escape");
         await page.getByRole("button",{name:"Settings"}).click();
+        await page.getByText("Change log",{exact:true}).click();
         await page.getByRole("button",{name:"Show configuration changes"}).click();
         await expect(page.locator(".change-log")).toContainText("admin:operator");
+        await page.getByText("Portal maintenance",{exact:true}).click();
         await page.getByLabel("Minutes from now").fill("1");
         await page.getByText("Start maintenance",{exact:true}).click();
         await expect.poll(windowLength).toBe("60");

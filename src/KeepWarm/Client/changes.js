@@ -22,5 +22,5 @@ export function showChanges(doc,dialog,request,state) {
         } catch (e) { changes.textContent = e.message; }
     });
     older.dataset.help = "audit";
-    dialog.append(el("h3","Change log"),changes,older);
+    dialog.append(changes,older);
 }

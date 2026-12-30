@@ -8,6 +8,10 @@
 
 ![Shared history, storage health and alert controls](screenshots/settings.png)
 
+Select a Settings heading to expand or collapse that section. Drafts stay in place while
+you switch sections. Each save applies to its own section and closes Settings.
+Pip opens the relevant section when you select a guide topic.
+
 **Settings → History** controls one retention window across all portals. The default is **7 days**.
 Choose 1–365 whole days and review the cutoff and estimated rows affected before confirming.
 A reduction immediately hides older rows, including direct links. Increasing the window later
@@ -55,7 +59,14 @@ Failed cleanup retries after one minute. Records exactly at the cutoff remain vi
 ## Notification channels
 
 Configure any combination of the following private channels, then restart the host.
-Only the switches and incident threshold are edited in **Settings**.
+Open **Settings → Failure and recovery alerts** to change the switches and threshold.
+The timing estimate uses the intervals of enabled jobs across all portals. If more than
+one interval is in use, select one to preview it. This leaves the schedules unchanged.
+
+With ten-minute checks and three consecutive failures, a new outage usually triggers an
+alert after 20–30 minutes. The first failure can take up to ten minutes to observe, followed
+by two more checks. This assumes a clear streak, uninterrupted scheduling and no manual
+runs. Timeouts and delivery add delay. Manual results can advance or reset the streak.
 
 - In **Settings**, choose one configured channel and confirm **Send test**. The
   synthetic message has its own receipt. It leaves schedules and incident counts
@@ -80,6 +91,8 @@ Only the switches and incident threshold are edited in **Settings**.
   the latest eligible period once and records unconfirmed deliveries. Short or rolling
   retention may omit the start of a calendar period. Reports flag partial coverage.
   Use at least eight days of history for complete weekly summaries after midnight.
+  Settings warns when weekly summaries are selected with fewer than eight saved days.
+  History also warns before a reduction that would affect an enabled weekly summary.
 
 ## Incident history
 

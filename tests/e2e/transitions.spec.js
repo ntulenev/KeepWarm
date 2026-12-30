@@ -82,6 +82,18 @@ test("A skipped slot preserves failures and a changed schedule gets a new deadli
             await route.fulfill({json:{channel:"smtp",outcome:"unknown"}});
         });
         await button("Settings").click();
+        const alerts = page.getByText("Failure and recovery alerts",{exact:true});
+        await expect(button("Send test")).toBeHidden();
+        await alerts.click();
+        await expect(page.locator(".alert-timing")).toContainText("0 to 10 min");
+        const failures = page.getByLabel("Consecutive failures",{exact:true});
+        await failures.fill("3");
+        await expect(page.locator(".alert-timing")).toContainText("20 min to 30 min");
+        await alerts.click();
+        await alerts.press("Enter");
+        await expect(failures).toHaveValue("3");
+        await page.getByLabel("Weekly summary",{exact:false}).check();
+        await expect(page.locator(".alert-rule .retention-note")).toBeHidden();
         await expect(button("Send test")).toBeDisabled();
         await page.getByLabel("Notification channel").selectOption("smtp");
         page.once("dialog", dialog => dialog.dismiss());

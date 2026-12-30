@@ -119,6 +119,8 @@ try {
     await save("history");
     await page.setViewportSize({width:1440,height:1500});
     await page.getByRole("button",{name:"Settings"}).click();
+    await page.getByText("Failure and recovery alerts",{exact:true}).click();
+    await page.getByText("Upcoming risks",{exact:true}).click();
     await page.getByText("Save alerts").waitFor();
     await page.getByText("Save risk thresholds").waitFor();
     await page.locator(".publication summary").waitFor();
@@ -128,6 +130,7 @@ try {
     await page.getByRole("textbox",{name:"Public name",exact:true}).first().fill("Product search");
     await save("publication");
     await page.setViewportSize({width:1440,height:1070});
+    await page.getByText("Portal maintenance",{exact:true}).click();
     await page.getByLabel("Maintenance portal").selectOption("Storefront");
     await page.getByText(/^Recurring maintenance/).click();
     await page.getByRole("combobox",{name:"Repeat",exact:true}).selectOption("weekly");

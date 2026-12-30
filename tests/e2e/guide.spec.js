@@ -89,6 +89,7 @@ test("Pip guides an opt-in paused check, follows the active page and respects pe
         await page.locator("#settings").click();
         await topic.selectOption({label:"Set up notifications"});
         await expect(page.locator("[data-help=alerts]")).toHaveClass(/pip-target/);
+        await expect(page.locator("[data-help=alerts]")).toBeVisible();
         await expect(panel).toContainText("private host settings");
         await topic.selectOption({label:"Check delivery"});
         await expect(panel).toContainText("Incidents → Notification history");
