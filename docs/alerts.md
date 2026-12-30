@@ -1,0 +1,132 @@
+# History and alerts
+
+[KeepWarm](../README.md) / [Documentation](../README.md#documentation)
+
+[Retention](#history-retention) · [Webhook](#webhook-delivery) · [Channels](#notification-channels) · [Incident history](#incident-history)
+
+## History retention
+
+![Shared history, storage health and alert controls](screenshots/settings.png)
+
+**Settings → History** controls one retention window across all portals. The default is **7 days**.
+Choose 1–365 whole days and review the cutoff and estimated rows affected before confirming.
+A reduction immediately hides older rows, including direct links. Increasing the window later
+cannot recover expired data. PostgreSQL stores the policy and applies the same window to the
+schedule change log. Cleanup runs at startup and hourly, deleting metrics in 5,000-row batches.
+Failed cleanup retries after one minute. Records exactly at the cutoff remain visible.
+
+- Completion time determines when an attempt counts. A skipped slot uses its scheduled time.
+  The selected range includes its start and excludes its end. Times are stored in UTC.
+- Manual and scheduled counts include cancellations. Skips are separate. Success percentage,
+  mean latency and nearest-rank p95 include only successful and failed attempts.
+- Dashboards for ranges over a day automatically refresh every five minutes. Use the
+  refresh button for a current reading. Ten to twenty sites checked every ten minutes
+  generate 10,080 to 20,160 events per week before manual runs. See the
+  [reporting measurements](verification.md#reporting-for-10-to-20-sites).
+- A partial history notice indicates limited coverage or missing writes. Check queued and
+  dropped rows and the last cleanup in **Settings**. A new database starts with empty history.
+- After queue overflow the writer needs to drain the backlog and commit a fresh batch
+  before readiness, heartbeat and missed-slot notifications recover. The cumulative drop
+  count remains visible. Reports overlapping a known loss window stay partial until it ages
+  out. The writer saves these windows when storage recovers. It keeps up to 128 windows
+  and combines the oldest pair when full. A crash before storage recovers can lose evidence.
+
+## Webhook delivery
+
+- Set `Webhook.Endpoint` in private host settings to an HTTPS receiver and optionally set
+  `Webhook.ConsoleOrigin` to the HTTPS origin of the console. Restart, open **Settings** and
+  enable delivery. The default threshold is three consecutive failures. Valid values are 1–100.
+  Skips and cancellations have no effect. During maintenance the incident rule ignores
+  observations for the affected portal. The server measures durations from acceptance and
+  records maintenance status at completion, so queued results keep that status even after
+  the window changes. Ending maintenance resumes scheduled calls on cadence.
+- A webhook incident notification is a JSON POST with `eventId`, `jobId`, `portal`, `kind` (`opened` or `recovered`),
+  `time` and `history`. The history link is relative when the console origin is unset.
+  The event ID is also the `Idempotency-Key`. A committed reservation precedes each send.
+  Delivery is at most once. A crash or failed request can leave an unconfirmed notification.
+  KeepWarm reserves each configured channel before sending and stores its result for
+  the shared retention period. **Accepted** means the provider accepted the request
+  or the SMTP relay accepted the message. Inbox delivery is outside KeepWarm’s view.
+  **Rejected** means the provider returned a negative response. Timeouts and interrupted
+  sends remain **unknown**. The host never retries an ambiguous delivery. Receipts
+  exclude destinations, request bodies, tokens and provider responses.
+  Disabling the rule clears active incident state and unsent alerts.
+
+## Notification channels
+
+Configure any combination of the following private channels, then restart the host.
+Only the switches and incident threshold are edited in **Settings**.
+
+- In **Settings**, choose one configured channel and confirm **Send test**. The
+  synthetic message has its own receipt. It leaves schedules and incident counts
+  unchanged. Check **Incidents** before sending a second test after a timeout.
+- **Notify when monitoring resumes after a gap** is off by default. Enable it for one
+  notice per newly committed interruption through your configured channels. The message
+  gives the time monitoring resumed and the last heartbeat or shutdown. See **Incidents**
+  without portal or job filters for delivery receipts. For an alert while the host is
+  offline, use the [external heartbeat monitor](deployment.md#operating-one-instance).
+- **Notify after two consecutive missed slots** starts off. Every 30 seconds the
+  host checks for new overdue jobs and groups them by portal. Paused jobs and
+  scheduled maintenance are excluded. A scheduled attempt ends suppression,
+  including one that fails. Manual calls do not reset it. The HTTP failure rule
+  works independently. A new cadence starts a fresh observation period.
+- Use the existing HTTPS webhook or set `Messaging.TelegramToken` and `Messaging.ChatId`
+  for [Telegram delivery](https://core.telegram.org/bots/api#sendmessage).
+- Set `Messaging.SmtpHost`, `Messaging.Port` (default 587), `Messaging.From` and
+  `Messaging.To` for one [STARTTLS relay](https://learn.microsoft.com/en-us/dotnet/api/system.net.mail.smtpclient.enablessl?view=net-10.0).
+  Set `Messaging.User` and `Messaging.Password` together if authentication is required.
+- Daily summaries cover the previous UTC day. Weekly summaries cover the last closed
+  Monday-to-Monday UTC week. These are independent of incident alerts. The worker reserves
+  the latest eligible period once and records unconfirmed deliveries. Short or rolling
+  retention may omit the start of a calendar period. Reports flag partial coverage.
+  Use at least eight days of history for complete weekly summaries after midnight.
+
+## Incident history
+
+![Opening and recovery runs with webhook and SMTP results](screenshots/incidents.png)
+
+```mermaid
+flowchart TD
+    Run[Completed check] --> Rule{Incident rule}
+    Rule -->|Threshold reached| Open[Open incident]
+    Rule -->|Success while open| Close[Link recovery to opening]
+    Open --> Claim[Claim notification once]
+    Close --> Claim
+    Digest[Daily or weekly digest] --> Claim
+    Miss[Two missed slots when enabled] --> Batch[Group new warnings by portal]
+    Batch --> Claim
+    Claim --> Reserve[Reserve channel receipts]
+    Test[Confirmed admin test] -->|One channel| Reserve
+    Reserve --> Send[Send each channel once]
+    Send --> Result[Accepted, rejected or unknown]
+    Result --> Timeline[Incidents, REST and MCP]
+```
+
+## How incident decisions are committed
+
+The writer evaluates each new metric once, in arrival order. The domain model
+uses the current job's health revision, the retention floor, maintenance status
+and the configured failure threshold. The metric, updated failure streak and
+any notification commit together. Retrying a committed batch leaves the streak
+and pending notifications unchanged.
+
+```mermaid
+sequenceDiagram
+    participant W as History writer
+    participant P as PostgreSQL
+    participant M as IncidentState
+    participant D as Delivery worker
+    W->>P: Lock settings and jobs, insert new metrics
+    P-->>W: Accepted event IDs and current streaks
+    loop Each accepted observation
+        W->>M: Apply result to current state
+        M-->>W: Next state and optional notification
+    end
+    W->>P: Save streaks and notification links, then commit
+    D->>P: Reserve a committed notification
+```
+
+For compatibility, the database trigger still handles direct metric inserts
+from older writers. KeepWarm selects the domain path only for the current
+transaction. The integration suite compares both paths on the same sequence
+of failures, maintenance windows and recoveries.

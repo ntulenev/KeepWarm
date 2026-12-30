@@ -1,10 +1,22 @@
 # Release verification
 
-Run the [local release checks](../README.md#verification-and-release) from the repository root.
-Version 1.16.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
-All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
+[KeepWarm](../README.md) / [Documentation](../README.md#documentation)
+
+Run the [local release checks](development.md#verification-and-release) from the repository root.
+
+## v1.16.3 release checks
+
+The Release build, formatting, client type checks, Roslyn probes and cleanup checks passed.
+All 256 .NET tests, 17 client tests and 13 browser tests passed. Production coverage reached
+95.80% of lines and 89.40% of branches.
+
+The sign-in and sidebar checks cover both motion preferences. The coil brightens and cools
+without moving the label. With reduced motion enabled, the original icon stays still.
 
 ## v1.16.0 release checks
+
+Version 1.16.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
+All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
 
 The Release build, formatting, client type checks, Roslyn probes and PowerShell
 cleanup checks passed. The local suite passed 256 .NET tests including PostgreSQL
