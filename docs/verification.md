@@ -1,8 +1,14 @@
 # Release verification
 
 Run the [local release checks](../README.md#verification-and-release) from the repository root.
-Version 1.14.5 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
+Version 1.14.6 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
 All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
+
+## v1.14.6 release checks
+
+245 .NET tests, 17 client tests and eleven Chromium scenarios passed.
+Response tests covered transient statuses, GET retry limits, explicit expected
+codes and precedence among response size, HTTP, content and latency failures.
 
 ## v1.14.5 release checks
 
@@ -291,6 +297,7 @@ production assemblies. The local thresholds are 90% of lines and 85% of branches
 | v1.14.3 | 4,786 / 4,999 (95.74%) | 2,952 / 3,335 (88.52%) | 0 |
 | v1.14.4 | 4,808 / 5,018 (95.82%) | 2,966 / 3,343 (88.72%) | 0 |
 | v1.14.5 | 4,836 / 5,045 (95.86%) | 2,974 / 3,347 (88.86%) | 0 |
+| v1.14.6 | 4,839 / 5,048 (95.86%) | 2,984 / 3,359 (88.84%) | 0 |
 | v1.14.0 | 4,719 / 4,931 (95.70%) | 2,860 / 3,227 (88.63%) | 0 |
 | v1.13.4 | 4,416 / 4,625 (95.48%) | 2,620 / 2,960 (88.51%) | 0 |
 | v1.13.3 | 4,335 / 4,544 (95.40%) | 2,604 / 2,940 (88.57%) | 0 |

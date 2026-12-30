@@ -15,6 +15,9 @@ internal static class ResponseInspector
     /// <param name="response">
     /// Response with unread content.
     /// </param>
+    /// <param name="status">
+    /// Validated response status.
+    /// </param>
     /// <param name="checks">
     /// Assertions configured for the job.
     /// </param>
@@ -24,10 +27,10 @@ internal static class ResponseInspector
     /// <param name="deadline">
     /// Shared request cancellation and deadline.
     /// </param>
-    internal static async Task<string?> InspectAsync(HttpResponseMessage response, ResponseChecks checks,
+    internal static async Task<RunError?> InspectAsync(HttpResponseMessage response,
+        ResponseStatus status, ResponseChecks checks,
         int cap, CancellationToken deadline)
     {
-        string? failure = null;
         using var body = await response.Content.ReadAsStreamAsync(deadline);
         const int chunk = 16 * 1024;
         using var capture = checks.Contains != null || checks.JsonPath != null ? new MemoryStream() : null;
@@ -42,18 +45,9 @@ internal static class ResponseInspector
                 continue;
             }
 
-            failure = RunError.OVERSIZE;
-            break;
+            return checks.Evaluate(status, oversized: true, matches: false);
         }
-        if (checks.ExpectedCode is { } expected ? (int)response.StatusCode != expected.Value : !response.IsSuccessStatusCode)
-        {
-            failure ??= RunError.HTTP;
-        }
-        else if (failure == null && capture != null && !Matches(capture, checks))
-        {
-            failure = RunError.CONTENT;
-        }
-        return failure;
+        return checks.Evaluate(status, oversized: false, matches: capture == null || Matches(capture, checks));
     }
 
     private static bool Matches(MemoryStream stream, ResponseChecks checks)
