@@ -248,7 +248,8 @@ public sealed class TimingTests
         Assert.Null(Statistics.Measure([]).Rate);
         var stats = Statistics.Measure([Sample(100), Sample(200), Sample(900, "timeout"),
             skip, Sample(10, "cancelled")]);
-        Assert.Equal(new Statistics(2, 1, 1, 1, 66.7, 400, 900), stats);
+        Assert.Equal(new Statistics(2, 1, 1, 1, 400, 900), stats);
+        Assert.Equal(66.7, stats.Rate);
     }
 
     [Fact]

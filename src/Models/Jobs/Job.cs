@@ -234,25 +234,13 @@ public sealed class Job
     public void Restore(Health health)
     {
         ArgumentNullException.ThrowIfNull(health);
-        if (health.Job != State.Job.Id || health.Latest?.JobId != State.Job.Id ||
+        if (health.Job != State.Job.Id || State.Active != null ||
             health.Latest.Revision.Value < State.Job.HealthSince.Value ||
-            health.Latest.Revision.Value > State.Job.Revision.Value ||
-            health.Latest.Outcome.Value is not (RunOutcome.SUCCESS or RunOutcome.FAILURE) ||
-            health.FailureTicks.IsDefault || State.Active != null)
+            health.Latest.Revision.Value > State.Job.Revision.Value)
         {
             throw new ArgumentException("Incompatible job history.", nameof(health));
         }
 
-        var previous = DateTimeOffset.MinValue.UtcTicks;
-        foreach (var tick in health.FailureTicks)
-        {
-            if (tick < previous || tick > health.Latest.Time.UtcTicks ||
-                tick <= health.Success?.UtcTicks)
-            {
-                throw new ArgumentException("Invalid failure history.", nameof(health));
-            }
-            previous = tick;
-        }
         _failures.Clear();
         foreach (var ticks in health.FailureTicks)
         {

@@ -19,12 +19,12 @@ public sealed class StreakTests
             .Complete(now, new(200, null, 5));
         var health = new Health(definition.Id, run, now, null, []);
         var other = new JobId(Guid.NewGuid());
-        _ = Assert.Throws<ArgumentException>(() => job.Restore(health with { Job = other }));
+        _ = Assert.Throws<ArgumentException>(() => job.Restore(new(other, run, now, null, [])));
         var otherRun = Run.Create(new(other, definition.Revision, spec), run.Id, null, now)
             .Complete(now, run.Result!);
-        _ = Assert.Throws<ArgumentException>(() => job.Restore(health with { Latest = otherRun }));
-        _ = Assert.Throws<ArgumentException>(() => job.Restore(health with { Latest = null }));
-        _ = Assert.Throws<ArgumentException>(() => job.Restore(health with { FailureTicks = default }));
+        _ = Assert.Throws<ArgumentException>(() => job.Restore(new(definition.Id, otherRun, now, null, [])));
+        _ = Assert.Throws<ArgumentException>(() => job.Restore(new(definition.Id, null!, now, null, [])));
+        _ = Assert.Throws<ArgumentException>(() => job.Restore(new(definition.Id, run, now, null, default)));
         Assert.Null(job.State.Latest);
         var active = job.Claim(now, true, true, now.AddDays(-7), _ => throw new InvalidOperationException());
         Assert.NotNull(active);
@@ -63,5 +63,20 @@ public sealed class StreakTests
         Assert.Equal(1, job.State.Streak);
         job.Restore(Assert.Single(await archive.RestoreAsync(now.AddDays(-1), token)));
         Assert.Equal(1, job.State.Streak);
+
+        // A prior success and two failures have the same persisted microsecond.
+        var instant = now.AddSeconds(1);
+        Run Tied(int key, bool success)
+        {
+            var id = new RunId(new Guid(key, 0, 0, new byte[8]));
+            return Run.Create(definition, id, null, instant)
+                .Complete(instant, success ? new(200, null, 1) : new(503, "http", 1));
+        }
+        await archive.AppendAsync([Tied(1, false), Tied(2, true), Tied(3, false)], token);
+        job.Restore(Assert.Single(await archive.RestoreAsync(instant, token)));
+        Assert.Equal(1, job.State.Streak);
+        await archive.AppendAsync([Tied(4, true)], token);
+        job.Restore(Assert.Single(await archive.RestoreAsync(instant, token)));
+        Assert.Equal(0, job.State.Streak);
     }
 }
