@@ -1,5 +1,7 @@
 # Operating and upgrading KeepWarm
 
+[KeepWarm](../README.md) / [Documentation](../README.md#documentation)
+
 Run a single host. Keep a copy of the exact application release, an access-controlled database
 backup and the separately protected host settings and certificate. Record which release wrote
 each backup. Use PostgreSQL client tools compatible with the database server. Use a protected

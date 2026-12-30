@@ -1,11 +1,62 @@
 # KeepWarm architecture
 
+[KeepWarm](../README.md) / [Documentation](../README.md#documentation)
+
 A single .NET 10 process serves the HTTPS console, REST and stateless Streamable HTTP MCP.
 The browser uses an opaque process-local cookie. Agents use named bearer credentials.
 A session and an agent have different confirmation and idempotency namespaces. The browser
 uses same-origin requests with an antiforgery header, including sign-in and sign-out.
 The host emits structured operational logs only for hosting components and suppresses HTTP loggers. Run history is the
 operator-facing record. No request or response body is saved there.
+
+## System overview
+
+```mermaid
+flowchart LR
+    Browser[Backoffice] -->|HTTPS session| Host[KeepWarm]
+    Host -->|Only when published| Status[Read-only status and uptime]
+    Status --> Visitor[Anonymous visitor]
+    Agent[Chat agent] -->|Bearer token via MCP or REST| Host
+    Host -->|Save schedules and settings| DB[(PostgreSQL)]
+    DB -->|Restore jobs and health| Timer[Scheduler]
+    Host -->|Manual run| Timer
+    Timer -->|Due slot| Pool[Bounded workers]
+    Pool -->|HTTP request| Service[Portal endpoint]
+    Pool -->|Outcome| Writer[Metric writer]
+    Timer -->|Skipped slot| Writer
+    Writer -->|Redacted batches| DB
+    DB -->|Aggregates and history| Host
+    DB -->|Incident transition| Sender[Notification worker]
+    Sender -->|Opening or recovery| Receiver[Alert receiver]
+    Cleanup[Cleanup worker] -->|Expire old rows| DB
+```
+
+## Life of a check
+
+```mermaid
+sequenceDiagram
+    participant S as Scheduler
+    participant W as Worker
+    participant P as Portal
+    participant D as PostgreSQL
+    participant A as Alert receiver
+    S->>S: Advance next due time
+    alt Maintenance, overlap or no capacity
+        S-->>D: Queue a skipped slot and reason
+    else Worker available
+        S->>W: Reserve the job and freeze its revision
+        W->>P: Check endpoint under one deadline
+        P-->>W: HTTP response or timeout
+        W-->>D: Queue a redacted result keyed by run ID
+        opt Alerts enabled outside maintenance
+            alt Failure threshold reached
+                D-->>A: Notification worker sends opening
+            else First success after an open incident
+                D-->>A: Notification worker sends recovery
+            end
+        end
+    end
+```
 
 ## Configuration and dispatch
 
