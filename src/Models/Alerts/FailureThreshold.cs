@@ -23,5 +23,8 @@ public sealed record FailureThreshold
     /// </summary>
     public int Value { get; }
 
-    private const int LIMIT = 100;
+    /// <summary>
+    /// Largest supported threshold and maximum retained streak length.
+    /// </summary>
+    internal const int LIMIT = 100;
 }

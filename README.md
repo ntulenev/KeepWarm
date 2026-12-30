@@ -300,6 +300,35 @@ Failed cleanup retries after one minute. Records exactly at the cutoff remain vi
   exclude destinations, request bodies, tokens and provider responses.
   Disabling the rule clears active incident state and unsent alerts.
 
+### How incident decisions are committed
+
+The writer evaluates each new metric once, in arrival order. The domain model
+uses the current job's health revision, the retention floor, maintenance status
+and the configured failure threshold. The metric, updated failure streak and
+any notification commit together. Retrying a committed batch leaves the streak
+and pending notifications unchanged.
+
+```mermaid
+sequenceDiagram
+    participant W as History writer
+    participant P as PostgreSQL
+    participant M as IncidentState
+    participant D as Delivery worker
+    W->>P: Lock settings and jobs, insert new metrics
+    P-->>W: Accepted event IDs and current streaks
+    loop Each accepted observation
+        W->>M: Apply result to current state
+        M-->>W: Next state and optional notification
+    end
+    W->>P: Save streaks and notification links, then commit
+    D->>P: Reserve a committed notification
+```
+
+For compatibility, the database trigger still handles direct metric inserts
+from older writers. KeepWarm selects the domain path only for the current
+transaction. The integration suite compares both paths on the same sequence
+of failures, maintenance windows and recoveries.
+
 ### Schedule portal maintenance
 
 Open **Settings → Portal maintenance** and choose a portal. Start immediately for a
