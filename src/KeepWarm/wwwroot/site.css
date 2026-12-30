@@ -18,6 +18,13 @@ button:hover:enabled { border-color:var(--muted) }
 small,.notice { color:var(--muted); font-size:12px }
 [role=alert] { color:var(--bad) }
 .brand { display:flex; align-items:center; gap:9px; font-size:23px; font-weight:650; letter-spacing:-.7px }
+@media(prefers-reduced-motion:no-preference) {
+    #login .brand > img,aside .brand > img { animation:coil-glow 3.2s ease-in-out infinite alternate }
+}
+@keyframes coil-glow {
+    from { filter:brightness(.92) drop-shadow(0 0 2px #ff692618) drop-shadow(0 0 6px #ff501000) }
+    to { filter:brightness(1.23) drop-shadow(0 0 5px #ff6926a8) drop-shadow(0 0 10px #ff501044) }
+}
 #access { display:grid; place-items:center; min-height:100dvh; padding:16px }
 #login { width:min(390px,100%); background:var(--rail); border:1px solid var(--edge); border-radius:15px; padding:32px; box-shadow:0 20px 60px #0003 }
 #login .motto { margin-top:4px; color:var(--accent); font-style:italic; text-wrap:balance }
