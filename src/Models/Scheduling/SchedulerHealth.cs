@@ -43,10 +43,10 @@ public sealed record SchedulerHealth(
         ArgumentNullException.ThrowIfNull(snapshot);
         var now = snapshot.Now;
         var active = snapshot.Jobs.Where(j => j.Active != null).ToArray();
-        var stalled = active.Count(j => now - j.Active!.Start > TimeSpan.FromSeconds(j.Active.Timeout) + _grace);
+        var stalled = active.Count(j => now - j.Active!.Start > TimeSpan.FromSeconds(j.Active.Timeout.Seconds) + _grace);
         var overdue = snapshot.Jobs.Count(j => now - j.Next > _grace);
         var recent = snapshot.Runs.Where(r => r.Time >= now - _window);
-        var missed = recent.Count(r => r.Skip is "capacity" or "delayed" or "busy");
+        var missed = recent.Count(r => r.Skip?.Value is "capacity" or "delayed" or "busy");
         var delay = recent.Where(r => r.Start != null && r.Due != null)
             .Select(r => (long)(r.Start!.Value - r.Due!.Value).TotalMilliseconds)
             .DefaultIfEmpty().Max();

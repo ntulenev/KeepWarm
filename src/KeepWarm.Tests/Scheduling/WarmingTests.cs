@@ -33,7 +33,7 @@ public sealed class WarmingTests
         var job = new Job(new(new(Guid.NewGuid()), new(1), spec), now).State;
         var snapshot = new Snapshot(new(Guid.NewGuid()), now, now, now, now, [job], [], []);
         var filter = new RunQuery(null, null, now.AddDays(-1), null, null, null, null).Filter(now);
-        var evidence = new ScheduleEvidence(new(Guid.NewGuid()), now, "skipped", "busy",
+        var evidence = new ScheduleEvidence(new(Guid.NewGuid()), now, new("skipped"), new("busy"),
             now.AddHours(-2), now.AddHours(-3), 2);
         var activity = new JobActivity([]);
         activity = activity with { Schedules = activity.Schedules.Add(job.Job.Id, evidence) };
@@ -68,46 +68,46 @@ public sealed class WarmingTests
             new(600), new(10), true, new("GET", null, null), new("Shop"));
         var job = new Job(new(new(Guid.NewGuid()), new(1), spec), now).State;
         var snapshot = new Snapshot(new(Guid.NewGuid()), now, now, now, now, [job], [], []);
-        var success = new ScheduleEvidence(new(Guid.NewGuid()), now, "success", null, now, now, 0);
+        var success = new ScheduleEvidence(new(Guid.NewGuid()), now, new("success"), null, now, now, 0);
         WarmingStatus Read(ScheduleEvidence? evidence)
         {
             return WarmingStatus.Inspect(job, snapshot, evidence, true);
         }
 
         Assert.False(Read(null).Attention);
-        Assert.Equal("unknown", Read(null).State);
-        Assert.Equal("healthy", Read(success).State);
-        var failure = success with { Outcome = "failure", Reason = "http" };
-        Assert.Equal("degraded", Read(failure).State);
+        Assert.Equal("unknown", Read(null).State.Value);
+        Assert.Equal("healthy", Read(success).State.Value);
+        var failure = success with { Outcome = new("failure"), Reason = new("http") };
+        Assert.Equal("degraded", Read(failure).State.Value);
         Assert.True(Read(failure).Attention);
         Assert.True(Read(failure with { Due = now.AddHours(-2) }).Attention);
-        Assert.Equal("gap", Read(failure with { Due = now.AddHours(-2) }).Reason);
-        Assert.Equal("history", WarmingStatus.Inspect(job, snapshot, success, false).Reason);
-        var cancelled = success with { Outcome = RunOutcome.CANCELLED, Success = null };
-        Assert.Equal(RunOutcome.CANCELLED, Read(cancelled).Reason);
+        Assert.Equal("gap", Read(failure with { Due = now.AddHours(-2) }).Reason?.Value);
+        Assert.Equal("history", WarmingStatus.Inspect(job, snapshot, success, false).Reason?.Value);
+        var cancelled = success with { Outcome = new(RunOutcome.CANCELLED), Success = null };
+        Assert.Equal(RunOutcome.CANCELLED, Read(cancelled).Reason?.Value);
         Assert.True(Read(cancelled).Attention);
         snapshot = snapshot with { Windows = [new(new("Other"), now, now.AddMinutes(5))] };
-        Assert.Equal("healthy", Read(success).State);
-        var skip = failure with { Outcome = "skipped", Reason = "capacity", Missed = 1 };
-        Assert.Equal("degraded", Read(skip).State);
+        Assert.Equal("healthy", Read(success).State.Value);
+        var skip = failure with { Outcome = new("skipped"), Reason = new("capacity"), Missed = 1 };
+        Assert.Equal("degraded", Read(skip).State.Value);
         Assert.False(Read(skip).Attention);
-        Assert.True(Read(skip with { AttemptOutcome = "failure" }).Attention);
-        Assert.True(Read(skip with { AttemptOutcome = "cancelled" }).Attention);
-        Assert.False(Read(skip with { AttemptOutcome = "success" }).Attention);
+        Assert.True(Read(skip with { AttemptOutcome = new("failure") }).Attention);
+        Assert.True(Read(skip with { AttemptOutcome = new("cancelled") }).Attention);
+        Assert.False(Read(skip with { AttemptOutcome = new("success") }).Attention);
         Assert.True(Read(skip with { Missed = 2 }).Attention);
-        Assert.Equal("overdue", Read(skip with { Missed = 2 }).State);
-        Assert.False(Read(skip with { Reason = "maintenance" }).Attention);
+        Assert.Equal("overdue", Read(skip with { Missed = 2 }).State.Value);
+        Assert.False(Read(skip with { Reason = new("maintenance") }).Attention);
         var changed = job with
         {
             Job = job.Job with { CadenceSince = new(2), FirstExpected = now.AddSeconds(-20) }
         };
-        Assert.Equal("gap", WarmingStatus.Inspect(changed, snapshot, null, true).Reason);
-        Assert.Equal("gap", WarmingStatus.Inspect(changed, snapshot, success, true).Reason);
+        Assert.Equal("gap", WarmingStatus.Inspect(changed, snapshot, null, true).Reason?.Value);
+        Assert.Equal("gap", WarmingStatus.Inspect(changed, snapshot, success, true).Reason?.Value);
         snapshot = snapshot with { Windows = [new(spec.Portal, now, now.AddMinutes(5))] };
-        Assert.Equal("maintenance", Read(failure).State);
+        Assert.Equal("maintenance", Read(failure).State.Value);
         Assert.False(Read(failure).Attention);
         job = job with { Job = job.Job with { Spec = spec with { Enabled = false } } };
-        Assert.Equal("paused", Read(failure).State);
+        Assert.Equal("paused", Read(failure).State.Value);
         Assert.False(Read(failure).Attention);
     }
 }

@@ -68,7 +68,7 @@ internal sealed class Approvals
                 throw new RejectedException("invalid_confirmation");
             }
 
-            if (change.Action.Value != "remove" && spec.Payload.Method == "DELETE"
+            if (change.Action.Value != "remove" && spec.Payload.Method.Value == "DELETE"
                 && change.TypedName != spec.Name.Value)
             {
                 throw new InvalidFieldException("typedName", "Type the exact job name.");

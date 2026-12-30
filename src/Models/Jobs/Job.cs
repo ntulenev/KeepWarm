@@ -188,13 +188,13 @@ public sealed class Job
             return run;
         }
 
-        if (run.Outcome == RunOutcome.SUCCESS)
+        if (run.Outcome.Value == RunOutcome.SUCCESS)
         {
             _failures.Clear();
             State = State with { Success = now, Streak = 0, Latest = run };
         }
 
-        if (run.Outcome == RunOutcome.FAILURE)
+        if (run.Outcome.Value == RunOutcome.FAILURE)
         {
             _failures.Enqueue(now.UtcTicks);
             State = State with { Failure = now, Streak = _failures.Count, Latest = run };

@@ -26,8 +26,8 @@ public static class Csv
         }
 
         return string.Join(',', run.Id.Value, run.JobId.Value, run.Time.ToString("O", CultureInfo.InvariantCulture),
-            Field(run.Portal.Value), Field(run.Name), run.Method, run.Due == null ? "manual" : "scheduled",
-            run.Outcome, run.Result?.Code, run.Result?.DurationMs, run.Result?.Retries, Field(run.Skip ?? run.Result?.Error ?? ""));
+            Field(run.Portal.Value), Field(run.Name.Value), run.Method.Value, run.Due == null ? "manual" : "scheduled",
+            run.Outcome.Value, run.Result?.Code?.Value, run.Result?.DurationMs, run.Result?.Retries, Field(run.Skip?.Value ?? run.Result?.Error?.Value ?? ""));
     }
 
     private static string Field(string value)

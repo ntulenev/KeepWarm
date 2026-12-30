@@ -84,6 +84,9 @@ public sealed record ResponseChecks
     private const int MIN_CODE = 100;
     private const int MAX_CODE = 599;
     private const int MAX_MS = 120000;
-    private const int MAX_RETRIES = 2;
+    /// <summary>
+    /// Maximum additional attempts per scheduled slot.
+    /// </summary>
+    internal const int MAX_RETRIES = 2;
     private const int MAX_TEXT = 512;
 }

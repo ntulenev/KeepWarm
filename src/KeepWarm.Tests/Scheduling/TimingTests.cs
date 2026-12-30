@@ -120,7 +120,7 @@ public sealed class TimingTests
         var state = store.Read();
         Assert.Null(state.Jobs.Single().Active);
         Assert.Equal(2, state.Runs.Length);
-        Assert.All(state.Runs, run => Assert.Equal("maintenance", run.Skip));
+        Assert.All(state.Runs, run => Assert.Equal("maintenance", run.Skip?.Value));
         clock.Advance(60);
         _ = store.Dispatch();
         Assert.Equal(clock.Now, store.Read().Jobs.Single().Active!.Due);
@@ -168,7 +168,7 @@ public sealed class TimingTests
         var active = store.Read().Jobs.Single().Active!;
         clock.Advance(60);
         _ = store.Dispatch();
-        Assert.Equal("busy", Assert.Single(store.Read().Runs).Skip);
+        Assert.Equal("busy", Assert.Single(store.Read().Runs).Skip?.Value);
         clock.Advance(15);
         var attempt = await store.TakeAsync(CancellationToken.None);
         Assert.Equal(active.Id, attempt.Id);
@@ -199,7 +199,7 @@ public sealed class TimingTests
         var state = store.Read().Jobs.Single();
         Assert.Null(state.Next);
         Assert.Equal("Changed", state.Job.Spec.Name.Value);
-        Assert.Equal("Fixture", state.Latest!.Name);
+        Assert.Equal("Fixture", state.Latest!.Name.Value);
         Assert.Equal(1, state.Streak);
         var manual = store.Dispatch(job.Id)!;
         store.Finish(manual, new(204, null, 20));
@@ -218,8 +218,8 @@ public sealed class TimingTests
         _ = store.Dispatch();
         var snapshot = store.Read();
         _ = Assert.Single(snapshot.Jobs, j => j.Active != null);
-        Assert.Contains(snapshot.Runs, r => r.Skip == "capacity");
-        Assert.Contains(snapshot.Runs, r => r.Skip == "delayed");
+        Assert.Contains(snapshot.Runs, r => r.Skip?.Value == "capacity");
+        Assert.Contains(snapshot.Runs, r => r.Skip?.Value == "delayed");
         Assert.Equal(3, snapshot.Runs.Length);
         Assert.True(snapshot.Coverage > snapshot.Started);
         store.Publish(other.Id, null);
@@ -261,7 +261,7 @@ public sealed class TimingTests
         store.StopDispatch();
         Assert.Null(store.Dispatch(job.Id));
         Assert.Null(store.Read().Jobs.Single().Active);
-        Assert.Equal("cancelled", Assert.Single(store.Read().Runs).Outcome);
+        Assert.Equal("cancelled", Assert.Single(store.Read().Runs).Outcome.Value);
     }
 
     [Theory]
@@ -282,7 +282,7 @@ public sealed class TimingTests
             _ = store.Dispatch();
             var state = store.Read();
             Assert.Equal(workers, state.Jobs.Count(j => j.Active != null));
-            Assert.Equal((sites - workers) * tick, state.Runs.Count(r => r.Skip == "capacity"));
+            Assert.Equal((sites - workers) * tick, state.Runs.Count(r => r.Skip?.Value == "capacity"));
             Assert.All(state.Jobs, job => Assert.Equal(clock.Now.AddSeconds(600), job.Next));
             for (var worker = 0; worker < workers; worker++)
             {
@@ -318,7 +318,7 @@ public sealed class TimingTests
         clock.Advance(60);
         _ = store.Dispatch();
         Assert.Equal(second.Id, Assert.Single(store.Read().Jobs).Active!.JobId);
-        Assert.DoesNotContain(store.Read().Runs, run => run.Skip == "capacity" && run.JobId == first.Id);
+        Assert.DoesNotContain(store.Read().Runs, run => run.Skip?.Value == "capacity" && run.JobId == first.Id);
     }
 
     [Fact]

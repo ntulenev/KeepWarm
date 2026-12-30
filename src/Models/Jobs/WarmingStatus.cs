@@ -12,15 +12,15 @@ namespace KeepWarm.Models;
 /// <param name="Evidence">
 /// Scheduled observations only. Manual calls do not clear a warning.
 /// </param>
-public sealed record WarmingStatus(string State, string? Reason, ScheduleEvidence? Evidence)
+public sealed record WarmingStatus(PublicStatus State, HealthReason? Reason, ScheduleEvidence? Evidence)
 {
     /// <summary>
     /// Whether this check belongs on the attention list.
     /// </summary>
-    public bool Attention => State == "overdue" ||
-        (State == "degraded" && (Evidence?.Outcome != RunOutcome.SKIPPED ||
-            Evidence.AttemptOutcome is RunOutcome.FAILURE or RunOutcome.CANCELLED)) ||
-        (State == "unknown" && Reason != "waiting");
+    public bool Attention => State.Value == "overdue" ||
+        (State.Value == "degraded" && (Evidence?.Outcome.Value != RunOutcome.SKIPPED ||
+            Evidence.AttemptOutcome?.Value is RunOutcome.FAILURE or RunOutcome.CANCELLED)) ||
+        (State.Value == "unknown" && Reason?.Value != "waiting");
 
     /// <summary>
     /// Classifies one live job without inventing results for unobserved slots.
@@ -45,45 +45,45 @@ public sealed record WarmingStatus(string State, string? Reason, ScheduleEvidenc
         var spec = job.Job.Spec;
         if (!spec.Enabled)
         {
-            return new("paused", null, evidence);
+            return new(new("paused"), null, evidence);
         }
 
         if (snapshot.Windows.Any(w => w.Portal == spec.Portal && w.Includes(snapshot.Now)))
         {
-            return new("maintenance", "maintenance", evidence);
+            return new(new("maintenance"), new("maintenance"), evidence);
         }
 
         if (!reliable)
         {
-            return new("unknown", "history", evidence);
+            return new(new("unknown"), new("history"), evidence);
         }
 
         if (evidence == null || evidence.SlotRevision.Value < job.Job.CadenceSince.Value)
         {
             var deadline = job.Job.FirstExpected?.AddSeconds(spec.Timeout.Seconds) + _grace;
             var reason = deadline < snapshot.Now ? "gap" : "waiting";
-            return new("unknown", reason, evidence == null ? null : evidence with { Missed = 0 });
+            return new(new("unknown"), new(reason), evidence == null ? null : evidence with { Missed = 0 });
         }
 
         var recent = TimeSpan.FromSeconds(spec.Interval.Seconds + spec.Timeout.Seconds) + _grace;
         if (snapshot.Now - evidence.Due > recent)
         {
-            return new("unknown", "gap", evidence);
+            return new(new("unknown"), new("gap"), evidence);
         }
 
-        if (evidence.Reason == "maintenance")
+        if (evidence.Reason?.Value == "maintenance")
         {
-            return new("unknown", "waiting", evidence);
+            return new(new("unknown"), new("waiting"), evidence);
         }
 
         if (evidence.Missed >= MISSED_LIMIT)
         {
-            return new("overdue", evidence.Reason, evidence);
+            return new(new("overdue"), evidence.Reason is { } reasonCode ? new(reasonCode.Value) : null, evidence);
         }
 
-        return evidence.Outcome == RunOutcome.SUCCESS
-            ? new("healthy", null, evidence)
-            : new("degraded", evidence.Reason ?? evidence.Outcome, evidence);
+        return evidence.Outcome.Value == RunOutcome.SUCCESS
+            ? new(new("healthy"), null, evidence)
+            : new(new("degraded"), new(evidence.Reason?.Value ?? evidence.Outcome.Value), evidence);
     }
 
     private const int MISSED_LIMIT = 2;

@@ -21,10 +21,7 @@ public sealed record Payload
     /// </param>
     public Payload(string? method, string? body, string? contentType)
     {
-        if (method is not ("GET" or "POST" or "PUT" or "DELETE"))
-        {
-            throw new InvalidFieldException("method", "Use GET, POST, PUT or DELETE.");
-        }
+        Method = new(method);
 
         if (body != null && method is not ("POST" or "PUT"))
         {
@@ -47,7 +44,6 @@ public sealed record Payload
             throw new InvalidFieldException("contentType", "Select JSON or plain text for a body.");
         }
 
-        Method = method;
         Body = body;
         ContentType = contentType;
     }
@@ -55,7 +51,7 @@ public sealed record Payload
     /// <summary>
     /// Uppercase HTTP verb.
     /// </summary>
-    public string Method { get; }
+    public RequestVerb Method { get; }
     /// <summary>
     /// Exact text for execution only.
     /// </summary>

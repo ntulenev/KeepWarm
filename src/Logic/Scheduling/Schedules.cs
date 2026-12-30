@@ -130,7 +130,7 @@ public sealed class Schedules : ISchedules, IDisposable
                 Validate(jobs, change.Id, spec);
             }
 
-            if (spec.Payload.Method != "GET" && (spec.Enabled || change.Action.Value == "run"))
+            if (spec.Payload.Method.Value != "GET" && (spec.Enabled || change.Action.Value == "run"))
             {
                 _approvals.Require(change, spec, now);
             }

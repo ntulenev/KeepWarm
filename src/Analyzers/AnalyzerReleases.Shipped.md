@@ -22,3 +22,11 @@ KW010 | KeepWarm | Error | Service dependency
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 KW011 | KeepWarm | Error | Named public results
+
+## Release 1.11.3
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+KW012 | KeepWarm | Error | Typed business values

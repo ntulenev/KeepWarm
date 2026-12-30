@@ -234,8 +234,8 @@ internal sealed class AgentTools
             {
                 id = r.JobId.Value,
                 portal = r.Portal.Value,
-                error = r.Result?.Error,
-                code = r.Result?.Code
+                error = r.Result?.Error?.Value,
+                code = r.Result?.Code?.Value
             }).Select(g => new
             {
                 jobId = g.Key.id,

@@ -26,7 +26,7 @@ public sealed class ExecutorTests
             throw new HttpRequestException(error);
         });
         var result = await ExecuteAsync(transport, new ResponseChecks(retries: 1));
-        Assert.Equal(expected, result.Error);
+        Assert.Equal(expected, result.Error?.Value);
         Assert.Null(result.Code);
         Assert.Equal(retries, result.Retries);
         Assert.Equal(1 + retries, calls);
@@ -38,7 +38,7 @@ public sealed class ExecutorTests
         async Task<string?> FailureAsync(Exception error, CancellationToken token = default)
         {
             using var transport = new StubTransport((_, _) => throw error);
-            return (await ExecuteAsync(transport, new ResponseChecks(), token)).Error;
+            return (await ExecuteAsync(transport, new ResponseChecks(), token)).Error?.Value;
         }
 
         Assert.Equal(RunError.POLICY, await FailureAsync(new HttpRequestException("", new PolicyException())));
@@ -63,16 +63,16 @@ public sealed class ExecutorTests
     {
         using var transport = Respond(body);
         var result = await ExecuteAsync(transport, new ResponseChecks(jsonPath: "probe.status", jsonValue: "ok"));
-        Assert.Equal(200, result.Code);
-        Assert.Equal(error, result.Error);
+        Assert.Equal(200, result.Code?.Value);
+        Assert.Equal(error, result.Error?.Value);
     }
 
     [Fact]
     public async Task TextOnlyChecksRespectLineEndingsAsync()
     {
         using var transport = Respond("one\r\ntwo");
-        Assert.Null((await ExecuteAsync(transport, new ResponseChecks(contains: "one\r\ntwo"))).Error);
-        Assert.Equal(RunError.CONTENT, (await ExecuteAsync(transport, new ResponseChecks(contains: "one\ntwo"))).Error);
+        Assert.Null((await ExecuteAsync(transport, new ResponseChecks(contains: "one\r\ntwo"))).Error?.Value);
+        Assert.Equal(RunError.CONTENT, (await ExecuteAsync(transport, new ResponseChecks(contains: "one\ntwo"))).Error?.Value);
     }
 
     private static StubTransport Respond(string body) => new((_, _) =>

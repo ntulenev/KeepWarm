@@ -52,19 +52,48 @@ public sealed record Run(
     RunId Id,
     JobId JobId,
     Revision Revision,
-    string Name,
-    string Description,
-    string Method,
-    string Url,
-    int Timeout,
+    JobName Name,
+    Purpose Description,
+    RequestVerb Method,
+    RedactedUrl Url,
+    RequestTimeout Timeout,
     DateTimeOffset? Due,
     DateTimeOffset? Start,
     DateTimeOffset? Finish,
     Result? Result,
-    string? Skip,
+    SkipReason? Skip,
     bool Recovery,
     PortalName Portal = default)
 {
+    /// <summary>
+    /// Job name at dispatch.
+    /// </summary>
+    public JobName Name
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(value));
+    } = Name ?? throw new ArgumentNullException(nameof(Name));
+
+    /// <summary>
+    /// Job purpose at dispatch.
+    /// </summary>
+    public Purpose Description { get; } = Description ?? throw new ArgumentNullException(nameof(Description));
+
+    /// <summary>
+    /// Request location without query data.
+    /// </summary>
+    public RedactedUrl Url { get; } = Url ?? throw new ArgumentNullException(nameof(Url));
+
+    /// <summary>
+    /// HTTP method at dispatch.
+    /// </summary>
+    public RequestVerb Method { get; } = Method ?? throw new ArgumentNullException(nameof(Method));
+
+    /// <summary>
+    /// Timeout at dispatch.
+    /// </summary>
+    public RequestTimeout Timeout { get; } = Timeout ?? throw new ArgumentNullException(nameof(Timeout));
+
     /// <summary>
     /// Maintenance at completion, or unknown for legacy and skipped records.
     /// </summary>
@@ -78,10 +107,10 @@ public sealed record Run(
     /// <summary>
     /// Current state of this record.
     /// </summary>
-    public string Outcome => Skip != null ? RunOutcome.SKIPPED
+    public RunOutcome Outcome => new(Skip != null ? RunOutcome.SKIPPED
         : Result == null ? RunOutcome.RUNNING
-        : Result.Error == RunError.CANCELLED ? RunOutcome.CANCELLED
-        : Result.Error == null ? RunOutcome.SUCCESS : RunOutcome.FAILURE;
+        : Result.Error?.Value == RunError.CANCELLED ? RunOutcome.CANCELLED
+        : Result.Error == null ? RunOutcome.SUCCESS : RunOutcome.FAILURE);
 
     /// <summary>
     /// Creates a data-minimised record for display or history.
@@ -109,8 +138,8 @@ public sealed record Run(
     {
         ArgumentNullException.ThrowIfNull(job);
         var spec = job.Spec;
-        return new(id, job.Id, job.Revision, spec.Name.Value, spec.Description.Value,
-            spec.Payload.Method, spec.Target.Safe, spec.Timeout.Seconds, due, start, null,
-            null, skip, false, spec.Portal);
+        return new(id, job.Id, job.Revision, spec.Name, spec.Description,
+            spec.Payload.Method, new(spec.Target.Safe), spec.Timeout, due, start, null,
+            null, skip == null ? null : new(skip), false, spec.Portal);
     }
 }
