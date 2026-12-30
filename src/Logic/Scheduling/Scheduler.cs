@@ -24,7 +24,7 @@ namespace KeepWarm.Logic;
 /// <param name="portals">
 /// Portal maintenance windows.
 /// </param>
-public sealed class Scheduler(IRegistry registry, IStorage storage,
+public sealed class Scheduler(IScheduleRegistry registry, IStorage storage,
     IOptions<Limits> options, IMetricPipeline history,
     IPortalSettings portals) : IScheduler
 {

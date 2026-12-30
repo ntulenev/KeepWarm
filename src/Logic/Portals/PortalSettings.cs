@@ -24,7 +24,7 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
     /// <param name="options">
     /// Host delivery capability.
     /// </param>
-    public PortalSettings(IRegistry registry, IPortalStore store, IOptions<AlertDelivery> options)
+    public PortalSettings(IPortalRegistry registry, IPortalStore store, IOptions<AlertDelivery> options)
     {
         ArgumentNullException.ThrowIfNull(options);
         _registry = registry;
@@ -131,6 +131,6 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
 
     private volatile DashboardPublication _publication = DashboardPublication.Private;
     private readonly SemaphoreSlim _changes = new(1, 1);
-    private readonly IRegistry _registry;
+    private readonly IPortalRegistry _registry;
     private readonly IPortalStore _store;
 }

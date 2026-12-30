@@ -165,3 +165,17 @@ metrics. The anonymous route and administrator preview use the same projection.
 A preview bypasses the visitor cache. A policy change replaces the immutable instance
 used as the cache key. Reads recheck the policy and live membership after a database
 wait. The browser receives no schedule keys or target configuration.
+
+## Ownership of live state
+
+One registry owns the scheduling lock. A claim, its worker reservation and the corresponding
+job state change under that same lock. The catalogue owns edit guards and fair rotation.
+The dispatch queue tracks capacity through completion. The run buffer owns recent evidence,
+the bounded writer channel and loss checkpoints. The portal calendar owns maintenance.
+These components live inside one registry and have no independent lifetime. Only the narrow
+ports used by the scheduler, workers, history, dashboard and portal settings enter host DI.
+
+The history drain owns batching, retries, shutdown flushing and recovery. History coordinates
+retention, cleanup and reporting. Runs retain a redacted request snapshot. The flat draft
+is the wire contract shared by REST, imports and agent tools. Parsing splits it into a job
+definition, request payload and response policy before it reaches scheduling.
