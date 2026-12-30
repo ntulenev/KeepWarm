@@ -143,6 +143,13 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
         }
     }
 
+    /// <inheritdoc/>
+    public Task<RiskPolicy> RisksAsync(CancellationToken token) => _store.RisksAsync(token);
+
+    /// <inheritdoc/>
+    public Task SaveRisksAsync(RiskPolicy policy, AuditActor actor, CancellationToken token) =>
+        _store.SaveRisksAsync(policy, actor, token);
+
     private async Task CommitSeriesAsync(MaintenanceSeries series, AuditActor actor)
     {
         await _store.SaveSeriesAsync(series, actor, CancellationToken.None);

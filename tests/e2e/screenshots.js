@@ -21,11 +21,18 @@ try {
         ) AS sample(title,purpose,host,path,cadence,active,portal);
         UPDATE keepwarm_settings SET coverage_start=now()-interval '10 days',alerts_enabled=true,failure_threshold=2;
         UPDATE keepwarm_checkpoint SET since=now()-interval '10 days', observed=now(), stopped=false;
-        INSERT INTO keepwarm_interruptions(started,resumed,estimated)
-            VALUES(now()-interval '40 minutes',now()-interval '32 minutes',true);
+        INSERT INTO keepwarm_interruptions(started,resumed,estimated,cause,schedules)
+            SELECT now()-interval '40 minutes',now()-interval '32 minutes',true,'unclean',
+                jsonb_agg(jsonb_build_object('job',id,'name',name,'portal',portal,'interval',interval_seconds,
+                    'first',now()-slot*interval '1 minute'-(length(name)+6)*interval '1 second',
+                    'count',CASE WHEN name='Checkout' THEN 2 ELSE 1 END) ORDER BY name)
+            FROM keepwarm_jobs JOIN (VALUES ('Checkout',37),('Catalog search',36),
+                ('Inventory sync',34),('Order tracking',35),('Product images',33)) AS due(title,slot)
+                ON name=title;
         WITH sample AS (
             SELECT j.*,slot,now()-slot*interval '1 minute'-offset_s*interval '1 second' AS t,
-                (slot*17+offset_s*7)%180+18 AS duration,
+                CASE WHEN name='Order tracking' AND slot=0 THEN 1460
+                    ELSE (slot*17+offset_s*7)%180+18 END AS duration,
                 ((name='Checkout' AND slot IN (2,7,12)) OR
                  (name='Inventory sync' AND slot IN (14,24)) OR
                  (name='Catalog search' AND slot=21)) AS failed
@@ -43,6 +50,8 @@ try {
             duration,CASE WHEN failed THEN 'http' END,
             (name='Catalog search' AND slot=16 OR name='Inventory sync' AND slot=4),
             name,description,method,url,timeout_seconds,portal FROM sample ORDER BY t;
+        UPDATE keepwarm_metrics SET certificate_expires=now()+
+            CASE WHEN name='Product images' THEN interval '6 days' ELSE interval '82 days' END;
         UPDATE keepwarm_notifications n SET attempted=m.event_time,delivered=n.kind='recovered'
         FROM keepwarm_metrics m WHERE m.event_id=n.event_id;
         INSERT INTO keepwarm_receipts(delivery_key,kind,event_time,attempted,channel,outcome,completed)
@@ -68,6 +77,7 @@ try {
     const version = readFileSync("src/Directory.Build.props","utf8").match(/<Version>([^<]+)<\/Version>/)[1];
     assert.equal(await page.locator("#release").textContent(),"KeepWarm v" + version);
     const save = async name => {
+        if (process.argv.length>2 && !process.argv.slice(2).includes(name)) return;
         await page.mouse.move(0,0);
         console.log("Capturing", name);
         await page.screenshot({path:"docs/screenshots/"+name+".png",animations:"disabled"});
@@ -85,11 +95,16 @@ try {
     await page.getByRole("button",{name:"Close",exact:true}).click();
     await page.locator("#console > #pip").waitFor();
     await page.locator(".monitoring summary").click();
-    await page.setViewportSize({width:1440,height:1440});
+    const bottom = await page.locator("#list").evaluate(list => list.getBoundingClientRect().bottom + scrollY);
+    await page.setViewportSize({width:1440,height:Math.ceil(bottom)+120});
     await save("dashboard");
     await page.setViewportSize({width:1440,height:1330});
     await page.getByRole("button",{name:"Incidents",exact:true}).click();
     await page.locator(".incidents .provider").first().waitFor();
+    await page.locator("dialog .pip-open").click();
+    await page.getByLabel("Guide topic").selectOption({label:"Trace delivery"});
+    await save("pip-deliveries");
+    await guide.getByRole("button",{name:"Close guide"}).click();
     await save("incidents");
     await page.keyboard.press("Escape");
     await page.getByRole("button",{name:"Checkout",exact:true}).click();
@@ -105,6 +120,7 @@ try {
     await page.setViewportSize({width:1440,height:1500});
     await page.getByRole("button",{name:"Settings"}).click();
     await page.getByText("Save alerts").waitFor();
+    await page.getByText("Save risk thresholds").waitFor();
     await page.locator(".publication summary").waitFor();
     await save("settings");
     await page.locator(".publication summary").click();

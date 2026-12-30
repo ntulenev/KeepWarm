@@ -6,6 +6,7 @@ import { elements } from "./ui.js";
 import { edit } from "./editor.js";
 import { capacity } from "./capacity.js";
 import { incidents } from "./incidents.js";
+import { riskPanel } from "./risks.js";
 import { warmingPanel } from "./warming.js";
 import { createViews } from "./views.js";
 import { filterJobs, interval, time } from "./format.js";
@@ -145,7 +146,9 @@ export function mount(doc, root, request, session, logout) {
             params.delete("from"); params.delete("to");
             range = w; update("window",w); controls(); refresh();
         },w === range && !params.has("from") ? "chosen" : "")));
-        windows.append(button("Custom",custom,params.has("from") ? "chosen" : ""));
+        const customRange = button("Custom",custom,params.has("from") ? "chosen" : "");
+        customRange.id = "custom-range";
+        windows.append(customRange);
         const bar = get("filters");
         bar.replaceChildren();
         /** @param {string} key @param {string} label @param {string[]} values */
@@ -203,7 +206,7 @@ export function mount(doc, root, request, session, logout) {
             if (section === "history" && params.get("jobId")) query.set("jobId",params.get("jobId"));
             const box = el("div","","incidents");
             dialog.append(box);
-            incidents(doc,box,request,query,id => open("run",id));
+            incidents(doc,box,request,query,id => open("run",id)).then(guide.sync);
         },"link");
         timeline.id = "incidents";
         bar.append(timeline);
@@ -218,6 +221,11 @@ export function mount(doc, root, request, session, logout) {
             bar.append(bulk);
         }
         bar.append(button("Clear filters",() => go(section),"link"));
+        syncAvailability();
+    }
+    function syncAvailability() {
+        for (const action of root.querySelectorAll("#manage-jobs,#settings,#custom-range"))
+            action.toggleAttribute("disabled",!state);
     }
     async function portalReport() {
         editing = true;
@@ -392,7 +400,7 @@ export function mount(doc, root, request, session, logout) {
         get("message").textContent = h.writeFailed || h.cleanupFailed || h.recovering || state.completeness.missing ?
             "Check history in Settings · " + h.pending + " queued · " + h.dropped + " dropped" : "";
         if (section === "dashboard") report.append(views.metrics(state),
-            warmingPanel(doc,state.warming,showRuns),views.timeline(state));
+            warmingPanel(doc,state.warming,showRuns),riskPanel(doc,state.warming,open),views.timeline(state));
         if (section !== "jobs") {
             const tracking = state.completeness.monitoring;
             if (tracking) report.append(views.monitoring(tracking));
@@ -431,6 +439,7 @@ export function mount(doc, root, request, session, logout) {
                     () => first ? editor() : go(section),"link"));
             list.append(empty);
         }
+        syncAvailability();
         guide.loaded(section);
     }
     function exportButton() {

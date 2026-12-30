@@ -1,5 +1,8 @@
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 
 using KeepWarm.Models;
 using KeepWarm.Outbound;
@@ -125,6 +128,88 @@ public sealed class ExecutorTests
         var result = await ExecuteAsync(transport, new ResponseChecks(), clock, stop.Token);
         Assert.Equal(TimeSpan.FromSeconds(10), clock.Due);
         Assert.Equal(RunError.TIMEOUT, result.Error?.Value);
+    }
+
+    [Theory]
+    [InlineData("example.test", true)]
+    [InlineData("different.test", false)]
+    public async Task OnlyVerifiedHandshakeExposesExpiryAsync(string dnsName, bool valid)
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=" + dnsName, key, HashAlgorithmName.SHA256,
+            RSASignaturePadding.Pkcs1);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddDnsName(dnsName);
+        request.CertificateExtensions.Add(names.Build());
+        var now = DateTimeOffset.UtcNow;
+        using var generated = request.CreateSelfSigned(now.AddDays(-1), now.AddDays(12));
+        // Windows SChannel requires a key handle from its native provider.
+        using var certificate = X509CertificateLoader.LoadPkcs12(generated.Export(X509ContentType.Pkcs12), null);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        using var server = new TcpListener(IPAddress.Loopback, 0);
+        server.Start();
+
+        async Task ServeAsync()
+        {
+            using var client = await server.AcceptTcpClientAsync(token);
+            await using var tls = new SslStream(client.GetStream());
+            try
+            {
+                await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                {
+                    ServerCertificate = certificate
+                }, token);
+                using var reader = new StreamReader(tls);
+                while (await reader.ReadLineAsync(token) is { Length: > 0 })
+                {
+                }
+                if (valid)
+                {
+                    await tls.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"u8.ToArray(), token);
+                }
+            }
+            catch (Exception ex) when (!valid && ex is IOException or System.Security.Authentication.AuthenticationException)
+            {
+                // A rejected peer may close the socket while the server is still authenticating.
+            }
+        }
+
+        using var handler = new SocketsHttpHandler
+        {
+            UseProxy = false,
+            ConnectCallback = async (_, cancellation) =>
+            {
+                var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                await socket.ConnectAsync(server.LocalEndpoint, cancellation);
+                return new NetworkStream(socket, ownsSocket: true);
+            },
+            PlaintextStreamFilter = CertificateCapture.ObserveAsync,
+            SslOptions = new SslClientAuthenticationOptions
+            {
+                CertificateChainPolicy = new X509ChainPolicy
+                {
+                    TrustMode = X509ChainTrustMode.CustomRootTrust,
+                    CustomTrustStore = { certificate },
+                    RevocationMode = X509RevocationMode.NoCheck
+                }
+            }
+        };
+        using var sender = new HttpMessageInvoker(handler, false);
+        using var transport = new StubTransport(sender.SendAsync);
+        var serving = ServeAsync();
+        var result = await ExecuteAsync(transport, new ResponseChecks(), token: token);
+        await serving;
+        if (valid)
+        {
+            Assert.Null(result.Error);
+            Assert.Equal(new DateTimeOffset(certificate.NotAfter.ToUniversalTime()), result.CertificateExpires);
+        }
+        else
+        {
+            Assert.Equal(RunError.TLS, result.Error?.Value);
+            Assert.Null(result.CertificateExpires);
+        }
     }
 
     private static StubTransport Respond(string body) => new((_, _) =>

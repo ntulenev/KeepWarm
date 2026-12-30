@@ -27,7 +27,9 @@ export async function incidents(doc,box,request,query,run) {
             item.append(links);
             active.append(item);
         }
-        box.append(active,el("h3","Notification history"));
+        const notifications = el("h3","Notification history");
+        notifications.dataset.help = "deliveries";
+        box.append(active,notifications);
         box.append(el("strong",report.opened + " opened · " + report.recovered + " recovered"));
         if (report.partial) box.append(el("p","Partial history · Check coverage and queued writes."));
         if (!report.total) box.append(el("p","No notifications in this range."));

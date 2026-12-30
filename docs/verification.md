@@ -4,6 +4,22 @@
 
 Run the [local release checks](development.md#verification-and-release) from the repository root.
 
+## v1.18.0 release checks
+
+The Release build, formatting, Roslyn probes, client type checks and cleanup checks passed.
+All 269 .NET tests, 17 client tests and 14 browser tests passed. Production coverage reached
+95.29% of lines and 89.05% of branches.
+
+- An isolated TLS server returned a valid certificate and one for the wrong host. The
+  executor captured only the verified expiry. Database tests covered renewal thresholds,
+  retention, changed targets, a time range with no marks, streaks and isolated spikes.
+- Browser checks exercised audited settings, reader access, REST and MCP agreement,
+  private risk data, a delayed job-list response and both desktop and mobile layouts.
+- The [reporting benchmark](development.md#screenshots-and-reporting-benchmarks) used
+  10,080 and 20,160 events. With risks included, the dashboard used two metric statements
+  per read. Jobs, run history and the MCP weekly summary used one each. Forty concurrent
+  public reads shared two metric statements, including with just two of 20 jobs listed.
+
 ## v1.17.0 release checks
 
 All 258 .NET tests, 17 client tests and 13 browser tests passed. Production coverage reached
@@ -361,6 +377,8 @@ production assemblies. The local thresholds are 90% of lines and 85% of branches
 | v1.15.3 | 4,988 / 5,204 (95.85%) | 3,114 / 3,493 (89.15%) | 0 |
 | v1.15.4 | 5,015 / 5,231 (95.87%) | 3,141 / 3,519 (89.26%) | 0 |
 | v1.16.0 | 5,218 / 5,447 (95.80%) | 3,254 / 3,640 (89.40%) | 0 |
+| v1.17.0 | 5,355 / 5,594 (95.73%) | 3,335 / 3,742 (89.12%) | 0 |
+| v1.18.0 | 5,526 / 5,799 (95.29%) | 3,398 / 3,816 (89.05%) | 0 |
 | v1.14.0 | 4,719 / 4,931 (95.70%) | 2,860 / 3,227 (88.63%) | 0 |
 | v1.13.4 | 4,416 / 4,625 (95.48%) | 2,620 / 2,960 (88.51%) | 0 |
 | v1.13.3 | 4,335 / 4,544 (95.40%) | 2,604 / 2,940 (88.57%) | 0 |

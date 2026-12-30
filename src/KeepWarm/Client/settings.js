@@ -1,3 +1,4 @@
+import { riskSettings } from "./riskSettings.js";
 import { publicationControl } from "./publication.js";
 import { showAlerts } from "./alerts.js";
 import { showMaintenance } from "./maintenance.js";
@@ -44,6 +45,7 @@ export function showSettings(doc,dialog,request,dismiss,state,params) {
     dialog.append(el("h3","Scheduler"),el("p",s.active + " active · " + s.overdue + " overdue · " +
         s.stalled + " stalled"),el("small","Recent 5 min · " + s.missed + " missed slots · " +
             s.peakDelayMs + " ms peak dispatch delay"));
+    dialog.append(riskSettings(doc,request,dismiss));
     showAlerts(doc,dialog,request,dismiss);
     showMaintenance(doc,dialog,request,dismiss,state,params);
     showChanges(doc,dialog,request,state);

@@ -1,5 +1,6 @@
 import { diagnostic, interval, ms, time } from "./format.js";
 import { label, reason, elapsed } from "./warming.js";
+import { riskFields } from "./risks.js";
 import { elements } from "./ui.js";
 /** @typedef {import("./types").State} State */
 /** @typedef {import("./types").EventRow} Run */
@@ -223,6 +224,7 @@ export function createViews(doc, open, history) {
             field(table,"Scheduled success UTC",time(check.lastSuccess,true));
             field(table,"Since scheduled success",elapsed(state.now,check.lastSuccess));
             field(table,"Consecutive misses",check.missed);
+            if (check.risk) riskFields(doc,table,check.risk);
         }
         field(table,"Last success UTC",time(j.success,true));
         field(table,"Last failure UTC",time(j.failure,true));

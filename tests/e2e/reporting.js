@@ -100,6 +100,7 @@ async function exercise(sites) {
         assert.equal(data.warming.slots.executionRate,100);
         assert.equal(data.warming.slots.succeeded,data.totals.success);
         assert.equal(data.warming.jobs.length,sites);
+        assert(data.warming.jobs.every(j => j.risk.baselineMs > 0 && !j.risk.degraded));
     }
     assert.equal(data.totals.failed,sites*Math.ceil(slots/29));
     assert.equal(data.jobs.length,sites);

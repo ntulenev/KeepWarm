@@ -51,6 +51,25 @@ Pip guides you through your first check. Choose **Try GitHub Status**, review th
 select **Save paused**. **Run now** sends one request to GitHub. **Resume** starts scheduled checks.
 [Walk through the example with Pip](docs/monitoring.md#try-a-public-health-check).
 
+## Where to find failures and notifications
+
+- **Dashboard → Needs attention → View runs** shows recent scheduled problems.
+  For every failed check, including manual runs, open **Run history → Any outcome → failure**.
+  Select a row for the HTTP status and diagnostic. This works even with notifications off.
+- Select **Incidents** above the jobs list, next to **Portal report**. Check
+  **Active incidents** for open problems and **Notification history** for delivery
+  results. **Accepted** means the provider acknowledged the message, **rejected**
+  means it refused it, and **unknown** means KeepWarm could not confirm delivery.
+  [See an example with Pip](docs/screenshots/pip-deliveries.png).
+- With **Notify on opening and recovery** enabled and the threshold set to **3**, the
+  third consecutive failure opens an incident and sends a message by webhook, Telegram
+  or email. The next success sends a recovery. **Queued** and **unconfirmed** count
+  messages. If the switches are disabled,
+  [configure a delivery channel](docs/alerts.md#notification-channels) and restart the host.
+
+Choose **Find notifications** in [Pip’s guide](docs/monitoring.md#follow-a-failed-check-with-pip)
+to highlight the **Incidents** button.
+
 ## Planned workload
 
 KeepWarm targets a **single always-on instance monitoring 10–20 websites**, typically one
@@ -88,6 +107,7 @@ on a paused job leaves it paused. [Follow one check from dispatch to recovery](d
 | Task | Guide |
 | --- | --- |
 | Understand uptime, orange stripes and missed checks | [Monitoring and run history](docs/monitoring.md) |
+| Check TLS expiry and unusual latency | [Upcoming risks](docs/monitoring.md#upcoming-risks) |
 | Choose what visitors can see | [Public dashboard](docs/monitoring.md#publish-a-read-only-dashboard) |
 | Manage jobs, permissions and maintenance windows | [Administration](docs/administration.md) |
 | Set history retention or send incident notifications | [History and alerts](docs/alerts.md) |

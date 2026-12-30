@@ -34,7 +34,7 @@ internal sealed class AgentTools
     }
 
     /// <summary>
-    /// Reports current scheduled health and measured slot counts.
+    /// Reports scheduled health, measured slot counts and current risks.
     /// </summary>
     /// <param name="jobId">
     /// Optional job identifier.
@@ -52,7 +52,7 @@ internal sealed class AgentTools
     /// Optional preset of 1h, 6h, 24h or 7d. Defaults to 1h.
     /// </param>
     [McpServerTool(Name = "warming_status", ReadOnly = true)]
-    [Description("Inspect scheduled attempts, successes, misses and current reasons. Manual runs excluded.")]
+    [Description("Inspect scheduled checks, misses, TLS expiry and unusual latency.")]
     public Task<object> WarmingAsync(Guid? jobId = null, string? portal = null,
         DateTimeOffset? from = null, DateTimeOffset? to = null, string? window = null) =>
         ReportResponses.SummaryAsync(_service.Read(), _history,

@@ -35,6 +35,7 @@ test("Publishing shares only scheduled health and disabling revokes the anonymou
                 50,false,name,description,method,split_part(url,'?',1),timeout_seconds,portal
             FROM keepwarm_jobs CROSS JOIN generate_series(1,4) n
             CROSS JOIN LATERAL (SELECT now()-n*interval '25 minutes' AS t) d`);
+        app.sql("UPDATE keepwarm_metrics SET certificate_expires=now()+interval '3 days'");
         expect((await page.request.post(control+"/preview",{headers,data})).status()).toBe(403);
         const observer = await login("observer");
         expect((await page.request.post(control+"/preview",{headers:observer,data})).status()).toBe(403);
@@ -83,7 +84,7 @@ test("Publishing shares only scheduled health and disabling revokes the anonymou
         expect(report.incompleteHours[0]).toBe(true);
         expect(report.jobs).toEqual([{name:"Card payments",portal:"Store",status:"paused",
             uptime:66.67,maintenance:null,chart:[...Array(22).fill(null),100,50]}]);
-        for (const hidden of [job.id,"Checkout","Storefront","private job","example.test","token","Internal details","secret","GET","503"]) {
+        for (const hidden of [job.id,"Checkout","Storefront","private job","example.test","token","Internal details","secret","GET","503","certificate","risk","baselineMs"]) {
             expect(JSON.stringify(report.jobs)).not.toContain(hidden);
         }
         for (const route of ["dashboard","jobs","runs","configuration","settings/dashboard","changes"]) {

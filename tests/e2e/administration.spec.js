@@ -26,8 +26,19 @@ test("Admin transfer, bulk actions, audit entries, observer permissions and toke
         expect((await post({format:1,jobs:[draft(1),draft(1)]})).status()).toBe(400);
         const jobs = async () => (await page.request.get(api+"jobs")).json();
         expect(await jobs()).toEqual([]);
+        const catalogue = Promise.withResolvers();
+        await page.route(/\/api\/catalogue(?:\?|$)/,async route => {
+            await catalogue.promise;
+            await route.continue();
+        },{times:1});
         await page.getByRole("link",{name:"Jobs",exact:true}).click();
-        await page.getByRole("button",{name:"Manage jobs"}).click();
+        const manage = page.getByRole("button",{name:"Manage jobs"});
+        try {
+            await expect(manage).toBeDisabled();
+            await expect(page.getByRole("button",{name:"Settings"})).toBeDisabled();
+            await expect(page.getByRole("button",{name:"Custom"})).toBeDisabled();
+        } finally { catalogue.resolve(); }
+        await manage.click();
         await page.getByLabel("Schedule file").setInputFiles({
             name:"jobs.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(data))
         });

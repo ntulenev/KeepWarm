@@ -24,6 +24,45 @@ public sealed class PortalStore : IPortalBackend
     }
 
     /// <inheritdoc/>
+    public async Task<RiskPolicy> RisksAsync(CancellationToken token)
+    {
+        await using var query = _pool.CreateCommand("""
+            SELECT risk_revision,warning_days,critical_days,slow_checks FROM keepwarm_settings
+            """);
+        await using var row = await query.ExecuteReaderAsync(token);
+        _ = await row.ReadAsync(token);
+        return new(new((long)row["risk_revision"]), (int)row["warning_days"],
+            (int)row["critical_days"], (int)row["slow_checks"]);
+    }
+
+    /// <inheritdoc/>
+    public async Task SaveRisksAsync(RiskPolicy policy, AuditActor actor, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        ArgumentNullException.ThrowIfNull(actor);
+        await using var command = _pool.CreateCommand("""
+            WITH changed AS (
+                UPDATE keepwarm_settings SET risk_revision=@version,warning_days=@warning,
+                    critical_days=@critical,slow_checks=@checks
+                WHERE risk_revision=@version-1
+                RETURNING *
+            )
+            INSERT INTO keepwarm_changes(actor,action,detail)
+            SELECT @actor,'risks',concat('warning days=',warning_days,' critical days=',critical_days,
+                ' slow checks=',slow_checks,' version=',risk_revision) FROM changed
+            """);
+        _ = command.Parameters.AddWithValue("version", policy.Revision.Value);
+        _ = command.Parameters.AddWithValue("warning", policy.WarningDays);
+        _ = command.Parameters.AddWithValue("critical", policy.CriticalDays);
+        _ = command.Parameters.AddWithValue("checks", policy.SlowChecks);
+        _ = command.Parameters.AddWithValue("actor", actor.Value);
+        if (await command.ExecuteNonQueryAsync(token) != 1)
+        {
+            throw new RejectedException(RejectionCode.Stale);
+        }
+    }
+
+    /// <inheritdoc/>
     public async Task<ImmutableArray<Maintenance>> WindowsAsync(CancellationToken token)
     {
         await using var query = _pool.CreateCommand("SELECT * FROM keepwarm_maintenance");

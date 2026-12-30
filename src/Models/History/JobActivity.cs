@@ -16,6 +16,11 @@ public sealed record JobActivity(ImmutableArray<Run> Marks)
     public ImmutableDictionary<JobId, ScheduleEvidence> Schedules { get; init; } = [];
 
     /// <summary>
+    /// Recent comparable evidence independent of the selected chart period.
+    /// </summary>
+    public ImmutableDictionary<JobId, RiskEvidence> Risks { get; init; } = [];
+
+    /// <summary>
     /// Maximum number of recent marks displayed per job.
     /// </summary>
     public const int LIMIT = 20;

@@ -26,9 +26,13 @@ export function topics(readOnly,example) {
             step("Understand the numbers","#report .metrics",
                 "Success rate counts completed checks. Skipped slots are separate. The p95 duration is the time that 95% of completed checks finished within."),
             step("Spot missed checks","#report .warming",
-            "Ran and Passed count recorded slots in your range, excluding maintenance and manual runs. Needs attention is live. Open View runs to see why a check failed or missed two slots."),
-        step("Explore request activity","#report .timeline",
-                "Green means success and pink means failure. Select a time slot to see its runs. An empty chart means no runs are visible in this range."),
+                "Ran and Passed count recorded slots in your range, excluding maintenance and manual runs. Needs attention is live. Choose View runs to inspect a scheduled failure or missed checks."),
+            step("Check upcoming risks","#report .risks",
+                "Open a job to check TLS expiry and compare response times. A spike can suggest a cold start. These warnings leave uptime and incident counts unchanged."),
+            step("Explore request activity","#report .timeline",
+                "Green means success and pink means failure. Orange stripes mark gaps in scheduler evidence. Select a time slot to see recorded runs."),
+            step("Find notifications","#incidents",
+                "Open Incidents for active incidents and notification history. With alerts enabled and a threshold of 3, the third consecutive failure opens an incident. The first success closes it."),
             ...(readOnly ? [] : [step("Configure the service","#settings",
                 "Open settings to inspect the scheduler, adjust history retention, configure alerts or plan maintenance.")])
         ],
@@ -41,7 +45,7 @@ export function topics(readOnly,example) {
         ],
         history:[
             step("Find failures","#filters [name=outcome]",
-                "Choose failure to see unsuccessful checks. Use the job, trigger and HTTP status filters to narrow down what happened."),
+                "Choose failure under Any outcome to see individual failed checks, even with alerts off. Open a row for the error. Try 7d if the last hour is empty."),
             step("Inspect a run","#list button.runrow, #list .empty",
                 "Open a run to see its timing, response code and diagnostic details. If the list is empty, try a wider time range."),
             step("Check coverage","#report .coverage",
@@ -78,8 +82,12 @@ export function topics(readOnly,example) {
         settings:[
             step("Keep history","[data-help=retention]",
                 "One window applies to every portal. The default is seven days. Shortening it permanently expires older records after confirmation."),
+            step("Set risk thresholds",".risk-settings",
+                "Set the TLS warning and urgent windows and the number of slow checks. Upcoming risks appears on the dashboard for all portals."),
+            step("Set up notifications","[data-help=alerts]",
+                "If the switches are disabled, configure email, Telegram or a webhook in private host settings and restart. Turn on Notify on opening and recovery, set the threshold and save."),
             step("Check delivery","[data-help=alerts]",
-                "Configure alerts and summaries. Select a channel and confirm a test to check delivery without changing job health."),
+                "Queued and unconfirmed count messages. For individual failed checks, use Run history. For provider results, close Settings and open Incidents → Notification history."),
             step("Review configuration changes","[data-help=audit]",
                 "See who changed schedules, maintenance, alerts or retention. Use older changes to page through retained entries.")
         ],
@@ -89,8 +97,14 @@ export function topics(readOnly,example) {
             step("Transfer jobs","input[type=file]",
                 "Import creates paused jobs with new IDs. Export includes full URLs and request bodies for every job, so keep that file private.")
         ],
-        incidents:[step("Trace delivery","h2",
-            "Follow an opening to the last failure and recovery. Each channel shows the provider’s response. Unknown results are never retried.")],
+        incidents:[
+            step("Trace an incident",".incidents h2",
+                "Active incidents are still waiting for a successful check. Use View opening or Latest failure to inspect the run. For failures below the threshold, open Run history."),
+            step("Trace delivery","[data-help=deliveries]",
+                "Notification history shows each provider’s result. Accepted means the provider acknowledged the message. Rejected means it refused it. Unknown means delivery could not be confirmed."),
+            step("Find an older notification","[data-help=deliveries]",
+                "If a message is missing, close this dialog, widen the time range and clear filters. Open Incidents again. Channel tests and monitoring restarts appear under All portals.")
+        ],
         report:[step("Compare results","h2","Availability counts completed checks. Compare the mean with p95 to spot occasional slow responses.")],
         range:[step("Choose local dates","h2","Set the start and end in local time. The end is excluded and the start must fall within retained history.")],
         missing:[step("Unavailable details","h2","The record may have expired or the job may have been removed. Close this panel to return to the list.")]

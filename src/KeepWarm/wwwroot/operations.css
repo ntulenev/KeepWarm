@@ -40,11 +40,11 @@ header,.tools,.axis { justify-content:space-between }
 .metrics>div { padding:15px 20px; display:grid; gap:2px }
 .metrics>div+div { border-left:1px solid var(--edge) }
 .metrics strong { font-size:25px; letter-spacing:-.6px; font-weight:600 }
-.warming { border-inline:1px solid var(--edge); background:var(--rail); overflow-wrap:anywhere }
-.slot-counts,.attention-title { display:flex; flex-wrap:wrap; align-items:center; gap:6px 18px;
+.warming,.risks { border-inline:1px solid var(--edge); background:var(--rail); overflow-wrap:anywhere }
+.slot-counts,.attention-title,.risk-title { display:flex; flex-wrap:wrap; align-items:center; gap:6px 18px;
     padding:11px 20px; font-size:13px; border-bottom:1px solid var(--edge) }
-.attention-title h2 { font-size:14px; margin:0 }
-.attention-list { max-height:218px; overflow:auto }
+.attention-title h2,.risk-title h2 { font-size:14px; margin:0 }
+.attention-list,.risk-list { max-height:218px; overflow:auto }
 .attention-row { display:grid; grid-template-columns:1fr 1.65fr 1fr auto; gap:10px; align-items:center;
     padding:12px 20px; font-size:13px; border-bottom:1px solid var(--edge) }
 .attention-row small,.attention-row .signal,.jobrow .signal { display:block; margin-top:3px }
@@ -52,9 +52,15 @@ header,.tools,.axis { justify-content:space-between }
 .signal.healthy { color:var(--ok) }
 .signal.degraded,.slot-counts .warning,.signal.maintenance { color:var(--accent) }
 .signal.overdue { color:var(--bad) }
+.risk-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,3fr); gap:8px 18px;
+    align-items:center; padding:10px 20px; font-size:13px; border-bottom:1px solid var(--edge) }
+.risk-row button { white-space:normal; text-align:left; overflow-wrap:anywhere; justify-self:start }
+.risk-settings small { display:block; margin-bottom:10px }
+.risk-settings .failure:empty { display:none }
 @media (max-width:760px) {
-    .slot-counts,.attention-row,.attention-title { padding:10px }
+    .slot-counts,.attention-row,.attention-title,.risk-title { padding:10px }
     .attention-row { grid-template-columns:1fr 1fr }
+    .risk-row { grid-template-columns:1fr; padding:10px; gap:4px }
 }
 .timeline { padding:14px 20px 10px; border-top:0; border-radius:0 0 10px 10px }
 .timeline .line { gap:18px; font-size:12px }

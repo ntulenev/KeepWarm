@@ -16,6 +16,15 @@ internal static class DashboardRoutes
     /// </param>
     internal static void Map(WebApplication app)
     {
+        _ = app.MapGet("/api/settings/risks", async (IPortalSettings settings, CancellationToken token) =>
+            Results.Ok(RiskChange.From(await settings.RisksAsync(token))));
+        _ = app.MapPut("/api/settings/risks", async (HttpContext http, RiskChange change,
+            IPortalSettings settings, CancellationToken token) =>
+        {
+            var policy = change.Parse();
+            await settings.SaveRisksAsync(policy, new(http.User.FindFirst("actor")!.Value), token);
+            return Results.Ok(RiskChange.From(policy));
+        });
         _ = app.MapGet("/api/settings/dashboard", (IPortalSettings settings, ISchedules schedules) =>
             Results.Ok(PublicationChange.Options(settings.Publication, schedules.Read())));
         _ = app.MapPost("/api/settings/dashboard/preview", async (IPortalSettings settings, ISchedules schedules,

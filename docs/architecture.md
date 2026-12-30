@@ -89,6 +89,11 @@ The HTTP executor owns the retry budget and deadline. `ResponseInspector` checks
 the status and reads a bounded response stream. Injected `TimeProvider` instances
 drive scheduling, polling, timeout and shutdown timers.
 
+The scheduler HTTP handler observes the leaf certificate after the platform has verified
+the TLS connection. The request carries its own capture object across retries. The only
+certificate field stored on the run is the UTC expiry. The stream passes through unchanged.
+No extra connection, certificate validation callback or external certificate service is used.
+
 `InMemory` owns a locked catalogue, a bounded work channel, immutable redacted records
 and retained health summaries. Claims reserve capacity before enqueueing. Execution
 uses independent scopes outside both locks. Completion compares the run ID and preserves
@@ -139,7 +144,10 @@ final boundary before dispatch stops. No job outcomes are synthesized during rec
 
 The dashboard sends two SQL statements together. The first totals UTC bucket counts and
 computes the exact nearest-rank p95 once over the entire range. The second retrieves recent
-marks. The live job snapshot supplies retained streaks to every view, including jobs
+marks and attaches up to 40 scheduled slots and the latest verified expiry once per
+visible job, even when there are no marks in the selected window. The domain model evaluates
+warnings using these observations and the saved policy. Anonymous reports omit the risk data.
+The live job snapshot supplies retained streaks to every view, including jobs
 without marks in the requested period. Each open streak keeps one UTC timestamp per
 consecutive failure. The registry expires individual timestamps at the shared cutoff,
 includes pending completions immediately and clears the streak on success.

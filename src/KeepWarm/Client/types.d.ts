@@ -12,7 +12,15 @@ export interface Job {
     marks:EventRow[]; healthSince:number; body?:string; contentType?:string;
 }
 export interface Bucket { start:string; end:string; success:number; failed:number; skipped:number }
+export interface Certificate {
+    observed:string; expires:string; days:number; expired:boolean; critical:boolean; warning:boolean;
+}
+export interface Risk {
+    active:boolean; https:boolean; certificate:Certificate|null; latestMs:number|null; baselineMs:number|null;
+    slowCount:number; degraded:boolean; possibleColdStart:boolean;
+}
 export interface WarmingJob {
+    risk:Risk|null;
     id:string; name:string; portal:string; state:string; reason:string|null; attention:boolean;
     attemptOutcome:string|null; attemptReason:string|null;
     next:string|null; runId:string|null; due:string|null; lastAttempt:string|null; lastSuccess:string|null; missed:number;

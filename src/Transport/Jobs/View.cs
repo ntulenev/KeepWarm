@@ -306,7 +306,8 @@ public static class View
                 attemptOutcome = evidence?.AttemptOutcome?.Value,
                 attemptReason = evidence?.AttemptReason?.Value,
                 lastSuccess = evidence?.Success,
-                missed = evidence?.Missed ?? 0
+                missed = evidence?.Missed ?? 0,
+                risk = Risk(job.Job, activity.Risks.GetValueOrDefault(job.Job.Id), snapshot.Now)
             };
         }).ToArray();
 
@@ -330,6 +331,35 @@ public static class View
             jobs,
             portals = jobs.GroupBy(j => j.portal).OrderBy(g => g.Key, StringComparer.Ordinal)
                 .Select(g => new { name = g.Key, attention = g.Count(j => j.Attention) })
+        };
+    }
+
+    private static object? Risk(Definition job, RiskEvidence? evidence, DateTimeOffset now)
+    {
+        if (evidence == null || evidence.Since != job.HealthSince)
+        {
+            return null;
+        }
+        var certificate = evidence.CertificateAt(now);
+        var trend = evidence.Latency;
+        return new
+        {
+            active = job.Spec.Enabled,
+            https = job.Spec.Target.Address.Scheme == Uri.UriSchemeHttps,
+            certificate = certificate == null ? null : new
+            {
+                evidence.Observed,
+                evidence.Expires,
+                certificate.Days,
+                certificate.Expired,
+                certificate.Critical,
+                certificate.Warning
+            },
+            trend.LatestMs,
+            trend.BaselineMs,
+            trend.SlowCount,
+            trend.Degraded,
+            trend.PossibleColdStart
         };
     }
 

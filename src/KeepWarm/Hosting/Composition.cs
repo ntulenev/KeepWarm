@@ -99,6 +99,7 @@ internal static class Composition
                     AllowAutoRedirect = false,
                     PooledConnectionLifetime = TimeSpan.Zero,
                     MaxResponseDrainSize = 0,
+                    PlaintextStreamFilter = CertificateCapture.ObserveAsync,
                     ConnectCallback = sp.GetRequiredService<IConnector>().OpenAsync
                 });
         _ = services.AddSingleton<IMonitoringStore, MonitoringStore>();
