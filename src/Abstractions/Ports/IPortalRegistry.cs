@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 using KeepWarm.Models;
 
 namespace KeepWarm.Abstractions.Ports;
@@ -17,4 +19,17 @@ public interface IPortalRegistry : IRegistryView
     /// New time bounds or null to resume.
     /// </param>
     void SetWindow(PortalName portal, Maintenance? window);
+
+    /// <summary>
+    /// Finds recurring pauses without copying the run history.
+    /// </summary>
+    ImmutableArray<PortalName> ActiveSeries();
+
+    /// <summary>
+    /// Installs the committed recurring rule under the schedule lock.
+    /// </summary>
+    /// <param name="series">
+    /// Durable recurring policy.
+    /// </param>
+    void SetSeries(MaintenanceSeries series);
 }

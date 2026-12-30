@@ -39,6 +39,10 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
     public async Task InitializeAsync(CancellationToken token)
     {
         _publication = await _store.PublicationAsync(token);
+        foreach (var series in await _store.SeriesAsync(token))
+        {
+            _registry.SetSeries(series);
+        }
         foreach (var window in await _store.WindowsAsync(token))
         {
             _registry.SetWindow(window.Portal, window);
@@ -127,6 +131,63 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
         {
             _ = _changes.Release();
         }
+    }
+
+    /// <inheritdoc/>
+    public async Task SaveSeriesAsync(MaintenanceSeries series, AuditActor actor, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        ArgumentNullException.ThrowIfNull(actor);
+        await _changes.WaitAsync(token);
+        try
+        {
+            var snapshot = _registry.Read();
+            var current = snapshot.Series.FirstOrDefault(s => s.Portal == series.Portal);
+            if (series.Revision.Value != (current?.Revision.Value ?? 0) + 1)
+            {
+                throw new RejectedException(RejectionCode.Stale);
+            }
+
+            if ((current == null || series.Enabled) && !snapshot.Jobs.Any(j => j.Job.Spec.Portal == series.Portal))
+            {
+                throw new RejectedException(RejectionCode.Missing);
+            }
+
+            await CommitSeriesAsync(series, actor);
+        }
+        finally
+        {
+            _ = _changes.Release();
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task SkipNextAsync(PortalName portal, Revision revision, DateTimeOffset start,
+        AuditActor actor, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        await _changes.WaitAsync(token);
+        try
+        {
+            var snapshot = _registry.Read();
+            var current = snapshot.Series.FirstOrDefault(s => s.Portal == portal);
+            if (current == null || current.Revision != revision)
+            {
+                throw new RejectedException(RejectionCode.Stale);
+            }
+
+            await CommitSeriesAsync(current.SkipNext(snapshot.Now, start), actor);
+        }
+        finally
+        {
+            _ = _changes.Release();
+        }
+    }
+
+    private async Task CommitSeriesAsync(MaintenanceSeries series, AuditActor actor)
+    {
+        await _store.SaveSeriesAsync(series, actor, CancellationToken.None);
+        _registry.SetSeries(series);
     }
 
     private volatile DashboardPublication _publication = DashboardPublication.Private;

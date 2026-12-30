@@ -15,8 +15,12 @@ namespace KeepWarm.Transport;
 /// <param name="DurationMinutes">
 /// Whole minutes from server acceptance, mutually exclusive with explicit times.
 /// </param>
+/// <param name="Announce">
+/// Publish timing for selected public jobs only.
+/// </param>
 public sealed record WindowChange(
     string Portal,
     DateTimeOffset? Starts,
     DateTimeOffset? Ends,
-    int? DurationMinutes = null);
+    int? DurationMinutes = null,
+    bool Announce = false);

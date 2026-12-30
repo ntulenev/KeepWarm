@@ -130,7 +130,8 @@ public sealed class NotifierTests
     {
         var hook = Options.Create(Hook());
         var channels = TestDelivery.Create(target, hook, Options.Create(new MessagingOptions()), new ReceiptLog(), TimeProvider.System);
-        return new Notifier(queue, channels, hook, TimeProvider.System);
+        return new Notifier(queue, channels, hook, TimeProvider.System,
+            new InMemory.Registry(TimeProvider.System, Options.Create(new Limits())));
     }
 
     private static WebhookOptions Hook() => new()

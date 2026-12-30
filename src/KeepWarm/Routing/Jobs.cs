@@ -18,6 +18,7 @@ internal static class Jobs
     /// </param>
     internal static void Map(WebApplication app)
     {
+        MaintenanceRoutes.Map(app);
         _ = app.MapGet("/api/configuration", (ISchedules service) =>
             Results.Ok(new { format = 1, jobs = service.Read().Jobs.Select(View.Edit) }));
         _ = app.MapPost("/api/configuration", async (ScheduleBundle file, HttpContext http,
@@ -158,13 +159,6 @@ internal static class Jobs
             var preferences = new AlertPreferences(rule.Enabled, new(rule.Threshold),
                 rule.Daily, rule.Weekly, rule.Missed);
             await settings.AlertsAsync(preferences, new(http.User.FindFirst("actor")!.Value), token);
-            return Results.NoContent();
-        });
-        _ = app.MapPut("/api/settings/maintenance", async (HttpContext http, WindowChange change, IPortalSettings settings,
-            CancellationToken token) =>
-        {
-            var plan = new MaintenancePlan(change.Starts, change.Ends, change.DurationMinutes);
-            await settings.MaintainAsync(new(change.Portal), plan, new(http.User.FindFirst("actor")!.Value), token);
             return Results.NoContent();
         });
         _ = app.MapGet("/api/settings/history", async (int? days, IHistory history,

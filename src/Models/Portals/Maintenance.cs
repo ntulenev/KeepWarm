@@ -17,9 +17,13 @@ public sealed record Maintenance
     /// <param name="ends">
     /// Exclusive end.
     /// </param>
-    public Maintenance(PortalName portal, DateTimeOffset starts, DateTimeOffset ends)
+    /// <param name="announce">
+    /// Show the dates only for approved public services.
+    /// </param>
+    public Maintenance(PortalName portal, DateTimeOffset starts, DateTimeOffset ends, bool announce = false)
     {
         Portal = portal;
+        Announce = announce;
         Starts = Normalize(starts);
         Ends = Normalize(ends);
         if (Ends <= Starts)
@@ -53,6 +57,11 @@ public sealed record Maintenance
     /// Whether automatic calls are suppressed.
     /// </returns>
     public bool Includes(DateTimeOffset instant) => instant >= Starts && instant < Ends;
+
+    /// <summary>
+    /// Whether to display dates for approved services.
+    /// </summary>
+    public bool Announce { get; }
 
     private static DateTimeOffset Normalize(DateTimeOffset value) =>
         new(value.UtcTicks - (value.UtcTicks % TimeSpan.TicksPerMicrosecond), TimeSpan.Zero);

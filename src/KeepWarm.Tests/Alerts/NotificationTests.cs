@@ -126,7 +126,8 @@ public sealed class NotificationTests
         var options = new WebhookOptions { Endpoint = new Uri(target.Url) };
         using var delivery = new Notifier(services.GetRequiredService<INotificationOutbox>(),
             TestDelivery.Create(services.GetRequiredService<IHttpClientFactory>(), Options.Create(options),
-                Options.Create(new MessagingOptions()), new ReceiptLog(), TimeProvider.System), Options.Create(options), TimeProvider.System);
+                Options.Create(new MessagingOptions()), new ReceiptLog(), TimeProvider.System), Options.Create(options), TimeProvider.System,
+            services.GetRequiredService<IPortalRegistry>());
         var notice = new Notice(new(Guid.NewGuid()), new(Guid.NewGuid()), new("Shop"), DeliveryKind.Recovered, DateTimeOffset.UtcNow);
         Assert.True(await delivery.SendAsync(notice, CancellationToken.None));
         var envelope = await received.Task;

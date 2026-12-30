@@ -11,7 +11,7 @@ internal sealed class NoticeQueue(bool rejectAcknowledgment = false) : INotifica
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal TaskCompletionSource PolledAgain { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public Task<Notice?> ClaimAsync(CancellationToken token)
+    public Task<Notice?> ClaimAsync(IReadOnlyList<PortalName> blocked, CancellationToken token)
     {
         if (!_claimed)
         {

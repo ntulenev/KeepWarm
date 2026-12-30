@@ -1,6 +1,6 @@
 import { elements } from "./ui.js";
 
-/** @typedef {{name:string,portal:string,status:string,uptime:number|null,chart:(number|null)[]}} Entry */
+/** @typedef {{name:string,portal:string,status:string,maintenance:{starts:string,ends:string}|null,uptime:number|null,chart:(number|null)[]}} Entry */
 /** @typedef {{asOf:string,jobs:Entry[],incompleteHours:boolean[]}} Report */
 const hour = 3600000;
 const refresh = 30000;
@@ -62,6 +62,12 @@ export function draw(doc,data) {
         chart.setAttribute("aria-label",entry.name + " hourly uptime. " + descriptions.join(", "));
         row.append(el("h3",entry.name),state,chart,el("strong",percent(entry.uptime) + (partial && entry.uptime !== null ? "*" : "")));
         group.append(row);
+        if (entry.maintenance) {
+            /** @param {string} value */
+            const stamp = value => new Date(value).toISOString().slice(0,16).replace("T"," ");
+            const range = stamp(entry.maintenance.starts) + " – " + stamp(entry.maintenance.ends) + " UTC";
+            group.append(el("p","Scheduled maintenance · " + entry.name + " · " + range,"maintenance-notice"));
+        }
     }
     body.append(el("p","Uptime is the percentage of completed scheduled checks that passed in the last 24 hours. " +
         "Manual runs and skipped checks are excluded.","basis"));

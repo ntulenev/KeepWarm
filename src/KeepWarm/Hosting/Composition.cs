@@ -45,7 +45,8 @@ internal static class Composition
         _ = services.AddMemoryCache();
         _ = services.AddHttpContextAccessor();
         _ = services.AddMcpServer().WithHttpTransport(o => o.Stateless = true)
-            .WithTools<AgentTools>();
+            .WithTools<AgentTools>()
+            .WithTools<MaintenanceTools>();
         _ = services.AddOptions<Database>().BindConfiguration("Database")
             .Validate(x => !string.IsNullOrWhiteSpace(x.ConnectionString),
                 "Configure Database.ConnectionString.").ValidateOnStart();

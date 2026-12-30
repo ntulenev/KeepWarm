@@ -47,6 +47,11 @@ public sealed record PublishedJob(
     /// </summary>
     public ImmutableArray<Uptime> Chart { get; } = Chart;
 
+    /// <summary>
+    /// Only the timing of the next announced maintenance.
+    /// </summary>
+    public MaintenanceNotice? Maintenance { get; init; }
+
     private static Uptime Validate(Uptime total, ImmutableArray<Uptime> samples)
     {
         if (samples.IsDefault || samples.Length != PublishedDashboard.HOURS ||

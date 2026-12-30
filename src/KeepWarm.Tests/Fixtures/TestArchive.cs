@@ -121,6 +121,12 @@ internal sealed class TestArchive(IRegistry registry) : ITestArchive
         .Where(r => f.Before == null || r.Time < f.Before ||
             (r.Time == f.Before && r.Id.Value.CompareTo(f.Tie!.Value.Value) < 0));
 
+    public Task<ImmutableArray<MaintenanceSeries>> SeriesAsync(CancellationToken token) =>
+        Task.FromResult(ImmutableArray<MaintenanceSeries>.Empty);
+
+    public Task SaveSeriesAsync(MaintenanceSeries series, AuditActor actor, CancellationToken token) =>
+        Task.CompletedTask;
+
     public Task<ImmutableArray<Maintenance>> WindowsAsync(CancellationToken token) =>
         Task.FromResult(ImmutableArray<Maintenance>.Empty);
 
@@ -155,7 +161,7 @@ internal sealed class TestArchive(IRegistry registry) : ITestArchive
 
     public Task AlertsAsync(AlertPreferences preferences, AuditActor actor, CancellationToken token) => Task.CompletedTask;
 
-    public Task<Notice?> ClaimAsync(CancellationToken token) => Task.FromResult<Notice?>(null);
+    public Task<Notice?> ClaimAsync(IReadOnlyList<PortalName> blocked, CancellationToken token) => Task.FromResult<Notice?>(null);
 
     public Task AcknowledgeAsync(RunId id, bool success, CancellationToken token) => Task.CompletedTask;
 

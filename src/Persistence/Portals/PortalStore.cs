@@ -32,7 +32,7 @@ public sealed class PortalStore : IPortalBackend
         while (await reader.ReadAsync(token))
         {
             windows.Add(new(new((string)reader["portal"]), new DateTimeOffset((DateTime)reader["starts"]),
-                new DateTimeOffset((DateTime)reader["ends"])));
+                new DateTimeOffset((DateTime)reader["ends"]), (bool)reader["announce"]));
         }
 
         return windows.ToImmutable();
@@ -47,9 +47,10 @@ public sealed class PortalStore : IPortalBackend
         if (window != null)
         {
             query.CommandText = """
-                INSERT INTO keepwarm_maintenance VALUES (@portal,@starts,@ends)
-                ON CONFLICT (portal) DO UPDATE SET starts=@starts, ends=@ends
+                INSERT INTO keepwarm_maintenance(portal,starts,ends,announce) VALUES (@portal,@starts,@ends,@announce)
+                ON CONFLICT (portal) DO UPDATE SET starts=@starts, ends=@ends, announce=@announce
                 """;
+            _ = query.Parameters.AddWithValue("announce", window.Announce);
             _ = query.Parameters.AddWithValue("starts", window.Starts);
             _ = query.Parameters.AddWithValue("ends", window.Ends);
         }
@@ -60,7 +61,7 @@ public sealed class PortalStore : IPortalBackend
         ArgumentNullException.ThrowIfNull(actor);
         _ = query.Parameters.AddWithValue("actor", actor.Value);
         _ = query.Parameters.AddWithValue("detail", window == null ? portal.Value + " cleared" :
-            $"{portal.Value} {window.Starts:u} to {window.Ends:u}");
+            $"{portal.Value} {window.Starts:u} to {window.Ends:u} announced={window.Announce}");
         _ = await query.ExecuteNonQueryAsync(token);
     }
 
@@ -119,8 +120,9 @@ public sealed class PortalStore : IPortalBackend
     }
 
     /// <inheritdoc/>
-    public async Task<Notice?> ClaimAsync(CancellationToken token)
+    public async Task<Notice?> ClaimAsync(IReadOnlyList<PortalName> blocked, CancellationToken token)
     {
+        ArgumentNullException.ThrowIfNull(blocked);
         await using var query = _pool.CreateCommand("""
             WITH candidate AS (
                 SELECT n.event_id FROM keepwarm_notifications n
@@ -128,6 +130,7 @@ public sealed class PortalStore : IPortalBackend
                 JOIN keepwarm_jobs j ON j.id=m.job_id AND m.revision>=j.health_revision
                 CROSS JOIN keepwarm_settings
                 WHERE alerts_enabled AND attempted IS NULL
+                    AND NOT (m.portal=ANY(@blocked))
                     AND event_time>=greatest(history_floor, now()-metrics_retention_days*interval '24 hours')
                     AND NOT EXISTS (SELECT FROM keepwarm_maintenance w WHERE w.portal=m.portal
                         AND starts<=now() AND ends>now())
@@ -137,6 +140,7 @@ public sealed class PortalStore : IPortalBackend
             WHERE n.event_id=c.event_id AND c.event_id=m.event_id
             RETURNING n.event_id,n.kind,m.job_id,m.portal,m.event_time
             """);
+        _ = query.Parameters.AddWithValue("blocked", blocked.Select(p => p.Value).ToArray());
         await using var reader = await query.ExecuteReaderAsync(token);
         if (!await reader.ReadAsync(token))
         {
@@ -281,6 +285,63 @@ public sealed class PortalStore : IPortalBackend
             await transaction.CommitAsync(token);
         }
         catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        {
+            throw new RejectedException(RejectionCode.Stale);
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task<ImmutableArray<MaintenanceSeries>> SeriesAsync(CancellationToken token)
+    {
+        await using var query = _pool.CreateCommand("SELECT * FROM keepwarm_maintenance_series ORDER BY portal");
+        await using var row = await query.ExecuteReaderAsync(token);
+        var rules = ImmutableArray.CreateBuilder<MaintenanceSeries>();
+        while (await row.ReadAsync(token))
+        {
+            rules.Add(new(new((string)row["portal"]), new((long)row["revision"]),
+                TimeZoneInfo.FindSystemTimeZoneById((string)row["zone"]),
+                row.GetFieldValue<TimeOnly>(row.GetOrdinal("local_start")),
+                ((int[])row["weekdays"]).Select(day => (DayOfWeek)day),
+                TimeSpan.FromMinutes((int)row["duration_minutes"]), (bool)row["enabled"],
+                (bool)row["announce"], row["skipped"] as DateTime?));
+        }
+
+        return rules.ToImmutable();
+    }
+
+    /// <inheritdoc/>
+    public async Task SaveSeriesAsync(MaintenanceSeries series, AuditActor actor, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        ArgumentNullException.ThrowIfNull(actor);
+        await using var command = _pool.CreateCommand("""
+            WITH changed AS (
+                INSERT INTO keepwarm_maintenance_series
+                    (portal, revision, zone, local_start, weekdays, duration_minutes, enabled, announce, skipped)
+                SELECT @portal,@revision,@zone,@local,@days,@minutes,@enabled,@announce,@skipped
+                WHERE @revision=1 OR EXISTS (SELECT FROM keepwarm_maintenance_series WHERE portal=@portal)
+                ON CONFLICT (portal) DO UPDATE SET revision=@revision,zone=@zone,local_start=@local,
+                    weekdays=@days,duration_minutes=@minutes,enabled=@enabled,announce=@announce,skipped=@skipped
+                WHERE keepwarm_maintenance_series.revision=@revision-1
+                RETURNING portal,revision
+            )
+            INSERT INTO keepwarm_changes(actor,action,detail)
+            SELECT @actor,'maintenance',concat(portal,' recurring v',revision,' enabled=',@enabled,
+                ' days=',array_to_string(@days,','),' start=',@local,' ',@zone,' minutes=',@minutes,
+                ' announced=',@announce,' skip=',@skipped) FROM changed
+            """);
+        _ = command.Parameters.AddWithValue("actor", actor.Value);
+        _ = command.Parameters.AddWithValue("portal", series.Portal.Value);
+        _ = command.Parameters.AddWithValue("revision", series.Revision.Value);
+        _ = command.Parameters.AddWithValue("zone", series.Zone.Id);
+        _ = command.Parameters.AddWithValue("local", series.Start);
+        _ = command.Parameters.AddWithValue("days", series.Days.Select(day => (int)day).ToArray());
+        _ = command.Parameters.AddWithValue("minutes", (int)series.Duration.TotalMinutes);
+        _ = command.Parameters.AddWithValue("enabled", series.Enabled);
+        _ = command.Parameters.AddWithValue("announce", series.Announce);
+        _ = command.Parameters.AddWithValue("skipped", NpgsqlTypes.NpgsqlDbType.TimestampTz,
+            (object?)series.Skipped ?? DBNull.Value);
+        if (await command.ExecuteNonQueryAsync(token) != 1)
         {
             throw new RejectedException(RejectionCode.Stale);
         }

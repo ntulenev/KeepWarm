@@ -100,6 +100,7 @@ public sealed record PublicationChange(bool? Published, long? Version = null, Li
                 portal = job.Portal.Value,
                 status = job.Status.Value,
                 uptime = job.Uptime.Percentage,
+                maintenance = job.Maintenance is { } w ? new { w.Starts, w.Ends } : null,
                 chart = job.Chart.Select(sample => sample.Percentage)
             })
         };

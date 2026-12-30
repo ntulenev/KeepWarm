@@ -80,4 +80,38 @@ public interface IPortalSettings
     /// Request cancellation.
     /// </param>
     Task PublishAsync(DashboardPublication publication, AuditActor actor, CancellationToken token);
+
+    /// <summary>
+    /// Replaces a portal's recurring maintenance rule.
+    /// </summary>
+    /// <param name="series">
+    /// Next committed version.
+    /// </param>
+    /// <param name="actor">
+    /// Account responsible for the change.
+    /// </param>
+    /// <param name="token">
+    /// Request cancellation.
+    /// </param>
+    Task SaveSeriesAsync(MaintenanceSeries series, AuditActor actor, CancellationToken token);
+
+    /// <summary>
+    /// Skips the explicitly reviewed next start.
+    /// </summary>
+    /// <param name="portal">
+    /// Current portal.
+    /// </param>
+    /// <param name="revision">
+    /// Version displayed to the operator.
+    /// </param>
+    /// <param name="start">
+    /// Displayed start in UTC.
+    /// </param>
+    /// <param name="actor">
+    /// Responsible account.
+    /// </param>
+    /// <param name="token">
+    /// Request cancellation.
+    /// </param>
+    Task SkipNextAsync(PortalName portal, Revision revision, DateTimeOffset start, AuditActor actor, CancellationToken token);
 }
