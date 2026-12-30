@@ -83,7 +83,7 @@ export function topics(readOnly,example) {
             step("Keep history","[data-help=retention]",
                 "One window applies to every portal. The default is seven days. Shortening it permanently expires older records after confirmation."),
             step("Set risk thresholds",".risk-settings",
-                "Set the TLS warning and urgent windows and the number of slow checks. Upcoming risks appears on the dashboard for all portals."),
+                "Set the TLS warning and urgent windows here. To receive a message at each threshold, enable certificate notifications under Failure and recovery alerts. Slow checks stay on the dashboard."),
             step("Set up notifications","[data-help=alerts]",
                 "If the switches are disabled, configure email, Telegram or a webhook in private host settings and restart. Turn on Notify on opening and recovery, set the threshold and save."),
             step("Check delivery","[data-help=alerts]",

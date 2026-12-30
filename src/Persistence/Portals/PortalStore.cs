@@ -113,13 +113,17 @@ public sealed class PortalStore : IPortalBackend
                 FROM keepwarm_settings
             )
             SELECT alerts_enabled, failure_threshold, daily_since, weekly_since, notify_missed, notify_resumed,
+                notify_certificates,
                 (SELECT count(*) FROM keepwarm_notifications n JOIN keepwarm_metrics m USING (event_id)
                     JOIN keepwarm_jobs j ON j.id=m.job_id AND m.revision>=j.health_revision
                     WHERE attempted IS NULL AND m.event_time>=floor_at) AS pending,
                 (SELECT count(*) FROM keepwarm_notifications JOIN keepwarm_metrics USING (event_id)
                     WHERE attempted IS NOT NULL AND delivered IS DISTINCT FROM true AND event_time>=floor_at) +
                 (SELECT count(*) FROM keepwarm_digests
-                    WHERE delivered IS DISTINCT FROM true AND last_end>=floor_at) AS failed
+                    WHERE delivered IS DISTINCT FROM true AND last_end>=floor_at) +
+                (SELECT count(*) FROM keepwarm_tls_events t WHERE t.event_time>=floor_at
+                    AND (SELECT bool_and(r.outcome='accepted') FROM keepwarm_receipts r
+                        WHERE r.delivery_key=t.delivery_key) IS DISTINCT FROM true) AS failed
             FROM policy
             """);
         await using var reader = await query.ExecuteReaderAsync(token);
@@ -127,7 +131,7 @@ public sealed class PortalStore : IPortalBackend
         return new((bool)reader["alerts_enabled"], new((int)reader["failure_threshold"]),
             (long)reader["pending"], (long)reader["failed"],
             reader["daily_since"] is DateTime, reader["weekly_since"] is DateTime,
-            (bool)reader["notify_missed"], (bool)reader["notify_resumed"]);
+            (bool)reader["notify_missed"], (bool)reader["notify_resumed"], (bool)reader["notify_certificates"]);
     }
 
     /// <inheritdoc/>
@@ -137,6 +141,7 @@ public sealed class PortalStore : IPortalBackend
             UPDATE keepwarm_settings SET alerts_enabled=@enabled, failure_threshold=@threshold,
                 notify_missed=coalesce(@missed,notify_missed),
                 notify_resumed=coalesce(@resumed,notify_resumed),
+                notify_certificates=coalesce(@certificates,notify_certificates),
                 daily_since=CASE WHEN @daily THEN coalesce(daily_since,now())
                     WHEN NOT @daily THEN NULL ELSE daily_since END,
                 weekly_since=CASE WHEN @weekly THEN coalesce(weekly_since,now())
@@ -146,7 +151,8 @@ public sealed class PortalStore : IPortalBackend
             INSERT INTO keepwarm_changes(actor,action,detail)
             SELECT @actor,'notifications',concat('enabled=',alerts_enabled,', threshold=',failure_threshold,
                 ', daily=',daily_since IS NOT NULL,', weekly=',weekly_since IS NOT NULL,
-                ', missed=',notify_missed,', resumed=',notify_resumed) FROM keepwarm_settings
+                ', missed=',notify_missed,', resumed=',notify_resumed,', certificates=',notify_certificates)
+            FROM keepwarm_settings
             """);
         ArgumentNullException.ThrowIfNull(preferences);
         ArgumentNullException.ThrowIfNull(actor);
@@ -154,6 +160,8 @@ public sealed class PortalStore : IPortalBackend
         _ = query.Parameters.AddWithValue("enabled", preferences.Enabled);
         _ = query.Parameters.AddWithValue("threshold", preferences.Threshold.Value);
         _ = query.Parameters.AddWithValue("daily", NpgsqlTypes.NpgsqlDbType.Boolean, (object?)preferences.Daily ?? DBNull.Value);
+        _ = query.Parameters.AddWithValue("certificates", NpgsqlTypes.NpgsqlDbType.Boolean,
+            (object?)preferences.Certificates ?? DBNull.Value);
         _ = query.Parameters.AddWithValue("resumed", NpgsqlTypes.NpgsqlDbType.Boolean,
             (object?)preferences.Resumed ?? DBNull.Value);
         _ = query.Parameters.AddWithValue("missed", NpgsqlTypes.NpgsqlDbType.Boolean, (object?)preferences.Missed ?? DBNull.Value);

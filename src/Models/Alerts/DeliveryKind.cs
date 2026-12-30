@@ -14,6 +14,7 @@ public sealed record DeliveryKind
     public DeliveryKind(string? value)
     {
         Value = value is "opened" or "recovered" or "missed" or "test" or "daily" or "weekly" or "resumed"
+            or "tls_warning" or "tls_urgent"
             ? value
             : throw new InvalidFieldException("kind", "Unknown kind.");
     }
@@ -42,6 +43,16 @@ public sealed record DeliveryKind
     /// Scheduler observations resumed after an interruption.
     /// </summary>
     public static DeliveryKind Resumed { get; } = new("resumed");
+
+    /// <summary>
+    /// First notice of an approaching certificate expiry.
+    /// </summary>
+    public static DeliveryKind CertificateWarning { get; } = new("tls_warning");
+
+    /// <summary>
+    /// Final reminder for an urgent or elapsed verified expiry.
+    /// </summary>
+    public static DeliveryKind CertificateUrgent { get; } = new("tls_urgent");
 
     /// <summary>
     /// The test kind.

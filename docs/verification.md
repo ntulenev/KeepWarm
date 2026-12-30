@@ -4,6 +4,20 @@
 
 Run the [local release checks](development.md#verification-and-release) from the repository root.
 
+## v1.19.0 release checks
+
+All 272 .NET tests, 17 client tests and 14 browser tests passed. Production coverage
+reached 95.27% of lines and 89.13% of branches.
+
+- With an isolated PostgreSQL database and a simulated webhook, a ten-day certificate
+  produced a single warning across a restart. Moving the urgent threshold to eleven
+  days sent one escalation. Two simultaneous reservations for a replacement expiry
+  yielded one winner. A renewal invalidated a pending reminder.
+- Tests covered saving as an administrator, rejection of agent writes, existing
+  clients that omit the new preference, suppression during maintenance and a host
+  without delivery channels. The browser opened the job from a certificate receipt
+  and checked interval selection and settings layout at 320 px.
+
 ## v1.18.3 release checks
 
 All 269 .NET tests, 17 client tests and 14 browser tests passed. Production coverage
@@ -403,6 +417,9 @@ production assemblies. The local thresholds are 90% of lines and 85% of branches
 | v1.16.0 | 5,218 / 5,447 (95.80%) | 3,254 / 3,640 (89.40%) | 0 |
 | v1.17.0 | 5,355 / 5,594 (95.73%) | 3,335 / 3,742 (89.12%) | 0 |
 | v1.18.0 | 5,526 / 5,799 (95.29%) | 3,398 / 3,816 (89.05%) | 0 |
+| v1.18.2 | 5,526 / 5,799 (95.29%) | 3,398 / 3,816 (89.05%) | 0 |
+| v1.18.3 | 5,526 / 5,801 (95.26%) | 3,402 / 3,820 (89.06%) | 0 |
+| v1.19.0 | 5,641 / 5,921 (95.27%) | 3,451 / 3,872 (89.13%) | 0 |
 | v1.14.0 | 4,719 / 4,931 (95.70%) | 2,860 / 3,227 (88.63%) | 0 |
 | v1.13.4 | 4,416 / 4,625 (95.48%) | 2,620 / 2,960 (88.51%) | 0 |
 | v1.13.3 | 4,335 / 4,544 (95.40%) | 2,604 / 2,940 (88.57%) | 0 |

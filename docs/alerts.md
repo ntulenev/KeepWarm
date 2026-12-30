@@ -2,7 +2,7 @@
 
 [KeepWarm](../README.md) / [Documentation](../README.md#documentation)
 
-[Retention](#history-retention) · [Webhook](#webhook-delivery) · [Channels](#notification-channels) · [Incident history](#incident-history)
+[Retention](#history-retention) · [Webhook](#webhook-delivery) · [Channels](#notification-channels) · [Certificates](#certificate-expiry-reminders) · [Incident history](#incident-history)
 
 ## History retention
 
@@ -94,15 +94,41 @@ runs. Timeouts and delivery add delay. Manual results can advance or reset the s
   Settings warns when weekly summaries are selected with fewer than eight saved days.
   History also warns before a reduction that would affect an enabled weekly summary.
 
+## Certificate expiry reminders
+
+1. Configure a [notification channel](#notification-channels) and restart the host.
+2. Open **Settings → Upcoming risks**. Review the shared warning and urgent windows.
+   The defaults are 30 days and 7 days. Save any changes and reopen Settings.
+3. In **Failure and recovery alerts**, select **Notify when TLS certificates approach expiry**
+   and **Save alerts**. This option starts off and works independently of HTTP incident alerts.
+4. See **Incidents → Notification history** for each channel’s result. Select **View certificate**
+   to see the latest verified expiry. After a renewal, **Run now** can confirm the replacement.
+
+Every five minutes the host checks the most recent verified expiry still in retained history
+for each enabled HTTPS job outside maintenance. It sends no extra requests to your sites.
+A failed TLS handshake cannot supply a new expiry. An observation can become stale, so a
+reminder refers to the last verified certificate. No observation means no reminder.
+
+A job first seen with 18 days left gets a warning, then an urgent notice at seven days.
+If the first reading is already urgent, only that notice is sent. The reservation survives
+restarts, disabling and re-enabling notifications, and expiration of delivery history.
+It is keyed by job, health revision and exact certificate expiry. A new expiry or a change
+that resets the job’s health history can start a new sequence. The reminder state is removed
+when the job is deleted or the expiry passes the history cutoff.
+
+Webhooks use `tls_warning` and `tls_urgent` with `eventId`, `time`, `jobId`, `portal` and
+`expires`. A reservation is committed before the first send. Interrupted deliveries can
+remain unknown and are never replayed. A reminder has no effect on incidents or uptime.
+
 ## Incident history
 
 Select **Incidents** above the jobs list on the dashboard. **Active incidents** shows
 open problems. **Notification history** shows opening and recovery messages, tests,
-summaries and monitoring notices within the selected range. A failed check is visible
+summaries, certificate reminders and monitoring notices within the selected range. A failed check is visible
 in **Run history → Any outcome → failure** even when it sends no message.
 [Follow a failed check with Pip](monitoring.md#follow-a-failed-check-with-pip).
 
-![Opening and recovery runs with webhook and SMTP results](screenshots/incidents.png)
+![Certificate reminder and incidents with webhook and SMTP results](screenshots/incidents.png)
 
 ```mermaid
 flowchart TD
@@ -114,6 +140,8 @@ flowchart TD
     Digest[Daily or weekly digest] --> Claim
     Miss[Two missed slots when enabled] --> Batch[Group new warnings by portal]
     Batch --> Claim
+    TLS[Verified TLS expiry] --> Threshold{New warning or urgent level?}
+    Threshold -->|Yes, when enabled| Claim
     Claim --> Reserve[Reserve channel receipts]
     Test[Confirmed admin test] -->|One channel| Reserve
     Reserve --> Send[Send each channel once]

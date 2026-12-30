@@ -142,6 +142,7 @@ internal static class Jobs
                 rule.Weekly,
                 rule.Missed,
                 rule.Resumed,
+                rule.Certificates,
                 intervals = schedules.Read().Jobs.Where(j => j.Job.Spec.Enabled)
                     .Select(j => j.Job.Spec.Interval.Seconds).Distinct().Order().ToArray()
             });
@@ -161,7 +162,7 @@ internal static class Jobs
             CancellationToken token) =>
         {
             var preferences = new AlertPreferences(rule.Enabled, new(rule.Threshold),
-                rule.Daily, rule.Weekly, rule.Missed, rule.Resumed);
+                rule.Daily, rule.Weekly, rule.Missed, rule.Resumed, rule.Certificates);
             await settings.AlertsAsync(preferences, new(http.User.FindFirst("actor")!.Value), token);
             return Results.NoContent();
         });

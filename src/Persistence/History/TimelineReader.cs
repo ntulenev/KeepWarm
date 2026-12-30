@@ -115,6 +115,12 @@ internal static class TimelineReader
             WHERE m.event_time>=@from AND m.event_time<@to
               AND (@job IS NULL OR m.job_id=@job) AND (@portal IS NULL OR m.portal=@portal)
             UNION ALL
+            SELECT delivery_key,kind,event_time,job_id,name,portal,
+                   NULL,NULL,NULL,event_time,NULL,'delivery'
+            FROM keepwarm_tls_events
+            WHERE event_time>=@from AND event_time<@to
+              AND (@job IS NULL OR @job=job_id) AND (@portal IS NULL OR @portal=portal)
+            UNION ALL
             SELECT delivery_key,'missed',event_time,NULL,cardinality(job_ids)||' affected',portal,
                    NULL,NULL,NULL,event_time,NULL,'delivery'
             FROM keepwarm_missed_batches

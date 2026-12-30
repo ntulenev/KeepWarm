@@ -8,7 +8,11 @@ function timing(doc,intervals,threshold) {
     const cadence = doc.createElement("select");
     cadence.ariaLabel = "Preview job interval";
     for (const seconds of intervals) cadence.add(new Option("Every " + interval(seconds),String(seconds)));
-    if (intervals.length > 1) panel.append(cadence);
+    if (intervals.length > 1) {
+        const label = el("label","Preview interval");
+        label.append(cadence);
+        panel.append(label);
+    }
     const estimate = el("small");
     estimate.role = "status";
     panel.append(estimate,el("small","Estimates assume scheduled checks only. Manual results also count. " +
@@ -66,8 +70,8 @@ export function showAlerts(doc,dialog,request,dismiss,days,savedDays) {
         const enabled = doc.createElement("input");
         enabled.type = "checkbox"; enabled.checked = rule.enabled;
         enabled.disabled = !rule.configured && !rule.enabled;
-        const toggle = el("label","Notify on opening and recovery ");
-        toggle.append(enabled);
+        const toggle = el("label","Notify on opening and recovery");
+        toggle.prepend(enabled);
         /** @param {string} title @param {boolean} checked */
         function cadence(title, checked) {
             const label = el("label",title);
@@ -79,13 +83,15 @@ export function showAlerts(doc,dialog,request,dismiss,days,savedDays) {
         }
         const missed = cadence(" Notify after two consecutive missed slots",rule.missed);
         const resumed = cadence(" Notify when monitoring resumes after a gap",rule.resumed);
+        const certificates = cadence(" Notify when TLS certificates approach expiry",rule.certificates);
         const daily = cadence(" Daily summary (UTC)",rule.daily);
         const weekly = cadence(" Weekly summary (Monday UTC)",rule.weekly);
         const apply = button("Save alerts",async () => {
             if (!threshold.reportValidity()) return;
             try {
                 await request("settings/alerts","PUT",{enabled:enabled.checked,threshold:Number(threshold.value),
-                    daily:daily.input.checked,weekly:weekly.input.checked,missed:missed.input.checked,
+                    daily:daily.input.checked,weekly:weekly.input.checked,certificates:certificates.input.checked,
+                    missed:missed.input.checked,
                     resumed:resumed.input.checked});
                 dismiss();
             } catch (e) { status.textContent = e.message; }
@@ -93,6 +99,8 @@ export function showAlerts(doc,dialog,request,dismiss,days,savedDays) {
         alerts.className = "alert-rule";
         if (!rule.configured) alerts.append(el("small","Configure a webhook, Telegram or email in private host settings."));
         alerts.append(toggle,label,timing(doc,rule.intervals,threshold),missed.label,resumed.label,
+            certificates.label,el("small","Uses the TLS windows in Upcoming risks. Each job gets at most one " +
+                "warning and one urgent notice per verified expiry. Check delivery in Incidents."),
             daily.label,weekly.label,weeklyCoverage(doc,weekly.input,days,savedDays,rule.weekly),status,apply);
         if (rule.channels?.length) {
             const channel = doc.createElement("select");

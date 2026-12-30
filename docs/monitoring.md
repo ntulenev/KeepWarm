@@ -102,7 +102,9 @@ saves no changes and never adjusts worker settings.
 
 The signed-in dashboard lists enabled jobs that may need attention soon. Select a job to
 see its latest evidence. Changes to the chart range leave this panel on current observations.
-These warnings do not affect uptime, open incidents or send messages.
+These warnings leave uptime and incident rules unchanged. Administrators can opt into
+[certificate expiry reminders](alerts.md#certificate-expiry-reminders). Latency warnings
+appear only in private reports.
 
 | Warning | How to interpret it |
 | --- | --- |

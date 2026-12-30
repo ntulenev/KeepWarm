@@ -19,7 +19,7 @@ export function riskSettings(doc,request,dismiss) {
             section.append(label);
             return field;
         }
-        status.textContent = "Applies to all portals. These warnings leave uptime and incident rules unchanged.";
+        status.textContent = "Applies to all portals. Turn on TLS reminders in Failure and recovery alerts.";
         const warning = number("TLS warning (days)",policy.warningDays,2,365);
         const critical = number("TLS urgent (days)",policy.criticalDays,1,364);
         const checks = number("Consecutive slow checks",policy.slowChecks,2,10);

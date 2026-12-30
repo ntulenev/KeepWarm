@@ -73,7 +73,8 @@ test("Private risk warnings use retained history and audited settings across res
             const response = await route.fetch();
             const rules = await response.json();
             expect(rules.intervals).toEqual([600]);
-            await route.fulfill({response,json:{...rules,weekly:true,configured:true}});
+            expect(rules.certificates).toBe(false);
+            await route.fulfill({response,json:{...rules,intervals:[600,900],weekly:true,configured:true}});
         },{times:1});
         await button("Settings").click();
         const retention = page.getByLabel("Retention in days");
@@ -82,9 +83,23 @@ test("Private risk warnings use retained history and audited settings across res
         await expect(page.locator("p.retention-note")).toBeHidden();
         const alerts = page.getByText("Failure and recovery alerts",{exact:true});
         await alerts.click();
+        const tls = page.getByLabel("Notify when TLS certificates approach expiry");
+        await expect(tls).not.toBeChecked();
+        await tls.check();
+        await page.setViewportSize({width:320,height:844});
+        await page.getByLabel("Preview job interval").selectOption("900");
+        await expect(page.locator(".alert-timing")).toContainText("30 min to 45 min");
+        expect(await page.locator(".alert-rule").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await page.setViewportSize({width:1440,height:900});
         await expect(page.locator(".alert-rule .retention-note")).toContainText("8 days");
         await page.getByLabel("Weekly summary",{exact:false}).uncheck();
         await expect(page.locator(".alert-rule .retention-note")).toBeHidden();
+        const saved = page.waitForRequest(req => req.method()==="PUT" && req.url()===api+"settings/alerts");
+        await button("Save alerts").click();
+        expect((await saved).postDataJSON().certificates).toBe(true);
+        // Only the UI fixture has a channel. The actual host must refuse this change.
+        await expect(page.locator(".alert-rule p")).not.toContainText("queued");
+        expect((await (await page.request.get(api+"settings/alerts")).json()).certificates).toBe(false);
         await alerts.click();
         await page.getByText("Upcoming risks",{exact:true}).click();
         await checkThresholdLayout(page);
@@ -99,9 +114,20 @@ test("Private risk warnings use retained history and audited settings across res
         await expect(page.locator("dialog")).not.toBeVisible();
         expect((await page.request.put(control,{headers:csrf,data:policy})).status()).toBe(412);
         expect(app.sql("SELECT count(*) FROM keepwarm_changes WHERE action='risks'")).toBe("1");
+        app.sql(`INSERT INTO keepwarm_tls_events(delivery_key,kind,event_time,job_id,name,portal)
+            SELECT 'ticket','tls_urgent',now(),id,name,portal FROM keepwarm_jobs;
+            INSERT INTO keepwarm_receipts(delivery_key,kind,event_time,channel,outcome)
+            VALUES ('ticket','tls_urgent',now(),'webhook','accepted');`);
         await app.start();
         const observer = await login("observer");
         expect((await page.request.put(control,{headers:observer,data:policy})).status()).toBe(403);
+        await button("Incidents").click();
+        await expect(page.locator(".incidents")).toContainText("Urgent TLS expiry · Shop / Storefront");
+        await expect(page.locator(".incidents .provider")).toContainText("accepted");
+        await expect(button("View run")).toHaveCount(0);
+        await button("View certificate").click();
+        await expect(page.locator("dialog[data-guide=job]")).toContainText("TLS expiry UTC");
+        await button("Close").click();
         await expect(row).toContainText("Urgent");
         await expect(row).toContainText("Slower than usual · 2 consecutive checks");
         await page.setViewportSize({width:390,height:844});

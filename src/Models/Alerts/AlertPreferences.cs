@@ -21,13 +21,17 @@ namespace KeepWarm.Models;
 /// <param name="Resumed">
 /// Notify when scheduler monitoring resumes after a gap.
 /// </param>
+/// <param name="Certificates">
+/// Notify when a verified certificate enters the warning or urgent window.
+/// </param>
 public sealed record AlertPreferences(
     bool Enabled,
     FailureThreshold Threshold,
     bool? Daily = null,
     bool? Weekly = null,
     bool? Missed = null,
-    bool? Resumed = null)
+    bool? Resumed = null,
+    bool? Certificates = null)
 {
     /// <summary>
     /// Requires a delivery destination before enabling notifications.
@@ -37,7 +41,8 @@ public sealed record AlertPreferences(
     /// </param>
     public void ValidateDelivery(bool configured)
     {
-        if (!configured && (Enabled || Daily == true || Weekly == true || Missed == true || Resumed == true))
+        if (!configured && (Enabled || Daily == true || Weekly == true || Missed == true ||
+            Resumed == true || Certificates == true))
         {
             throw new RejectedException(RejectionCode.WebhookMissing);
         }

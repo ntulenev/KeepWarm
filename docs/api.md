@@ -74,6 +74,9 @@ expiry. REST and MCP expose the same live list in `active`. The notification his
 time range and portal, plus the job filter on Run history. **Superseded** means
 the target or check criteria changed. Earlier combined results cannot identify
 individual channels. A run link disappears once its evidence expires.
+Certificate reminders appear as `tls_warning` or `tls_urgent` with a job and portal.
+Their delivery keys identify notifications. They have no incident opening or recovery run.
+
 The reader token can request the same data with `incident_timeline` or
 `GET /api/incidents`. Global digests and tests only appear without job or portal
 filters. Counts cover the selected range even when the newest 100 events fill the list.
@@ -133,7 +136,7 @@ the first upcoming UTC start as `start`. A stale version or occurrence returns
 | PUT /api/settings/maintenance/series | Save a recurring rule. Omit `revision` for creation and send the current value for updates |
 | POST /api/settings/maintenance/skip | Send `portal`, current `revision` and `start` from the saved rule’s first upcoming window |
 | POST /api/settings/notifications/test | Admin session and CSRF only. Select one configured `channel` and set `confirmed` to true |
-| GET or PUT /api/settings/alerts | Read delivery state or set `enabled`, `threshold`, `daily`, `weekly`, `missed` and `resumed`. GET also returns the distinct `intervals` of enabled jobs in seconds for the timing preview |
+| GET or PUT /api/settings/alerts | Read delivery state or set `enabled`, `threshold`, `daily`, `weekly`, `missed`, `resumed` and `certificates`. An omitted `certificates` field preserves its previous value. GET also returns the distinct `intervals` of enabled jobs in seconds for the timing preview |
 | GET or PUT /api/settings/risks | Administrator session only. PUT with CSRF accepts the current `revision`, `warningDays`, `criticalDays` and `slowChecks`. A stale revision returns 412. |
 | GET or PUT /api/settings/dashboard | Administrator session only. GET returns publication version and job choices. PUT with CSRF accepts `published`, `version` and the complete `jobs` array of `{id,name,portal}` public listings. Omitting `jobs` keeps the approved selection. An empty array clears it while private |
 | POST /api/settings/dashboard/preview | Administrator session and CSRF. Validate the same draft and return the anonymous report without publishing |
