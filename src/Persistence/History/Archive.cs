@@ -33,8 +33,8 @@ public sealed class Archive : IArchive
     }
 
     /// <inheritdoc/>
-    public async Task<Retention> ChangeAsync(int days, int expected, DateTimeOffset boundary,
-        CancellationToken token, string actor = "system")
+    public async Task<Retention> ChangeAsync(RetentionDays days, RetentionDays expected, DateTimeOffset boundary,
+        AuditActor actor, CancellationToken token)
     {
         await using var query = _pool.CreateCommand("""
             WITH changed AS (
@@ -48,9 +48,12 @@ public sealed class Archive : IArchive
             )
             SELECT * FROM changed
             """);
-        _ = query.Parameters.AddWithValue("actor", actor);
-        _ = query.Parameters.AddWithValue("days", days);
-        _ = query.Parameters.AddWithValue("expected", expected);
+        ArgumentNullException.ThrowIfNull(days);
+        ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(actor);
+        _ = query.Parameters.AddWithValue("actor", actor.Value);
+        _ = query.Parameters.AddWithValue("days", days.Value);
+        _ = query.Parameters.AddWithValue("expected", expected.Value);
         _ = query.Parameters.AddWithValue("boundary", boundary);
         return await ReadPolicyAsync(query, token);
     }
@@ -174,7 +177,7 @@ public sealed class Archive : IArchive
         var scheduled = (int)reader["scheduled"];
         var oldest = Timestamp(reader, "oldest");
         var choices = reader["choices"] is string json
-            ? JsonSerializer.Deserialize<ImmutableArray<HistoryChoice>>(json)
+            ? ReadChoices(json)
             : [];
         var rows = ImmutableArray.CreateBuilder<Run>();
         if (reader["event_id"] is Guid)
@@ -323,7 +326,7 @@ public sealed class Archive : IArchive
         {
             where += " AND (event_time,event_id) < (@before,@tie)";
             _ = command.Parameters.AddWithValue("before", filter.Before.Value);
-            _ = command.Parameters.AddWithValue("tie", filter.Tie!.Value);
+            _ = command.Parameters.AddWithValue("tie", filter.Tie!.Value.Value);
         }
 
         _ = command.Parameters.AddWithValue("size", HistoryFilter.LIMIT + 1);
@@ -481,7 +484,7 @@ public sealed class Archive : IArchive
             throw new RejectedException("stale");
         }
 
-        return new((int)reader["metrics_retention_days"], Timestamp(reader, "coverage_start")!.Value,
+        return new(new((int)reader["metrics_retention_days"]), Timestamp(reader, "coverage_start")!.Value,
             Timestamp(reader, "history_floor")!.Value);
     }
 
@@ -560,6 +563,14 @@ public sealed class Archive : IArchive
             "scheduled" => " AND due IS NOT NULL",
             _ => throw new InvalidFieldException("trigger", "Use manual or scheduled.")
         });
+    }
+
+    private static ImmutableArray<HistoryChoice> ReadChoices(string json)
+    {
+        using var data = JsonDocument.Parse(json);
+        return [.. data.RootElement.EnumerateArray().Select(c => new HistoryChoice(
+            new(c.GetProperty("Id").GetGuid()), new(c.GetProperty("Name").GetString()),
+            new(c.GetProperty("Portal").GetString())))];
     }
 
     private const int REPORT_TIMEOUT_SECONDS = 180;

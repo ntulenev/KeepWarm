@@ -1,3 +1,5 @@
+using KeepWarm.Models;
+
 namespace KeepWarm.Abstractions.Application;
 
 /// <summary>
@@ -8,7 +10,7 @@ public interface IChannelDiagnostics
     /// <summary>
     /// Configured destination types without private addresses.
     /// </summary>
-    string[] Channels { get; }
+    IReadOnlyList<DeliveryChannel> Channels { get; }
 
     /// <summary>
     /// Sends a marked test without creating a run or incident.
@@ -19,5 +21,5 @@ public interface IChannelDiagnostics
     /// <param name="token">
     /// Request cancellation.
     /// </param>
-    Task<string> TestAsync(string channel, CancellationToken token);
+    Task<DeliveryOutcome> TestAsync(DeliveryChannel channel, CancellationToken token);
 }

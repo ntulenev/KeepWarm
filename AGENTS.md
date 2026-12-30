@@ -13,6 +13,9 @@ Run the verification steps in README.md locally. Do not add GitHub Actions.
 - Keep shared Roslyn checks in src/Analyzers. Test projects skip XML checks only.
   Run build/Verify-Rules.ps1 after build rule changes.
 - Group domain types by responsibility. Preserve contracts and namespaces on folder-only moves.
+  Give distinct business concepts separate validated types, even with identical storage.
+  Review parameters, results, properties, collection items and dictionary keys in Abstractions.
+  Keep primitive counts, switches and technical values. Convert wire values at the boundary.
   Use typed IDs and immutable snapshots. Keep JSON, SQL and host services out of Models.
 - Resolve application interfaces in routes. Inject service interfaces and required IOptions<T>.
   Read raw configuration only at composition. Validate at startup. Guard mandatory loggers

@@ -343,7 +343,7 @@ public static class View
         var marks = activity?.Marks ?? [];
         var byJob = marks.ToLookup(r => r.JobId);
         choices ??= [.. marks.DistinctBy(r => r.JobId)
-            .Select(r => new HistoryChoice(r.JobId.Value, r.Name, r.Portal.Value))];
+            .Select(r => new HistoryChoice(r.JobId, new(r.Name), r.Portal))];
         var current = snapshot.Jobs.Select(j => j.Job.Id.Value).ToHashSet();
         var scheduler = SchedulerHealth.Inspect(snapshot);
 
@@ -351,7 +351,7 @@ public static class View
         var completeness = status.Coverage(snapshot.Now, period.From);
         return new
         {
-            snapshot.Instance,
+            instance = snapshot.Instance.Value,
             snapshot.Started,
             warming = activity == null ? null : Warming(snapshot, filter, activity, status, schedule),
             snapshot.Now,
@@ -372,7 +372,7 @@ public static class View
             completeness.Partial,
             history = new
             {
-                status.Policy.Days,
+                days = status.Policy.Days.Value,
                 cutoff,
                 status.Pending,
                 status.LagSeconds,
@@ -397,10 +397,10 @@ public static class View
                 }),
             jobs = filter.VisibleJobs(snapshot).Select(j =>
                 Row(j, byJob[j.Job.Id])),
-            historyPortals = choices.Select(c => c.Portal).Distinct().Order(StringComparer.Ordinal),
-            filters = choices.Where(c => filter.Portal is not { } portal || c.Portal == portal.Value)
+            historyPortals = choices.Select(c => c.Portal.Value).Distinct().Order(StringComparer.Ordinal),
+            filters = choices.Where(c => filter.Portal is not { } portal || c.Portal == portal)
                 .DistinctBy(c => c.Id)
-                .Select(c => new { c.Id, c.Name, removed = !current.Contains(c.Id) })
+                .Select(c => new { id = c.Id.Value, name = c.Name.Value, removed = !current.Contains(c.Id.Value) })
         };
     }
 
@@ -420,15 +420,15 @@ public static class View
         {
             items = changes.Select(c => new
             {
-                c.Sequence,
+                sequence = c.Sequence.Value,
                 c.Changed,
-                c.Actor,
-                c.Action,
+                actor = c.Actor.Value,
+                action = c.Action.Value,
                 jobId = c.JobId?.Value,
                 c.Detail,
-                c.Revision
+                revision = c.Revision?.Value
             }),
-            before = changes.Count == HistoryFilter.LIMIT ? changes[^1].Sequence : (long?)null
+            before = changes.Count == HistoryFilter.LIMIT ? changes[^1].Sequence.Value : (long?)null
         };
     }
 }

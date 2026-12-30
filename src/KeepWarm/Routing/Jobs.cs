@@ -25,11 +25,11 @@ internal static class Jobs
         {
             var jobs = file.Validate().Select(draft =>
                 Commands.Create(http, "create", null, null, draft, null, null, null).Draft!).ToArray();
-            await service.ImportAsync(jobs, http.User.FindFirst("actor")!.Value, token);
+            await service.ImportAsync(jobs, new(http.User.FindFirst("actor")!.Value), token);
             return Results.Ok(new { imported = jobs.Length });
         });
         _ = app.MapGet("/api/changes", async (long? before, ISchedules service,
-            CancellationToken token) => Results.Ok(View.Changes(await service.ChangesAsync(before, token))));
+            CancellationToken token) => Results.Ok(View.Changes(await service.ChangesAsync(before is { } cursor ? new(cursor) : null, token))));
         _ = app.MapGet("/api/dashboard", async (ISchedules service, IHistory history,
             [AsParameters] RunQuery query, string? window, bool? comparable, CancellationToken token) =>
             Results.Ok(await SummaryAsync(service.Read(), history, query, window, token,
@@ -131,9 +131,9 @@ internal static class Jobs
             return Results.Ok(new
             {
                 settings.Configured,
-                delivery.Channels,
+                channels = delivery.Channels.Select(c => c.Value),
                 rule.Enabled,
-                rule.Threshold,
+                threshold = rule.Threshold.Value,
                 rule.Pending,
                 rule.Failed,
                 rule.Daily,
@@ -149,35 +149,36 @@ internal static class Jobs
                 throw new InvalidFieldException("confirmed", "Confirm the test notification.");
             }
 
-            var outcome = await delivery.TestAsync(input.Channel ?? string.Empty, token);
-            return Results.Ok(new { input.Channel, outcome });
+            var outcome = await delivery.TestAsync(new(input.Channel), token);
+            return Results.Ok(new { input.Channel, outcome = outcome.Value });
         });
         _ = app.MapPut("/api/settings/alerts", async (HttpContext http, AlertChange rule, IPortalSettings settings,
             CancellationToken token) =>
         {
-            await settings.AlertsAsync(rule.Enabled, rule.Threshold, token, rule.Daily, rule.Weekly,
-                http.User.FindFirst("actor")!.Value, rule.Missed);
+            var preferences = new AlertPreferences(rule.Enabled, new(rule.Threshold),
+                rule.Daily, rule.Weekly, rule.Missed);
+            await settings.AlertsAsync(preferences, new(http.User.FindFirst("actor")!.Value), token);
             return Results.NoContent();
         });
         _ = app.MapPut("/api/settings/maintenance", async (HttpContext http, WindowChange change, IPortalSettings settings,
             CancellationToken token) =>
         {
-            await settings.MaintainAsync(new(change.Portal), change.Starts, change.Ends, token,
-                http.User.FindFirst("actor")!.Value, change.DurationMinutes);
+            var plan = new MaintenancePlan(change.Starts, change.Ends, change.DurationMinutes);
+            await settings.MaintainAsync(new(change.Portal), plan, new(http.User.FindFirst("actor")!.Value), token);
             return Results.NoContent();
         });
         _ = app.MapGet("/api/settings/history", async (int? days, IHistory history,
             CancellationToken token) =>
         {
-            var expected = history.Status.Policy.Days;
-            var (count, cutoff) = await history.PreviewAsync(days ?? expected, token);
+            var expected = history.Status.Policy.Days.Value;
+            var (count, cutoff) = await history.PreviewAsync(new(days ?? expected), token);
             return Results.Ok(new { expected, count, cutoff });
         });
         _ = app.MapPut("/api/settings/history", async (HttpContext http, HistoryChange change, IHistory history,
             CancellationToken token) =>
         {
-            _ = await history.SetAsync(change.Days, change.Expected, change.Confirmed, token,
-                http.User.FindFirst("actor")!.Value);
+            _ = await history.SetAsync(new(change.Days), new(change.Expected), change.Confirmed,
+                new(http.User.FindFirst("actor")!.Value), token);
             return Results.NoContent();
         });
         _ = app.MapPost("/api/jobs/preview", (PreviewRequest input, ISchedules service) =>
@@ -314,7 +315,20 @@ internal static class Jobs
             report.Recovered,
             report.Total,
             truncated = report.Total > report.Items.Count,
-            report.Items
+            items = report.Items.Select(item => new
+            {
+                key = item.Key.Value,
+                item.Time,
+                kind = item.Kind.Value,
+                jobId = item.JobId?.Value,
+                item.Name,
+                portal = item.Portal?.Value,
+                item.State,
+                opening = item.Opening?.Value,
+                failure = item.Failure?.Value,
+                recovery = item.Recovery?.Value,
+                item.Channels
+            })
         };
     }
 

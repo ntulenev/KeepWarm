@@ -36,8 +36,8 @@ internal sealed class Digests(INotificationOutbox archive, IHistory history,
         {
             try
             {
-                await SendAsync(false, stoppingToken);
-                await SendAsync(true, stoppingToken);
+                await SendAsync(DigestCadence.Daily, stoppingToken);
+                await SendAsync(DigestCadence.Weekly, stoppingToken);
             }
             catch (Exception) when (!stoppingToken.IsCancellationRequested)
             {
@@ -49,7 +49,7 @@ internal sealed class Digests(INotificationOutbox archive, IHistory history,
     /// <summary>
     /// Reserves and reports the last closed UTC period.
     /// </summary>
-    /// <param name="weekly">
+    /// <param name="cadence">
     /// Select a Monday-to-Monday window.
     /// </param>
     /// <param name="token">
@@ -58,17 +58,18 @@ internal sealed class Digests(INotificationOutbox archive, IHistory history,
     /// <returns>
     /// Completion of delivery accounting.
     /// </returns>
-    internal async Task SendAsync(bool weekly, CancellationToken token)
+    internal async Task SendAsync(DigestCadence cadence, CancellationToken token)
     {
         var now = clock.GetUtcNow();
         var end = new DateTimeOffset(now.UtcDateTime.Date);
+        var weekly = cadence == DigestCadence.Weekly;
         if (weekly)
         {
             var days = ((int)end.DayOfWeek + Retention.WEEK - (int)DayOfWeek.Monday) % Retention.WEEK;
             end = end.AddDays(-days);
         }
 
-        if (!await archive.ReserveAsync(weekly, end, token))
+        if (!await archive.ReserveAsync(cadence, end, token))
         {
             return;
         }
@@ -78,7 +79,7 @@ internal sealed class Digests(INotificationOutbox archive, IHistory history,
         var counts = report.Statistics;
         var state = history.Status;
         var partial = state.Coverage(now, period.From).Partial;
-        var kind = weekly ? "weekly" : "daily";
+        var kind = cadence.Value;
         var text = $"KeepWarm {kind} to {end:u} · {counts.Success} passed · {counts.Failed} failed · " +
             $"{counts.Skipped} skipped · {counts.Cancelled} cancelled" + (partial ? " · partial coverage" : "");
         var sent = await channels.SendAsync(text, new
@@ -94,7 +95,7 @@ internal sealed class Digests(INotificationOutbox archive, IHistory history,
             counts.Rate,
             counts.Average,
             counts.P95
-        }, new($"{kind}-{end:yyyyMMdd}", kind, end), token);
-        await archive.RecordAsync(weekly, end, sent, token);
+        }, new(new($"{kind}-{end:yyyyMMdd}"), new(kind), end), token);
+        await archive.RecordAsync(cadence, end, sent, token);
     }
 }

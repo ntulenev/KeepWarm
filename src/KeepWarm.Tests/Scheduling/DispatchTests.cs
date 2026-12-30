@@ -25,8 +25,9 @@ public sealed class DispatchTests
         var preview = schedules.Preview([job.Id], null);
         Assert.Equal(clock.Now.AddSeconds(600), Assert.Single(preview.Starts));
         Assert.False(Assert.Single(schedules.Read().Jobs).Job.Spec.Enabled);
-        var resume = new Change("resume", job.Id, job.Revision, null,
-            "operator", "test", null, null, null, "test");
+        var resume = new Change(new("resume"), job.Id, job.Revision, null,
+            new("agent:operator"), new(new string('F', 64)),
+            null, null, null, AuditActor.System);
         async Task RejectAsync(Change change, string code)
         {
             var error = await Assert.ThrowsAsync<RejectedException>(() =>
@@ -34,21 +35,21 @@ public sealed class DispatchTests
             Assert.Equal(code, error.Code);
         }
 
-        await RejectAsync(resume with { Action = "pause" }, "conflict");
+        await RejectAsync(resume with { Action = new("pause") }, "conflict");
         await RejectAsync(resume with { Id = new JobId(Guid.NewGuid()) }, "missing");
-        await RejectAsync(resume with { Action = "create", Draft = draft, Id = null, Expected = null }, "limit");
+        await RejectAsync(resume with { Action = new("create"), Draft = draft, Id = null, Expected = null }, "limit");
         _ = await Assert.ThrowsAsync<RejectedException>(() =>
-            schedules.ImportAsync([draft], "test", CancellationToken.None));
+            schedules.ImportAsync([draft], AuditActor.System, CancellationToken.None));
         _ = await Assert.ThrowsAsync<RejectedException>(() =>
-            schedules.ImportAsync([], "test", CancellationToken.None));
+            schedules.ImportAsync([], AuditActor.System, CancellationToken.None));
         _ = await schedules.ExecuteAsync(resume, CancellationToken.None);
         await RejectAsync(resume, "stale");
         var enabled = resume with { Expected = new Revision(2) };
         await RejectAsync(enabled, "conflict");
-        await RejectAsync(enabled with { Action = "remove" }, "pause_and_wait");
+        await RejectAsync(enabled with { Action = new("remove") }, "pause_and_wait");
         Assert.NotNull(registry.Dispatch(job.Id));
-        _ = await schedules.ExecuteAsync(enabled with { Action = "pause" }, CancellationToken.None);
-        await RejectAsync(enabled with { Action = "remove", Expected = new Revision(3) }, "pause_and_wait");
+        _ = await schedules.ExecuteAsync(enabled with { Action = new("pause") }, CancellationToken.None);
+        await RejectAsync(enabled with { Action = new("remove"), Expected = new Revision(3) }, "pause_and_wait");
     }
 
     [Theory]
@@ -82,11 +83,12 @@ public sealed class DispatchTests
         using var stop = new CancellationTokenSource();
         var extra = spec with { Name = new("New"), Enabled = false };
         var adding = action is "import" or "create";
-        Change command = new(adding ? "create" : "pause",
+        Change command = new(new(adding ? "create" : "pause"),
             adding ? null : first.Id, adding ? null : first.Revision,
-            adding ? extra : null, "operator", "test", null, null, null, "test");
+            adding ? extra : null, new("agent:operator"), new(new string('F', 64)),
+            null, null, null, AuditActor.System);
         var write = action == "import"
-            ? schedules.ImportAsync([extra], "test", stop.Token)
+            ? schedules.ImportAsync([extra], AuditActor.System, stop.Token)
             : schedules.ExecuteAsync(command, stop.Token);
         Assert.False(write.IsCompleted);
         clock.Advance(10);

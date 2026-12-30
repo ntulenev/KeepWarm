@@ -38,17 +38,19 @@ internal static class TimelineReader
         long total = 0, opened = 0, recovered = 0;
         while (await row.ReadAsync(token))
         {
-            var key = (string)row["delivery_key"];
+            var key = new DeliveryKey((string)row["delivery_key"]);
             if (items.Count == 0 || items[^1].Key != key)
             {
                 total = (long)row["total"];
                 opened = (long)row["openings"];
                 recovered = (long)row["recoveries"];
                 channels = [];
-                items.Add(new(key, (DateTime)row["event_time"], (string)row["kind"],
-                    row["job_id"] as Guid?, row["name"] as string, row["portal"] as string,
-                    (string)row["state"], row["opening"] as Guid?, row["failure"] as Guid?,
-                    row["recovery"] as Guid?, channels));
+                items.Add(new(key, (DateTime)row["event_time"], new((string)row["kind"]),
+                    row["job_id"] is Guid job ? new JobId(job) : null, row["name"] as string,
+                    row["portal"] is string portal ? new PortalName(portal) : null,
+                    (string)row["state"], row["opening"] is Guid opening ? new RunId(opening) : null,
+                    row["failure"] is Guid failure ? new RunId(failure) : null,
+                    row["recovery"] is Guid recovery ? new RunId(recovery) : null, channels));
             }
 
             channels.Add(new((string)row["channel"], (string)row["outcome"],

@@ -7,21 +7,21 @@ namespace KeepWarm.Tests;
 
 internal sealed class ReceiptLog : IReceipts
 {
-    public Task ReserveAsync(DeliveryEvent item, string[] channels, CancellationToken token)
+    public Task ReserveAsync(DeliveryEvent item, IReadOnlyList<DeliveryChannel> channels, CancellationToken token)
     {
         foreach (var channel in channels)
         {
-            Outcomes[channel] = "unknown";
+            Outcomes[channel] = DeliveryOutcome.Unknown;
         }
 
         return Task.CompletedTask;
     }
 
-    public Task CompleteAsync(string key, string channel, string outcome, CancellationToken token)
+    public Task CompleteAsync(DeliveryKey key, DeliveryChannel channel, DeliveryOutcome outcome, CancellationToken token)
     {
         Outcomes[channel] = outcome;
         return Task.CompletedTask;
     }
 
-    public ConcurrentDictionary<string, string> Outcomes { get; } = new();
+    public ConcurrentDictionary<DeliveryChannel, DeliveryOutcome> Outcomes { get; } = new();
 }

@@ -6,7 +6,7 @@ namespace KeepWarm.Tests;
 internal sealed class NoticeQueue(bool rejectAcknowledgment = false) : INotificationOutbox
 {
     internal Notice Pending { get; } = new(new(Guid.NewGuid()), new(Guid.NewGuid()), new("Shop"),
-        "opened", DateTimeOffset.UtcNow);
+        DeliveryKind.Opened, DateTimeOffset.UtcNow);
     internal TaskCompletionSource<(RunId Id, bool Sent)> Receipt { get; } =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal TaskCompletionSource PolledAgain { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -29,10 +29,10 @@ internal sealed class NoticeQueue(bool rejectAcknowledgment = false) : INotifica
         return rejectAcknowledgment ? Task.FromException(new IOException()) : Task.CompletedTask;
     }
 
-    public Task<bool> ReserveAsync(bool weekly, DateTimeOffset until, CancellationToken token) =>
+    public Task<bool> ReserveAsync(DigestCadence cadence, DateTimeOffset until, CancellationToken token) =>
         throw new NotSupportedException();
 
-    public Task RecordAsync(bool weekly, DateTimeOffset until, bool success, CancellationToken token) =>
+    public Task RecordAsync(DigestCadence cadence, DateTimeOffset until, bool success, CancellationToken token) =>
         throw new NotSupportedException();
 
     private bool _claimed;

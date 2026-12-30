@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 
 using KeepWarm.Abstractions.Ports;
+using KeepWarm.Models;
 using KeepWarm.Outbound;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -50,7 +51,7 @@ public sealed class ChannelTestTests
         Assert.Equal("hook.example.test", endpoint.Host);
         Assert.Contains("KeepWarm channel test", payload);
         var receipts = Assert.IsType<ReceiptLog>(configured.Services.GetRequiredService<IReceipts>());
-        Assert.Equal("accepted", receipts.Outcomes["webhook"]);
-        Assert.False(receipts.Outcomes.ContainsKey("telegram"));
+        Assert.Equal("accepted", receipts.Outcomes[DeliveryChannel.Webhook].Value);
+        Assert.False(receipts.Outcomes.ContainsKey(DeliveryChannel.Telegram));
     }
 }

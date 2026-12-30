@@ -13,14 +13,14 @@ namespace KeepWarm.Models;
 /// Irreversible boundary after shortening history.
 /// </param>
 public sealed record Retention(
-    int Days,
+    RetentionDays Days,
     DateTimeOffset Coverage,
     DateTimeOffset Floor)
 {
     /// <summary>
     /// Validated number of whole days of history.
     /// </summary>
-    public int Days { get; } = CheckedDays(Days);
+    public RetentionDays Days { get; } = Days ?? throw new ArgumentNullException(nameof(Days));
 
     /// <summary>
     /// Calculates the irreversible boundary before applying a change.
@@ -34,9 +34,10 @@ public sealed record Retention(
     /// <returns>
     /// Earliest readable timestamp after the change.
     /// </returns>
-    public DateTimeOffset Boundary(int days, DateTimeOffset now)
+    public DateTimeOffset Boundary(RetentionDays days, DateTimeOffset now)
     {
-        var proposed = now.AddDays(-CheckedDays(days));
+        ArgumentNullException.ThrowIfNull(days);
+        var proposed = now.AddDays(-days.Value);
         var existing = Cutoff(now);
         return proposed > existing ? proposed : existing;
     }
@@ -51,28 +52,7 @@ public sealed record Retention(
     /// Inclusive lower limit.
     /// </returns>
     public DateTimeOffset Cutoff(DateTimeOffset now) =>
-        now.AddDays(-Days) > Floor ? now.AddDays(-Days) : Floor;
-
-    /// <summary>
-    /// Validates the retention requested by an administrator.
-    /// </summary>
-    /// <param name="days">
-    /// Requested number of whole days.
-    /// </param>
-    public static void Validate(int days)
-    {
-        const int longest = 365;
-        if (days is < 1 or > longest)
-        {
-            throw new InvalidFieldException("days", "Choose 1 to 365 whole days.");
-        }
-    }
-
-    private static int CheckedDays(int days)
-    {
-        Validate(days);
-        return days;
-    }
+        now.AddDays(-Days.Value) > Floor ? now.AddDays(-Days.Value) : Floor;
 
     /// <summary>
     /// Initial retention period in days.

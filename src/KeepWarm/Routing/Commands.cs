@@ -44,8 +44,8 @@ internal static class Commands
     internal static Change Create(HttpContext http, string action, Guid? id, long? revision,
         Draft? draft, string? key, string? confirmation, string? typedName)
     {
-        if (action is not ("create" or "edit" or "pause" or "resume" or "run" or "remove")
-            || action == "create" != (id == null)
+        var operation = new ScheduleAction(action);
+        if (action == "create" != (id == null)
             || (action is "create" or "edit") != (draft != null))
         {
             throw new InvalidFieldException("action", "Check action, id and draft.");
@@ -59,9 +59,11 @@ internal static class Commands
         }
 
         var digest = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(draft));
-        return new(action, id == null ? null : new(id.Value),
+        return new(operation, id == null ? null : new(id.Value),
             revision == null ? null : new(revision.Value), draft?.Parse(),
-            http.User.Identity!.Name!, Convert.ToHexString(digest),
-            key, confirmation, typedName, http.User.FindFirst("actor")!.Value);
+            new(http.User.Identity!.Name!), new(Convert.ToHexString(digest)),
+            action == "run" && key != null ? new IdempotencyKey(key) : null,
+            confirmation == null ? null : new(confirmation), typedName,
+            new(http.User.FindFirst("actor")!.Value));
     }
 }

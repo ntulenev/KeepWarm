@@ -1,0 +1,72 @@
+namespace KeepWarm.Models;
+
+/// <summary>
+/// An explicit maintenance window, a relative duration, or a request to clear it.
+/// </summary>
+public sealed record MaintenancePlan
+{
+    /// <summary>
+    /// Validates the combination of relative and absolute times.
+    /// </summary>
+    /// <param name="starts">
+    /// Optional absolute start.
+    /// </param>
+    /// <param name="ends">
+    /// Absolute end. Omit both times to clear a window.
+    /// </param>
+    /// <param name="durationMinutes">
+    /// Positive whole minutes for a relative window.
+    /// </param>
+    public MaintenancePlan(DateTimeOffset? starts, DateTimeOffset? ends, int? durationMinutes = null)
+    {
+        if (durationMinutes != null && (durationMinutes < 1 || starts != null || ends != null))
+        {
+            throw InvalidDuration();
+        }
+
+        if (starts != null && (ends == null || starts >= ends))
+        {
+            throw new InvalidFieldException("ends", "The end must follow the start.");
+        }
+
+        _starts = starts;
+        _ends = ends;
+        _durationMinutes = durationMinutes;
+    }
+
+    /// <summary>
+    /// Resolves relative times against the scheduler clock.
+    /// </summary>
+    /// <param name="portal">
+    /// Affected portal.
+    /// </param>
+    /// <param name="now">
+    /// Current scheduler time.
+    /// </param>
+    public Maintenance? Resolve(PortalName portal, DateTimeOffset now)
+    {
+        if (_durationMinutes is { } minutes)
+        {
+            if (minutes > (DateTimeOffset.MaxValue - now).TotalMinutes)
+            {
+                throw InvalidDuration();
+            }
+
+            return new(portal, now, now.AddMinutes(minutes));
+        }
+
+        if (_ends <= now)
+        {
+            throw new InvalidFieldException("ends", "Choose a future end after the start.");
+        }
+
+        return _ends is { } end ? new(portal, _starts ?? now, end) : null;
+    }
+
+    private static InvalidFieldException InvalidDuration() =>
+        new("durationMinutes", "Use a positive duration without explicit times.");
+
+    private readonly DateTimeOffset? _starts;
+    private readonly DateTimeOffset? _ends;
+    private readonly int? _durationMinutes;
+}

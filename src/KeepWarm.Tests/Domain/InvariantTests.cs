@@ -112,11 +112,11 @@ public sealed class InvariantTests
     public void RetentionNeverRevealsExpiredRecords()
     {
         var now = DateTimeOffset.UnixEpoch.AddDays(30);
-        _ = Assert.Throws<InvalidFieldException>(() => new Retention(0, now, now));
-        _ = Assert.Throws<InvalidFieldException>(() => new Retention(366, now, now));
-        var policy = new Retention(7, DateTimeOffset.UnixEpoch, now.AddDays(-5));
-        Assert.Equal(now.AddDays(-5), policy.Boundary(30, now));
-        Assert.Equal(now.AddDays(-2), policy.Boundary(2, now));
+        _ = Assert.Throws<InvalidFieldException>(() => new Retention(new(0), now, now));
+        _ = Assert.Throws<InvalidFieldException>(() => new Retention(new(366), now, now));
+        var policy = new Retention(new(7), DateTimeOffset.UnixEpoch, now.AddDays(-5));
+        Assert.Equal(now.AddDays(-5), policy.Boundary(new(30), now));
+        Assert.Equal(now.AddDays(-2), policy.Boundary(new(2), now));
         Assert.Equal(now.AddDays(-4), policy.Cutoff(now.AddDays(3)));
     }
 }

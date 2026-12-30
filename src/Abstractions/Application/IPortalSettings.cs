@@ -26,23 +26,16 @@ public interface IPortalSettings
     /// <param name="portal">
     /// Group label.
     /// </param>
-    /// <param name="starts">
-    /// Optional start.
-    /// </param>
-    /// <param name="ends">
-    /// End or null to cancel.
-    /// </param>
-    /// <param name="token">
-    /// Cancellation.
+    /// <param name="plan">
+    /// Absolute or relative window, or cancellation.
     /// </param>
     /// <param name="actor">
     /// Responsible account or system task.
     /// </param>
-    /// <param name="durationMinutes">
-    /// Optional length measured from acceptance on the server.
+    /// <param name="token">
+    /// Request cancellation.
     /// </param>
-    Task MaintainAsync(PortalName portal, DateTimeOffset? starts, DateTimeOffset? ends,
-        CancellationToken token, string actor = "system", int? durationMinutes = null);
+    Task MaintainAsync(PortalName portal, MaintenancePlan plan, AuditActor actor, CancellationToken token);
 
     /// <summary>
     /// Reads incident settings.
@@ -58,27 +51,14 @@ public interface IPortalSettings
     /// <summary>
     /// Applies the shared incident rule.
     /// </summary>
-    /// <param name="enabled">
-    /// Enable delivery.
-    /// </param>
-    /// <param name="threshold">
-    /// Failure limit.
-    /// </param>
-    /// <param name="token">
-    /// Cancellation.
-    /// </param>
-    /// <param name="daily">
-    /// Optional daily digest toggle.
-    /// </param>
-    /// <param name="weekly">
-    /// Optional weekly digest toggle.
+    /// <param name="preferences">
+    /// Validated switches and threshold.
     /// </param>
     /// <param name="actor">
     /// Responsible account or system task.
     /// </param>
-    /// <param name="missed">
-    /// Optional notification for consecutive missed slots.
+    /// <param name="token">
+    /// Request cancellation.
     /// </param>
-    Task AlertsAsync(bool enabled, int threshold, CancellationToken token,
-        bool? daily = null, bool? weekly = null, string actor = "system", bool? missed = null);
+    Task AlertsAsync(AlertPreferences preferences, AuditActor actor, CancellationToken token);
 }

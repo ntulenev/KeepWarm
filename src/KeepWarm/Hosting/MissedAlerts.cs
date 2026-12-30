@@ -99,8 +99,8 @@ internal sealed class MissedAlerts(ISchedules service, IHistory history, IMissed
 
         foreach (var portal in warnings)
         {
-            var item = new DeliveryEvent(Guid.NewGuid().ToString(), "missed", state.Now);
-            var events = portal.Select(x => x.Status.Evidence!.Id.Value).ToArray();
+            var item = new DeliveryEvent(new(Guid.NewGuid().ToString()), DeliveryKind.Missed, state.Now);
+            var events = portal.Select(x => x.Status.Evidence!.Id).ToArray();
             var jobIds = await queue.ClaimAsync(item, portal.Key, events, token);
             if (jobIds.Length == 0)
             {
@@ -110,11 +110,11 @@ internal sealed class MissedAlerts(ISchedules service, IHistory history, IMissed
             var text = $"KeepWarm missed checks · {portal.Key.Value} · {jobIds.Length} affected · {state.Now:u}";
             _ = await delivery.SendAsync(text, new
             {
-                eventId = item.Key,
-                item.Kind,
+                eventId = item.Key.Value,
+                kind = item.Kind.Value,
                 item.Time,
                 portal = portal.Key.Value,
-                jobIds
+                jobIds = jobIds.Select(id => id.Value)
             }, item, token);
         }
     }

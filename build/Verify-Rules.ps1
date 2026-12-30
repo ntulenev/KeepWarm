@@ -119,3 +119,18 @@ internal sealed class Probe
     private sealed class Nested {}
 }
 '@ @('KW001','KW002','KW003','KW004','KW005','KW006','KW007','KW008','KW009','KW010')
+
+Test-RuleProbe 'KeepWarm.Tests' @'
+using KeepWarm.Abstractions.Application;
+using KeepWarm.Models;
+
+namespace KeepWarm.Tests;
+
+internal static class ContractProbe
+{
+    internal static bool Swapped(IAccess access, AdminLogin login, AgentName agent,
+        ApiToken token, JobId job, RunId run) =>
+        access.Verify(login, token) || access.Allows(login, AgentGrant.Read)
+        || login == agent || job == run;
+}
+'@ @('CS1503','CS0019')

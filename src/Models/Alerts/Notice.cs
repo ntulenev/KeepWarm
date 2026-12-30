@@ -22,5 +22,12 @@ public sealed record Notice(
     RunId EventId,
     JobId JobId,
     PortalName Portal,
-    string Kind,
-    DateTimeOffset Time);
+    DeliveryKind Kind,
+    DateTimeOffset Time)
+{
+    /// <summary>
+    /// Only incident transitions enter the incident outbox.
+    /// </summary>
+    public DeliveryKind Kind { get; } = Kind == DeliveryKind.Opened || Kind == DeliveryKind.Recovered
+        ? Kind : throw new InvalidFieldException("kind", "Expected an incident transition.");
+}

@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 using KeepWarm.Models;
 
 namespace KeepWarm.Abstractions.Ports;
@@ -30,5 +32,6 @@ public interface IMissedAlertsStore
     /// <param name="token">
     /// Host cancellation.
     /// </param>
-    Task<Guid[]> ClaimAsync(DeliveryEvent item, PortalName portal, Guid[] events, CancellationToken token);
+    Task<ImmutableArray<JobId>> ClaimAsync(DeliveryEvent item, PortalName portal,
+        IReadOnlyList<RunId> events, CancellationToken token);
 }

@@ -1,3 +1,5 @@
+using KeepWarm.Models;
+
 namespace KeepWarm.Abstractions.Application;
 
 /// <summary>
@@ -17,7 +19,7 @@ public interface IAccess
     /// <returns>
     /// Whether the administrator credentials match.
     /// </returns>
-    bool Verify(string? login, string? password);
+    bool Verify(AdminLogin login, AdminPassword password);
 
     /// <summary>
     /// Identifies the caller presenting an API key.
@@ -28,7 +30,7 @@ public interface IAccess
     /// <returns>
     /// Configured agent name or null.
     /// </returns>
-    string? Agent(string token);
+    AgentName? Agent(ApiToken token);
 
     /// <summary>
     /// Checks one named agent's permissions.
@@ -42,7 +44,7 @@ public interface IAccess
     /// <returns>
     /// Whether explicitly granted.
     /// </returns>
-    bool Allows(string name, string permission);
+    bool Allows(AgentName name, AgentGrant permission);
 
     /// <summary>
     /// Determines whether an authenticated browser operator can only read.
@@ -53,5 +55,5 @@ public interface IAccess
     /// <returns>
     /// True for read-only access.
     /// </returns>
-    bool IsReadOnly(string login);
+    bool IsReadOnly(AdminLogin login);
 }

@@ -34,14 +34,14 @@ public sealed class TimingTests
         using var history = new Logic.History(store, new TestArchive(store), clock);
         await history.InitializeAsync(CancellationToken.None);
         var cancellation = CancellationToken.None;
-        var (Count, Cutoff) = await history.PreviewAsync(2, cancellation);
+        var (Count, Cutoff) = await history.PreviewAsync(new(2), cancellation);
         Assert.Equal(clock.Now.AddDays(-2), Cutoff);
         var error = await Assert.ThrowsAsync<RejectedException>(() =>
-            history.SetAsync(2, 7, false, cancellation));
+            history.SetAsync(new(2), new(7), false, AuditActor.System, cancellation));
         Assert.Equal("confirm_retention", error.Code);
-        _ = await history.SetAsync(2, 7, true, cancellation);
-        _ = await Assert.ThrowsAsync<RejectedException>(() => history.SetAsync(1, 7, true, cancellation));
-        var increased = await history.SetAsync(30, 2, false, cancellation);
+        _ = await history.SetAsync(new(2), new(7), true, AuditActor.System, cancellation);
+        _ = await Assert.ThrowsAsync<RejectedException>(() => history.SetAsync(new(1), new(7), true, AuditActor.System, cancellation));
+        var increased = await history.SetAsync(new(30), new(2), false, AuditActor.System, cancellation);
         Assert.Equal(Cutoff, increased.Cutoff(clock.Now));
     }
 
@@ -50,7 +50,7 @@ public sealed class TimingTests
     {
         var clock = new Clock { Now = DateTimeOffset.UnixEpoch.AddDays(10) };
         var store = Create(clock);
-        store.Configure(new(7, clock.Now, DateTimeOffset.UnixEpoch));
+        store.Configure(new(new(7), clock.Now, DateTimeOffset.UnixEpoch));
         var job = Add(store);
         var failure = new Result(503, "http", 12);
         _ = store.Dispatch(job.Id);
@@ -60,7 +60,7 @@ public sealed class TimingTests
         store.Finish(await store.TakeAsync(default), failure);
         Assert.Equal(2, store.Pending);
         Assert.Equal(2, store.Read().Jobs.Single().Streak);
-        store.Configure(new(1, clock.Now, DateTimeOffset.UnixEpoch));
+        store.Configure(new(new(1), clock.Now, DateTimeOffset.UnixEpoch));
         Assert.Equal(1, store.Read().Jobs.Single().Streak);
         clock.Now = clock.Now.AddDays(1);
         _ = store.Dispatch(job.Id);

@@ -35,8 +35,8 @@ public interface INotificationOutbox
     /// <summary>
     /// Reserves one completed UTC summary period if its schedule is enabled.
     /// </summary>
-    /// <param name="weekly">
-    /// Choose the weekly schedule.
+    /// <param name="cadence">
+    /// Selected reporting schedule.
     /// </param>
     /// <param name="until">
     /// Exclusive UTC period end.
@@ -47,13 +47,13 @@ public interface INotificationOutbox
     /// <returns>
     /// True if this worker should deliver the report.
     /// </returns>
-    Task<bool> ReserveAsync(bool weekly, DateTimeOffset until, CancellationToken token);
+    Task<bool> ReserveAsync(DigestCadence cadence, DateTimeOffset until, CancellationToken token);
 
     /// <summary>
     /// Records a reserved summary outcome.
     /// </summary>
-    /// <param name="weekly">
-    /// Choose the weekly schedule.
+    /// <param name="cadence">
+    /// Selected reporting schedule.
     /// </param>
     /// <param name="until">
     /// Exclusive UTC period end.
@@ -64,5 +64,5 @@ public interface INotificationOutbox
     /// <param name="token">
     /// Host cancellation.
     /// </param>
-    Task RecordAsync(bool weekly, DateTimeOffset until, bool success, CancellationToken token);
+    Task RecordAsync(DigestCadence cadence, DateTimeOffset until, bool success, CancellationToken token);
 }

@@ -40,7 +40,7 @@ public interface IStorage
     /// Whether the change committed.
     /// </returns>
     Task<bool> CommitAsync(Definition? before, Definition? after,
-        string actor, string action, CancellationToken token);
+        AuditActor actor, AuditAction action, CancellationToken token);
 
     /// <summary>
     /// Reads recent committed schedule changes.
@@ -54,7 +54,7 @@ public interface IStorage
     /// <returns>
     /// Newest first.
     /// </returns>
-    Task<IReadOnlyList<AuditEntry>> ChangesAsync(long? before, CancellationToken token);
+    Task<IReadOnlyList<AuditEntry>> ChangesAsync(AuditSequence? before, CancellationToken token);
 
     /// <summary>
     /// Atomically inserts a set of paused definitions and their audit records.
@@ -71,5 +71,5 @@ public interface IStorage
     /// <returns>
     /// False on a uniqueness conflict.
     /// </returns>
-    Task<bool> ImportAsync(IReadOnlyList<Definition> jobs, string actor, CancellationToken token);
+    Task<bool> ImportAsync(IReadOnlyList<Definition> jobs, AuditActor actor, CancellationToken token);
 }

@@ -9,8 +9,8 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
 {
     public Task<Retention> PolicyAsync(CancellationToken token) => Task.FromResult(_policy);
 
-    public Task<Retention> ChangeAsync(int days, int expected, DateTimeOffset boundary,
-        CancellationToken token, string actor = "system") => Task.FromResult(_policy = new Retention(days, _policy.Coverage, boundary));
+    public Task<Retention> ChangeAsync(RetentionDays days, RetentionDays expected, DateTimeOffset boundary,
+        AuditActor actor, CancellationToken token) => Task.FromResult(_policy = new Retention(days, _policy.Coverage, boundary));
 
     public Task<long> CountAsync(DateTimeOffset before, CancellationToken token) => Task.FromResult(0L);
 
@@ -76,7 +76,7 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
         var retained = Runs().Where(filter.Period.Includes).ToArray();
         var choices = retained.OrderByDescending(r => r.Time).ThenByDescending(r => r.Id.Value)
             .DistinctBy(r => (r.JobId, r.Portal))
-            .Select(r => new HistoryChoice(r.JobId.Value, r.Name, r.Portal.Value));
+            .Select(r => new HistoryChoice(r.JobId, new(r.Name), r.Portal));
         var rows = retained.Where(r => filter.Portal == null || r.Portal == filter.Portal).ToArray();
         return Task.FromResult(new HistoryPage([.. Select(filter)],
             rows.Count(r => r.Due == null), rows.Count(r => r.Due != null && r.Skip == null),
@@ -107,31 +107,30 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
         .Where(r => f.Code == null || r.Result?.Code == f.Code)
         .Where(r => f.Trigger == null || f.Trigger == "manual" == (r.Due == null))
         .Where(r => f.Before == null || r.Time < f.Before ||
-            (r.Time == f.Before && r.Id.Value.CompareTo(f.Tie!.Value) < 0));
+            (r.Time == f.Before && r.Id.Value.CompareTo(f.Tie!.Value.Value) < 0));
 
     public Task<ImmutableArray<Maintenance>> WindowsAsync(CancellationToken token) =>
         Task.FromResult(ImmutableArray<Maintenance>.Empty);
 
-    public Task WindowAsync(PortalName portal, Maintenance? window, CancellationToken token, string actor = "system") =>
+    public Task WindowAsync(PortalName portal, Maintenance? window, AuditActor actor, CancellationToken token) =>
         Task.CompletedTask;
 
     public Task<AlertRule> AlertsAsync(CancellationToken token) =>
-        Task.FromResult(new AlertRule(false, 3, 0, 0));
+        Task.FromResult(new AlertRule(false, new(3), 0, 0));
 
-    public Task AlertsAsync(bool enabled, int threshold, CancellationToken token,
-        bool? daily = null, bool? weekly = null, string actor = "system", bool? missed = null) => Task.CompletedTask;
+    public Task AlertsAsync(AlertPreferences preferences, AuditActor actor, CancellationToken token) => Task.CompletedTask;
 
     public Task<Notice?> ClaimAsync(CancellationToken token) => Task.FromResult<Notice?>(null);
 
     public Task AcknowledgeAsync(RunId id, bool success, CancellationToken token) => Task.CompletedTask;
 
-    public Task<bool> ReserveAsync(bool weekly, DateTimeOffset until, CancellationToken token) =>
+    public Task<bool> ReserveAsync(DigestCadence cadence, DateTimeOffset until, CancellationToken token) =>
         Task.FromResult(false);
 
-    public Task RecordAsync(bool weekly, DateTimeOffset until, bool success, CancellationToken token) =>
+    public Task RecordAsync(DigestCadence cadence, DateTimeOffset until, bool success, CancellationToken token) =>
         Task.CompletedTask;
 
     public Task ProbeAsync(CancellationToken token) => Task.CompletedTask;
 
-    private Retention _policy = new(7, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
+    private Retention _policy = new(new(7), DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
 }

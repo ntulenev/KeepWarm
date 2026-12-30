@@ -27,72 +27,73 @@ internal sealed class Delivery(IHttpClientFactory clients, IOptions<WebhookOptio
     IOptions<MessagingOptions> messaging, IReceipts receipts) : IDelivery
 {
     /// <inheritdoc/>
-    public bool Configured => Channels.Length != 0;
+    public bool Configured => Channels.Count != 0;
 
     /// <inheritdoc/>
-    public string[] Channels =>
+    public IReadOnlyList<DeliveryChannel> Channels =>
     [
-        .. webhook.Value.Endpoint == null ? Array.Empty<string>() : [WEBHOOK],
-        .. messaging.Value.TelegramToken == null ? Array.Empty<string>() : [TELEGRAM],
-        .. messaging.Value.SmtpHost == null ? Array.Empty<string>() : [SMTP]
+        .. webhook.Value.Endpoint == null ? Array.Empty<DeliveryChannel>() : [DeliveryChannel.Webhook],
+        .. messaging.Value.TelegramToken == null ? Array.Empty<DeliveryChannel>() : [DeliveryChannel.Telegram],
+        .. messaging.Value.SmtpHost == null ? Array.Empty<DeliveryChannel>() : [DeliveryChannel.Smtp]
     ];
 
     /// <inheritdoc/>
-    public async Task<string> TestAsync(string channel, CancellationToken token)
+    public async Task<DeliveryOutcome> TestAsync(DeliveryChannel channel, CancellationToken token)
     {
-        if (!Channels.Contains(channel, StringComparer.Ordinal))
+        if (!Channels.Contains(channel))
         {
             throw new InvalidFieldException("channel", "Choose a configured channel.");
         }
 
-        var item = new DeliveryEvent(Guid.NewGuid().ToString(), "test", DateTimeOffset.UtcNow);
+        var item = new DeliveryEvent(new(Guid.NewGuid().ToString()), DeliveryKind.Test, DateTimeOffset.UtcNow);
         await receipts.ReserveAsync(item, [channel], token);
         const string message = "KeepWarm channel test. No incident or job was changed.";
         return await DeliverAsync(channel, item.Key, message,
-            new { kind = item.Kind, message, eventId = item.Key, item.Time }, token);
+            new { kind = item.Kind.Value, message, eventId = item.Key.Value, item.Time }, token);
     }
 
     /// <inheritdoc/>
     public async Task<bool> SendAsync(string text, object payload, DeliveryEvent item, CancellationToken token)
     {
         var channels = Channels;
-        if (channels.Length == 0)
+        if (channels.Count == 0)
         {
             return false;
         }
 
         await receipts.ReserveAsync(item, channels, token);
         var sends = channels.Select(channel => DeliverAsync(channel, item.Key, text, payload, token));
-        return (await Task.WhenAll(sends)).All(outcome => outcome == ACCEPTED);
+        return (await Task.WhenAll(sends)).All(outcome => outcome == DeliveryOutcome.Accepted);
     }
 
-    private async Task<string> DeliverAsync(string channel, string key, string text,
+    private async Task<DeliveryOutcome> DeliverAsync(DeliveryChannel channel, DeliveryKey key, string text,
         object payload, CancellationToken token)
     {
         var settings = messaging.Value;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(_deadline);
-        string outcome;
+        DeliveryOutcome outcome;
         try
         {
             var accepted = channel switch
             {
-                WEBHOOK => await PostAsync(webhook.Value.Endpoint!, payload, key, limit.Token),
-                TELEGRAM => await PostAsync(
+                var c when c == DeliveryChannel.Webhook =>
+                    await PostAsync(webhook.Value.Endpoint!, payload, key.Value, limit.Token),
+                var c when c == DeliveryChannel.Telegram => await PostAsync(
                     new Uri($"https://api.telegram.org/bot{settings.TelegramToken}/sendMessage"),
                     new { chat_id = settings.ChatId, text }, null, limit.Token),
-                SMTP => await EmailAsync(settings, text, limit.Token),
+                var c when c == DeliveryChannel.Smtp => await EmailAsync(settings, text, limit.Token),
                 _ => throw new InvalidOperationException()
             };
-            outcome = accepted ? ACCEPTED : REJECTED;
+            outcome = accepted ? DeliveryOutcome.Accepted : DeliveryOutcome.Rejected;
         }
         catch (SmtpException error) when (error.StatusCode != SmtpStatusCode.GeneralFailure)
         {
-            outcome = REJECTED;
+            outcome = DeliveryOutcome.Rejected;
         }
         catch (Exception) when (!token.IsCancellationRequested)
         {
-            outcome = "unknown";
+            outcome = DeliveryOutcome.Unknown;
         }
 
         await receipts.CompleteAsync(key, channel, outcome, token);
@@ -128,10 +129,5 @@ internal sealed class Delivery(IHttpClientFactory clients, IOptions<WebhookOptio
         return true;
     }
 
-    private const string WEBHOOK = "webhook";
-    private const string TELEGRAM = "telegram";
-    private const string SMTP = "smtp";
-    private const string ACCEPTED = "accepted";
-    private const string REJECTED = "rejected";
     private static readonly TimeSpan _deadline = TimeSpan.FromSeconds(10);
 }
