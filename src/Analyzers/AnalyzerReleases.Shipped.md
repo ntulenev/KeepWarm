@@ -14,3 +14,11 @@ KW007 | KeepWarm | Error | Route dependency
 KW008 | KeepWarm | Error | Transport contract
 KW009 | KeepWarm | Error | HTTP response
 KW010 | KeepWarm | Error | Service dependency
+
+## Release 1.11.1
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+KW011 | KeepWarm | Error | Named public results

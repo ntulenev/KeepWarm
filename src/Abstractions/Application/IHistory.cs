@@ -26,7 +26,7 @@ public interface IHistory
     /// <returns>
     /// Estimated affected rows and UTC boundary.
     /// </returns>
-    Task<(long Count, DateTimeOffset Cutoff)> PreviewAsync(RetentionDays days, CancellationToken token);
+    Task<RetentionPreview> PreviewAsync(RetentionDays days, CancellationToken token);
 
     /// <summary>
     /// Changes the retention period.

@@ -80,6 +80,9 @@ public sealed class RouteTests
         const string history = "/api/settings/history";
         var preview = await client.GetFromJsonAsync<JsonElement>(history + "?days=3");
         Assert.Equal(7, preview.GetProperty("expected").GetInt32());
+        Assert.Equal(0, preview.GetProperty("count").GetInt64());
+        Assert.Equal(TimeSpan.Zero, preview.GetProperty("cutoff").GetDateTimeOffset().Offset);
+        Assert.Equal(3, preview.EnumerateObject().Count());
         var change = new { days = 3, expected = 7, confirmed = false };
         Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(history, change)).StatusCode);
         var confirmed = change with { confirmed = true };

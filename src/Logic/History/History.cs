@@ -149,11 +149,11 @@ public sealed class History : IHistory, IMetricPipeline, IDisposable
     }
 
     /// <inheritdoc/>
-    public async Task<(long Count, DateTimeOffset Cutoff)> PreviewAsync(RetentionDays days,
-        CancellationToken token)
+    public async Task<RetentionPreview> PreviewAsync(RetentionDays days, CancellationToken token)
     {
+        ArgumentNullException.ThrowIfNull(days);
         var cutoff = _policy.Boundary(days, _clock.GetUtcNow());
-        return (await _archive.CountAsync(cutoff, token), cutoff);
+        return new(await _archive.CountAsync(cutoff, token), cutoff);
     }
 
     /// <inheritdoc/>

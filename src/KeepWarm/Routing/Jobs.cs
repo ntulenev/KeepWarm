@@ -171,8 +171,8 @@ internal static class Jobs
             CancellationToken token) =>
         {
             var expected = history.Status.Policy.Days.Value;
-            var (count, cutoff) = await history.PreviewAsync(new(days ?? expected), token);
-            return Results.Ok(new { expected, count, cutoff });
+            var preview = await history.PreviewAsync(new(days ?? expected), token);
+            return Results.Ok(new { expected, count = preview.Count, cutoff = preview.Cutoff });
         });
         _ = app.MapPut("/api/settings/history", async (HttpContext http, HistoryChange change, IHistory history,
             CancellationToken token) =>

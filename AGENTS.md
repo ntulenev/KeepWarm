@@ -15,6 +15,8 @@ Run the verification steps in README.md locally. Do not add GitHub Actions.
 - Group domain types by responsibility. Preserve contracts and namespaces on folder-only moves.
   Give distinct business concepts separate validated types, even with identical storage.
   Review parameters, results, properties, collection items and dictionary keys in Abstractions.
+  Use named result types for public methods and properties. This includes results inside
+  tasks, arrays and collections. Keep tuples local to implementation details.
   Keep primitive counts, switches and technical values. Convert wire values at the boundary.
   Use typed IDs and immutable snapshots. Keep JSON, SQL and host services out of Models.
 - Resolve application interfaces in routes. Inject service interfaces and required IOptions<T>.
