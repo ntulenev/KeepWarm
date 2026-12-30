@@ -114,8 +114,12 @@ public sealed class Archive : IArchive
     public async Task AppendAsync(IReadOnlyList<Run> batch, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(batch);
-        await using var command = _pool.CreateCommand(INSERT);
-        var rows = batch.Select(r => new
+        if (batch.Count == 0)
+        {
+            return;
+        }
+        var events = batch.DistinctBy(r => r.Id).ToArray();
+        var rows = events.Select(r => new
         {
             event_id = r.Id.Value,
             job_id = r.JobId.Value,
@@ -138,8 +142,22 @@ public sealed class Archive : IArchive
             timeout_seconds = r.Timeout.Seconds,
             portal = r.Portal.Value
         });
+        await using var connection = await _pool.OpenConnectionAsync(token);
+        await using var transaction = await connection.BeginTransactionAsync(token);
+        await using var command = connection.CreateCommand();
+        command.CommandText = INSERT;
         _ = command.Parameters.AddWithValue("rows", JsonSerializer.Serialize(rows));
-        _ = await command.ExecuteNonQueryAsync(token);
+        _ = command.Parameters.AddWithValue("jobs", events.Select(r => r.JobId.Value).Distinct().ToArray());
+        await using var writes = connection.CreateBatch();
+        await using (var reader = await command.ExecuteReaderAsync(token))
+        {
+            await IncidentWriter.PrepareAsync(events, reader, writes, token);
+        }
+        if (writes.BatchCommands.Count != 0)
+        {
+            _ = await writes.ExecuteNonQueryAsync(token);
+        }
+        await transaction.CommitAsync(token);
     }
 
     /// <inheritdoc/>
@@ -581,7 +599,13 @@ public sealed class Archive : IArchive
         return rows.ToImmutable();
     }
 
-    private static Run Map(NpgsqlDataReader row)
+    /// <summary>
+    /// Restores the canonical metric used by reports and incident evaluation.
+    /// </summary>
+    /// <param name="row">
+    /// Persisted metric with database timestamp precision.
+    /// </param>
+    internal static Run Map(NpgsqlDataReader row)
     {
         var skipped = (string)row["outcome"] == RunOutcome.SKIPPED;
         var reason = row["reason"] as string;
@@ -690,9 +714,26 @@ public sealed class Archive : IArchive
         {TRIGGERS}
         """;
     private const string INSERT = """
-        INSERT INTO keepwarm_metrics
-        SELECT * FROM jsonb_populate_recordset(NULL::keepwarm_metrics, CAST(@rows AS jsonb))
-        ON CONFLICT (event_id) DO NOTHING
+        SET LOCAL keepwarm.domain_incidents = 'on';
+        SELECT alerts_enabled, failure_threshold,
+            greatest(history_floor, now() - metrics_retention_days * interval '24 hours') AS floor_at
+        FROM keepwarm_settings FOR SHARE;
+        SELECT id, health_revision FROM keepwarm_jobs
+        WHERE id=ANY(@jobs) AND (SELECT alerts_enabled FROM keepwarm_settings)
+        ORDER BY id FOR UPDATE;
+        WITH accepted AS (
+            INSERT INTO keepwarm_metrics
+            SELECT * FROM jsonb_populate_recordset(NULL::keepwarm_metrics, CAST(@rows AS jsonb))
+            ON CONFLICT (event_id) DO NOTHING
+            RETURNING *
+        )
+        SELECT a.*, coalesce(in_maintenance, EXISTS (
+            SELECT FROM keepwarm_maintenance w WHERE w.portal=a.portal
+                AND w.starts <= a.event_time AND w.ends > a.event_time)) AS muted
+        FROM accepted a WHERE (SELECT alerts_enabled FROM keepwarm_settings);
+        SELECT job_id, failures, opened, opening_id, last_failure_id FROM keepwarm_incidents
+        WHERE job_id=ANY(@jobs) AND (SELECT alerts_enabled FROM keepwarm_settings)
+        ORDER BY job_id FOR UPDATE
         """;
     private readonly NpgsqlDataSource _pool;
 }

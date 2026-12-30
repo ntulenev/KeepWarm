@@ -1,8 +1,20 @@
 # Release verification
 
 Run the [local release checks](../README.md#verification-and-release) from the repository root.
-Version 1.14.6 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
+Version 1.15.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
 All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
+
+## v1.15.0 release checks
+
+249 .NET tests, 17 client tests and eleven Chromium scenarios passed.
+Chromium exercised 208 of 243 reported functions (85.60%). The Release build,
+formatting, client type checks, Roslyn probes and PowerShell cleanup checks passed.
+
+Before switching the application writer, the domain predicted the same notification
+events as the existing database trigger. The final suite compared the application
+and direct insert paths, including exact timestamps, suppression, recovery links
+and the retained streak. A forced notification failure rolled back all three writes.
+Two concurrent retries of that event committed a single metric, streak and notification.
 
 ## v1.14.6 release checks
 
@@ -298,6 +310,7 @@ production assemblies. The local thresholds are 90% of lines and 85% of branches
 | v1.14.4 | 4,808 / 5,018 (95.82%) | 2,966 / 3,343 (88.72%) | 0 |
 | v1.14.5 | 4,836 / 5,045 (95.86%) | 2,974 / 3,347 (88.86%) | 0 |
 | v1.14.6 | 4,839 / 5,048 (95.86%) | 2,984 / 3,359 (88.84%) | 0 |
+| v1.15.0 | 4,976 / 5,187 (95.93%) | 3,100 / 3,477 (89.16%) | 0 |
 | v1.14.0 | 4,719 / 4,931 (95.70%) | 2,860 / 3,227 (88.63%) | 0 |
 | v1.13.4 | 4,416 / 4,625 (95.48%) | 2,620 / 2,960 (88.51%) | 0 |
 | v1.13.3 | 4,335 / 4,544 (95.40%) | 2,604 / 2,940 (88.57%) | 0 |
