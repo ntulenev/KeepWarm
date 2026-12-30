@@ -425,6 +425,50 @@ public sealed class StorageTests
         Assert.Equal(0, (await archive.ActivityAsync(filter, [job.Id], token)).Schedules[job.Id].Missed);
     }
 
+    [PostgresFact]
+    public async Task PublicationAndScheduledUptimeSurviveRestartAsync()
+    {
+        await using var pool = await LocalDatabase.CreatePoolAsync();
+        var storage = new Postgres(pool);
+        var settings = new PortalStore(pool);
+        var token = CancellationToken.None;
+        Assert.Empty(await storage.LoadAsync(token));
+        Assert.False(await settings.IsPublishedAsync(token));
+        var job = Definition();
+        var actor = new AuditActor("admin:alice");
+        Assert.True(await storage.CommitAsync(null, job, actor, new("create"), token));
+        await settings.PublishAsync(true, actor, token);
+        await settings.PublishAsync(true, actor, token);
+        _ = await storage.LoadAsync(token);
+        Assert.True(await new PortalStore(pool).IsPublishedAsync(token));
+
+        var archive = new Archive(pool);
+        var end = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        Run Scheduled(DateTimeOffset time, string? error = null)
+        {
+            return Event(job, time, 30, error) with { Due = time.AddSeconds(-1) };
+        }
+
+        var latest = Scheduled(end.AddMinutes(-1), "http");
+        await archive.AppendAsync([
+            Scheduled(end.AddDays(-1).AddSeconds(-1)), Scheduled(end.AddDays(-1)),
+            Scheduled(end.AddHours(-2)), Scheduled(end.AddMinutes(-20)),
+            Event(job, end.AddMinutes(-15), 100), latest
+        ], token);
+        var report = await archive.UptimeAsync(end, end.AddDays(-7), [job.Id], token);
+        Assert.Equal(latest.Id, report.Schedules[job.Id].Id);
+        Assert.Equal([new UptimeBucket(job.Id, 0, new(1, 1)), new(job.Id, 22, new(1, 1)),
+            new(job.Id, 23, new(1, 2))], report.Buckets.OrderBy(b => b.Hour));
+        var restricted = await archive.UptimeAsync(end, end.AddMinutes(-5), [job.Id], token);
+        Assert.Equal(new UptimeBucket(job.Id, 23, new(0, 1)), Assert.Single(restricted.Buckets));
+
+        await settings.PublishAsync(false, actor, token);
+        Assert.False(await settings.IsPublishedAsync(token));
+        var changes = await storage.ChangesAsync(null, token);
+        Assert.Equal(["publication", "publication", "create"], changes.Select(c => c.Action.Value));
+        Assert.All(changes, c => Assert.Equal(actor, c.Actor));
+    }
+
     private static Definition Definition() =>
         new(new(Guid.NewGuid()), new(1), new(new("Fixture"), new("Test schedule"),
             new("https://example.test/health?omitted=1"), new(60), new(10), true,

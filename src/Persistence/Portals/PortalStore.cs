@@ -216,5 +216,29 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox, IReceipts
         _ = await query.ExecuteNonQueryAsync(token);
     }
 
+    /// <inheritdoc/>
+    public async Task<bool> IsPublishedAsync(CancellationToken token)
+    {
+        await using var query = _pool.CreateCommand("SELECT dashboard_published FROM keepwarm_settings");
+        return await query.ExecuteScalarAsync(token) is true;
+    }
+
+    /// <inheritdoc/>
+    public async Task PublishAsync(bool published, AuditActor actor, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        await using var query = _pool.CreateCommand("""
+            WITH changed AS (
+                UPDATE keepwarm_settings SET dashboard_published=@published
+                WHERE dashboard_published<>@published RETURNING dashboard_published
+            )
+            INSERT INTO keepwarm_changes(actor,action,detail)
+            SELECT @actor,'publication',concat('published=',dashboard_published) FROM changed
+            """);
+        _ = query.Parameters.AddWithValue("published", published);
+        _ = query.Parameters.AddWithValue("actor", actor.Value);
+        _ = await query.ExecuteNonQueryAsync(token);
+    }
+
     private readonly NpgsqlDataSource _pool;
 }

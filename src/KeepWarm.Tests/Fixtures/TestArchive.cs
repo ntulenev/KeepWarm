@@ -115,6 +115,22 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
     public Task WindowAsync(PortalName portal, Maintenance? window, AuditActor actor, CancellationToken token) =>
         Task.CompletedTask;
 
+    public Task<UptimeReport> UptimeAsync(DateTimeOffset until, DateTimeOffset cutoff,
+        IReadOnlyList<JobId> jobs, CancellationToken token) =>
+        Task.FromResult(new UptimeReport([], Buckets));
+
+    internal ImmutableArray<UptimeBucket> Buckets { get; set; } = [];
+
+    public Task<bool> IsPublishedAsync(CancellationToken token) => Task.FromResult(Published);
+
+    public Task PublishAsync(bool published, AuditActor actor, CancellationToken token)
+    {
+        Published = published;
+        return Task.CompletedTask;
+    }
+
+    private bool Published { get; set; }
+
     public Task<AlertRule> AlertsAsync(CancellationToken token) =>
         Task.FromResult(new AlertRule(false, new(3), 0, 0));
 

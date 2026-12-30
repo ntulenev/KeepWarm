@@ -234,4 +234,22 @@ public interface IArchive
     /// Request cancellation.
     /// </param>
     Task<Timeline> TimelineAsync(HistoryFilter filter, CancellationToken token);
+
+    /// <summary>
+    /// Aggregates the last day of completed scheduled attempts by job and hour.
+    /// </summary>
+    /// <param name="until">
+    /// Exclusive end of the rolling day.
+    /// </param>
+    /// <param name="cutoff">
+    /// Retention boundary for health evidence.
+    /// </param>
+    /// <param name="jobs">
+    /// Current jobs.
+    /// </param>
+    /// <param name="token">
+    /// Request cancellation.
+    /// </param>
+    Task<UptimeReport> UptimeAsync(DateTimeOffset until, DateTimeOffset cutoff,
+        IReadOnlyList<JobId> jobs, CancellationToken token);
 }

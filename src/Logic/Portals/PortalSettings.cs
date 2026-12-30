@@ -38,6 +38,7 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
     /// <inheritdoc/>
     public async Task InitializeAsync(CancellationToken token)
     {
+        _publication = new(await _store.IsPublishedAsync(token));
         foreach (var window in await _store.WindowsAsync(token))
         {
             _registry.SetWindow(window.Portal, window);
@@ -88,6 +89,27 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
     /// <inheritdoc/>
     public void Dispose() => _changes.Dispose();
 
+    /// <inheritdoc/>
+    public DashboardPublication Publication => _publication;
+
+    /// <inheritdoc/>
+    public async Task PublishAsync(bool published, AuditActor actor, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        await _changes.WaitAsync(token);
+        try
+        {
+            // Complete the durable write and in-process update even if the client leaves.
+            await _store.PublishAsync(published, actor, CancellationToken.None);
+            _publication = new(published);
+        }
+        finally
+        {
+            _ = _changes.Release();
+        }
+    }
+
+    private volatile DashboardPublication _publication = new(false);
     private readonly SemaphoreSlim _changes = new(1, 1);
     private readonly IRegistry _registry;
     private readonly IPortalStore _store;

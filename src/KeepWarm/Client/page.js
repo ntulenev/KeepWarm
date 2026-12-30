@@ -29,6 +29,8 @@ export function createPage(doc, send) {
         shell.replaceChildren();
         const state = await request("session");
         csrf = state.csrf;
+        const publicLink = doc.getElementById("public-link");
+        if (publicLink) publicLink.hidden = !state.published;
         form.querySelector("button[type=submit]").removeAttribute("disabled");
         doc.querySelector("#version").textContent = "v" + state.version;
         doc.getElementById("access").hidden = state.signedIn;

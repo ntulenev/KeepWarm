@@ -1,8 +1,21 @@
 # Release verification
 
 Run the [local release checks](../README.md#verification-and-release) from the repository root.
-Version 1.10.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
+Version 1.11.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
 All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
+
+## v1.11.0 release checks
+
+The Release run passed 173 .NET tests including isolated PostgreSQL integration,
+17 Node tests and ten Chromium scenarios. Chromium ran 156 of 187 (83.42%)
+reported functions in the published bundle.
+
+- Publication starts off and persists across restart. The browser test covers cancelling
+  publication, administrator confirmation, anonymous reads on a phone-sized screen and
+  disabling publication with the page still open. Viewers and agent tokens cannot publish.
+- The anonymous JSON test checks the complete set of fields. It uses a job with a private
+  query string and literal HTML in the name. The tests also cover URL-like names,
+  empty hours, weighted uptime and expiry of old samples.
 
 ## v1.10.0 release checks
 
@@ -132,6 +145,7 @@ production assemblies. The local thresholds are 90% of lines and 85% of branches
 
 | Release | Production lines | Production branches | Skipped tests |
 | --- | ---: | ---: | ---: |
+| v1.11.0 | 3,713 / 3,895 (95.33%) | 2,095 / 2,335 (89.72%) | 0 |
 | v1.10.0 | 3,549 / 3,732 (95.10%) | 2,026 / 2,261 (89.61%) | 0 |
 | v1.9.0 | 3,330 / 3,489 (95.44%) | 1,783 / 1,992 (89.51%) | 0 |
 | v1.8.2 | 3,099 / 3,246 (95.47%) | 1,740 / 1,946 (89.41%) | 0 |
@@ -154,6 +168,14 @@ adapters in the instrumented test process.
 ## Reporting for 10 to 20 sites
 
 One scheduled check per site every ten minutes produces 1,008 events per site in seven days.
+
+For v1.11.0, `node tests/e2e/reporting.js` starts with a cold public report and issues
+40 concurrent anonymous requests. At both 10 and 20 sites, PostgreSQL executed **two
+metric queries for the entire burst**. One groups completed attempts by job and hour.
+The other reads the latest scheduled evidence. All 40 responses matched. The ordinary
+dashboard still used two metric queries per read, and Jobs, history and the MCP weekly
+summary used one each.
+
 The v1.9.0 run used 10,080 and 20,160 events. Each measurement covers 40 warm
 requests while other checks ran. Opening the incident timeline issues a separate
 query on demand. Dashboard and history reads kept their existing statement counts.

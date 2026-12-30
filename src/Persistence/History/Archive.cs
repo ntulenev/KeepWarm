@@ -255,6 +255,40 @@ public sealed class Archive : IArchive
     }
 
     /// <inheritdoc/>
+    public async Task<UptimeReport> UptimeAsync(DateTimeOffset until, DateTimeOffset cutoff,
+        IReadOnlyList<JobId> jobs, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(jobs);
+        await using var query = _pool.CreateCommand();
+        _ = query.Parameters.AddWithValue("cutoff", cutoff);
+        _ = query.Parameters.AddWithValue("start", until.AddHours(-PublishedDashboard.HOURS));
+        _ = query.Parameters.AddWithValue("until", until);
+        // Get current scheduled evidence in the same round trip, without individual runs.
+        query.CommandText = """
+            SELECT m.job_id, floor(extract(epoch FROM m.event_time - @start) /
+                extract(epoch FROM interval '1 hour'))::int AS bucket,
+                count(*) FILTER (WHERE m.outcome='success')::int AS successes,
+                count(*)::int AS attempts
+            FROM keepwarm_metrics m JOIN keepwarm_jobs j ON j.id=m.job_id
+            WHERE m.job_id=ANY(@ids) AND m.revision>=j.health_revision AND m.due IS NOT NULL
+              AND m.event_time>=greatest(@start,@cutoff) AND m.event_time<@until
+              AND m.outcome IN ('success','failure')
+            GROUP BY m.job_id,bucket;
+            """ + ActivitySql(query, "false", jobs);
+        await using var reader = await query.ExecuteReaderAsync(token);
+        var buckets = ImmutableArray.CreateBuilder<UptimeBucket>();
+        while (await reader.ReadAsync(token))
+        {
+            buckets.Add(new(new((Guid)reader["job_id"]), (int)reader["bucket"],
+                new((int)reader["successes"], (int)reader["attempts"])));
+        }
+
+        _ = await reader.NextResultAsync(token);
+        var activity = await ReadActivityAsync(reader, token);
+        return new(activity.Schedules, buckets.ToImmutable());
+    }
+
+    /// <inheritdoc/>
     public async Task<JobActivity> ActivityAsync(HistoryFilter filter,
         IReadOnlyList<JobId> jobs, CancellationToken token, DateTimeOffset? cutoff = null)
     {

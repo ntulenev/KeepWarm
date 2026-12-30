@@ -67,6 +67,29 @@ Single and bulk resume show the first due times and peak demand before you confi
 Occupancy and timing can change before dispatch. A preview sends no site requests,
 saves no changes and never adjusts worker settings.
 
+## Publish a read-only dashboard
+
+Publishing is **off by default**. As an administrator, open **Settings → Public access**,
+check **Publish dashboard**, then confirm. The sign-in page and Settings will link to
+`/public`. Anyone can open it without credentials. Review job and portal names for private
+information before publishing. This applies to every portal, including paused jobs and new jobs.
+
+![Public service status grouped by portal with 24 hourly uptime blocks for each job](docs/screenshots/public.png)
+
+The page shows current scheduled status and the last 24 hours of uptime. Each block represents
+one hour. Uptime is successful scheduled checks divided by all successful and failed scheduled
+checks for the current target. Manual, skipped and cancelled checks are excluded. A dash means
+there are no completed checks. This percentage describes observed checks.
+
+The public feed at `/public/data` omits target URLs, descriptions, request and response data,
+diagnostics and identifiers. Names containing `://` or `www.` get a generic label. The page
+refreshes every 30 seconds. Visitors share a report for up to 15 seconds.
+
+Clear **Publish dashboard** to close both routes immediately. Open pages clear their data on
+the next refresh. The switch survives restarts and changes appear in the configuration log.
+Only an administrator with a browser session can change it. Viewer accounts and API tokens
+cannot publish the dashboard.
+
 ## Meet Pip
 
 Pip opens after the first successful load of the signed-in console. Select her in the
@@ -112,6 +135,8 @@ These screenshots use synthetic data in the published backoffice. Select a scree
 ```mermaid
 flowchart LR
     Browser[Backoffice] -->|HTTPS session| Host[KeepWarm]
+    Host -->|Only when published| Status[Read-only status and uptime]
+    Status --> Visitor[Anonymous visitor]
     Agent[Chat agent] -->|Bearer token via MCP or REST| Host
     Host -->|Save schedules and settings| DB[(PostgreSQL)]
     DB -->|Restore jobs and health| Timer[Scheduler]
@@ -444,6 +469,8 @@ The command actions are `create`, `edit`, `pause`, `resume`, `run` and `remove`.
 | PUT /api/settings/maintenance | Send `portal` with `durationMinutes` from server time, or `ends` and optional `starts`. Omit both duration and end to clear |
 | POST /api/settings/notifications/test | Admin session and CSRF only. Select one configured `channel` and set `confirmed` to true |
 | GET or PUT /api/settings/alerts | Read delivery state or set `enabled`, `threshold`, `daily`, `weekly` and `missed` |
+| GET or PUT /api/settings/dashboard | Administrator session only. Send `{"published":true}` or `{"published":false}` with CSRF to change publication |
+| GET /public, GET /public/data | Anonymous status page and its JSON feed, both return 404 when private |
 | GET /health, GET /ready | Public HTTPS liveness with version and dependency readiness |
 
 History auto-refreshes on the first page. Loading older runs pins the time range and pauses

@@ -1,5 +1,6 @@
 import { combineRuns, exportUrl } from "./runPages.js";
 import { manage } from "./manage.js";
+import { publicationControl } from "./publication.js";
 import { createGuide } from "./guide.js";
 import { elements } from "./ui.js";
 import { edit } from "./editor.js";
@@ -579,7 +580,7 @@ export function mount(doc, root, request, version, readOnly, logout) {
             } catch (e) { info.textContent = e.message; }
             finally { save.disabled = false; }
         },"primary");
-        dialog.append(el("h2","Settings"),el("h3","History"),
+        dialog.append(el("h2","Settings"),publicationControl(doc,request),el("h3","History"),
             el("p","One window for all portals. Expired records cannot be restored."),label,info,save,
             el("h3","History status"),el("p",h.pending + " queued · " + Math.ceil(h.lagSeconds) + " s lag · " + h.dropped + " dropped · " +
                 (h.writeFailed ? "Retrying writes" : "Writer active")),
