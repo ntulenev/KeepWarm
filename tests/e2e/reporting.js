@@ -46,6 +46,27 @@ async function measure(operation,run) {
         "mean SQL ms",(db/samples).toFixed(2),"p50 ms",p(0.5),"p95 ms",p(0.95));
 }
 
+async function publicReads(sites) {
+    const visitor = await request.newContext({ignoreHTTPSErrors:true,baseURL:app.url});
+    try {
+        app.sql("SELECT pg_stat_statements_reset()");
+        const reports = await Promise.all(Array.from({length:samples},async () =>
+            json(await visitor.get("/public/data"))));
+        const first = reports[0];
+        assert.equal(first.jobs.length,sites);
+        assert(first.jobs.every(job => job.chart.length===24 && job.status==="paused"));
+        assert(first.jobs.every(job => job.uptime===96.53));
+        for (const report of reports) assert.deepEqual(report,first);
+        const calls = Number(app.sql(`SELECT sum(calls) FROM pg_stat_statements
+            WHERE query ILIKE '%keepwarm_metrics%' AND query NOT ILIKE '%pg_stat_statements%'
+            AND query NOT ILIKE '%DELETE FROM%'`));
+        assert.equal(calls,2,"One scheduled health query and one hourly aggregation per burst");
+        console.log("Public dashboard",samples,"concurrent reads,",calls,"metric queries total");
+    } finally {
+        await visitor.dispose();
+    }
+}
+
 async function exercise(sites) {
     await app.stopHost();
     app.sql(`TRUNCATE keepwarm_metrics CASCADE;
@@ -66,6 +87,7 @@ async function exercise(sites) {
             FROM generate_series(0,${slots-1}) n
         ) samples ORDER BY t;
         ANALYZE keepwarm_metrics`);
+    if (!baseline) app.sql("UPDATE keepwarm_settings SET dashboard_published=true");
     await app.start();
     console.log(sites,"sites,",sites*slots,"events");
     const dashboard = () => get("dashboard?window=7d");
@@ -96,6 +118,7 @@ async function exercise(sites) {
         assert.equal(history.summary.totals.scheduled,sites*slots);
     });
     await measure("MCP weekly",weekly);
+    if (!baseline) await publicReads(sites);
 }
 
 try {

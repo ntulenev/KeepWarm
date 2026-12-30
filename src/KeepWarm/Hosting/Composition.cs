@@ -72,6 +72,7 @@ internal static class Composition
         _ = services.AddOptions<AlertDelivery>()
             .Configure<IDelivery>((options, delivery) => options.Configured = delivery.Configured);
         _ = services.AddSingleton<IPortalSettings, PortalSettings>();
+        _ = services.AddSingleton<IPublicDashboard, PublicDashboard>();
         _ = services.AddSingleton<IRegistry, Registry>();
         _ = services.AddSingleton<ISchedules, Schedules>();
         _ = services.AddSingleton<IScheduler, Scheduler>();
@@ -202,6 +203,7 @@ internal static class Composition
         _ = app.UseMiddleware<SessionGate>();
         Sessions.Map(app);
         Jobs.Map(app);
+        DashboardRoutes.Map(app);
         _ = app.MapMcp("/mcp");
     }
 

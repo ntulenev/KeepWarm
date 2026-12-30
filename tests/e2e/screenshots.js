@@ -107,6 +107,24 @@ try {
     await page.getByRole("button",{name:"Manage jobs"}).click();
     await page.getByRole("button",{name:"Select all"}).click();
     await save("management");
+    app.sql(`INSERT INTO keepwarm_metrics(event_id,job_id,revision,event_time,due,started,finished,
+        outcome,code,duration_ms,reason,recovery,name,description,method,safe_url,timeout_seconds,portal)
+        SELECT gen_random_uuid(),id,revision,t,t-interval '1 second',t-interval '80 milliseconds',t,
+            CASE WHEN failed THEN 'failure' ELSE 'success' END,CASE WHEN failed THEN 503 ELSE 200 END,
+            80,CASE WHEN failed THEN 'http' END,false,name,description,method,url,timeout_seconds,portal
+        FROM keepwarm_jobs j CROSS JOIN generate_series(60,1439,10) n
+        CROSS JOIN LATERAL (SELECT now()-n*interval '1 minute' AS t,
+            (name='Inventory sync' AND n BETWEEN 360 AND 420 OR name='Checkout' AND n IN (740,750)
+            OR name='Order tracking' AND n=1140) AS failed) d WHERE enabled ORDER BY t`);
+    const {csrf} = await (await page.request.get(app.url+"/api/session")).json();
+    const publish = await page.request.put(app.url+"/api/settings/dashboard",{
+        headers:{"X-CSRF":csrf},data:{published:true}
+    });
+    assert.equal(publish.status(),200);
+    await page.setViewportSize({width:1200,height:960});
+    await page.goto(app.url+"/public");
+    await page.locator(".hours").first().waitFor();
+    await save("public");
 } finally {
     await browser.close();
     await app.stop();

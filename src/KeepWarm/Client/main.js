@@ -1,2 +1,5 @@
 import { createPage } from "./page.js";
-createPage(document, fetch);
+import { showStatus } from "./public.js";
+
+if (document.getElementById("public-dashboard")) showStatus(document);
+else createPage(document, fetch);

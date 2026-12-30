@@ -39,10 +39,11 @@ internal static class Sessions
                 statusCode: code);
         });
         _ = app.MapGet("/health", () => Results.Ok(new { version = _version }));
-        _ = app.MapGet("/api/session", (HttpContext http, IAntiforgery csrf) =>
+        _ = app.MapGet("/api/session", (HttpContext http, IAntiforgery csrf, IPortalSettings settings) =>
             Results.Ok(new
             {
                 signedIn = http.User.Identity?.IsAuthenticated == true,
+                published = settings.Publication.Enabled,
                 readOnly = http.User.IsInRole("viewer"),
                 csrf = csrf.GetAndStoreTokens(http).RequestToken,
                 version = _version

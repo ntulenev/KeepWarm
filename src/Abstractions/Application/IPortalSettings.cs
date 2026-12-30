@@ -61,4 +61,23 @@ public interface IPortalSettings
     /// Request cancellation.
     /// </param>
     Task AlertsAsync(AlertPreferences preferences, AuditActor actor, CancellationToken token);
+
+    /// <summary>
+    /// Whether anonymous visitors may access current schedule health.
+    /// </summary>
+    DashboardPublication Publication { get; }
+
+    /// <summary>
+    /// Persists and audits a change to public access.
+    /// </summary>
+    /// <param name="published">
+    /// Whether visitors can see scheduled health.
+    /// </param>
+    /// <param name="actor">
+    /// Responsible administrator.
+    /// </param>
+    /// <param name="token">
+    /// Request cancellation.
+    /// </param>
+    Task PublishAsync(bool published, AuditActor actor, CancellationToken token);
 }
