@@ -15,7 +15,8 @@ test("Published console persists jobs across restart with a fresh session", asyn
         page.on("response",response => {
             if (response.status() >= 400) console.log(response.status(),new URL(response.url()).pathname);
         });
-        await page.setViewportSize({width:1366,height:768});
+        const desktop = {width:1366,height:768};
+        await page.setViewportSize(desktop);
         const login = async () => {
             await page.goto(app.url);
             await expect(page.getByText("Open dashboard")).toBeEnabled();
@@ -38,6 +39,18 @@ test("Published console persists jobs across restart with a fresh session", asyn
         await page.getByText("Save paused").click();
         await expect(page.getByText("Fixture",{exact:true})).toBeVisible();
         await page.screenshot({path:"artifacts/desktop.png"});
+        await page.setViewportSize({width:2554,height:1268});
+        const gaps = await page.locator("#workspace > header").evaluate(header => {
+            const sidebar = document.querySelector("aside").getBoundingClientRect();
+            const content = header.getBoundingClientRect();
+            return {
+                left:content.left - sidebar.right,
+                right:document.documentElement.clientWidth - content.right
+            };
+        });
+        expect(gaps.left).toBeGreaterThan(0);
+        expect(Math.abs(gaps.left - gaps.right)).toBeLessThanOrEqual(1);
+        await page.setViewportSize(desktop);
         await inspectHistory(page);
         await app.start();
         await login();
