@@ -609,10 +609,18 @@ public sealed class Archive : IArchive
     {
         var skipped = (string)row["outcome"] == RunOutcome.SKIPPED;
         var reason = row["reason"] as string;
+        var start = Timestamp(row, "started");
+        var finish = Timestamp(row, "finished");
+        // Before v1.14.2 a backwards clock step could invalidate the wall-clock
+        // start. Keep the completion, elapsed duration and original database row.
+        if (start > finish)
+        {
+            start = null;
+        }
         return new(new((Guid)row["event_id"]), new((Guid)row["job_id"]),
             new((long)row["revision"]), new((string)row["name"]), new((string)row["description"]),
             new((string)row["method"]), new((string)row["safe_url"]), new((int)row["timeout_seconds"]),
-            Timestamp(row, "due"), Timestamp(row, "started"), Timestamp(row, "finished"),
+            Timestamp(row, "due"), start, finish,
             skipped ? null : new(row["code"] as int?, reason, (long)row["duration_ms"], row["retries"] as int? ?? 0),
             skipped ? new(reason) : null, (bool)row["recovery"], new((string)row["portal"]))
         {
