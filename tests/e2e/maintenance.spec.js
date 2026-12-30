@@ -109,3 +109,62 @@ test("Portal calendar previews, skips, authorizes agents and announces only opte
         await app.stop();
     }
 });
+
+test("Empty portals keep manageable calendars and warn the next job", async ({page}) => {
+    const app = await provision();
+    const headers = {Authorization:"Bearer " + app.key};
+    const api = app.url + "/api/";
+    const calendar = api + "settings/maintenance";
+    const portal = "Shop";
+    const button = name => page.getByRole("button",{name,exact:true});
+    const read = async () => (await page.request.get(calendar,{headers})).json();
+    try {
+        const job = {name:"Original",portal,description:"Sample",method:"GET",enabled:false,
+            url:"https://fixture.invalid/",intervalSeconds:600,timeoutSeconds:10};
+        const {id} = await (await page.request.post(api+"jobs",{headers,data:job})).json();
+        const rule = {portal,enabled:true,frequency:"daily",zone:"UTC",localTime:"12:00",durationMinutes:60};
+        expect((await page.request.put(calendar+"/series",{headers,data:rule})).status()).toBe(204);
+        await page.goto(app.url);
+        await page.getByLabel("Login").fill("operator");
+        await page.getByLabel("Password",{exact:true}).fill(app.password);
+        await button("Open dashboard").click();
+        await expect(page.getByText("Scheduler active")).toBeVisible();
+        const {csrf} = await (await page.request.get(api+"session")).json();
+        expect((await page.request.put(calendar,{headers:{"X-CSRF":csrf},data:{portal,durationMinutes:30}}))
+            .status()).toBe(204);
+        const path = api+"jobs/"+id;
+        const revision = {...headers,"If-Match":'"1"'};
+        const {confirmation} = await (await page.request.delete(path,{headers:revision})).json();
+        expect((await page.request.delete(path,{headers:{...revision,"X-Confirmation":confirmation.token}}))
+            .status()).toBe(204);
+        await app.start();
+        await page.goto(app.url);
+        await page.getByLabel("Login").fill("operator");
+        await page.getByLabel("Password",{exact:true}).fill(app.password);
+        await button("Open dashboard").click();
+        if (await button("Close guide").isVisible()) await button("Close guide").click();
+        await page.getByText("Add your first job").click();
+        await page.getByLabel("Name",{exact:true}).fill("Replacement");
+        await page.locator("form.editor input[name=portal]").fill(portal);
+        await page.getByLabel("Description").fill(job.description);
+        await page.getByLabel("Request URL").fill(job.url);
+        await button("Preview schedule").click();
+        await expect(page.locator("form.editor output")).toContainText("inherits maintenance from Shop");
+        const warning = page.waitForEvent("dialog");
+        const save = button("Save paused").click();
+        const prompt = await warning;
+        expect(prompt.message()).toContain("inherits maintenance from Shop");
+        await prompt.dismiss();
+        await save;
+        await page.keyboard.press("Escape");
+        page.on("dialog",dialog => dialog.accept());
+        await button("Settings").click();
+        await expect(page.getByLabel("Maintenance portal")).toContainText("Shop · No jobs");
+        await button("Disable schedule").click();
+        await expect.poll(async () => (await read()).series[0].enabled).toBe(false);
+        await button("Settings").click();
+        await button("End maintenance").click();
+        await expect.poll(async () => (await read()).windows).toHaveLength(0);
+        expect(await (await page.request.get(api+"jobs",{headers})).json()).toEqual([]);
+    } finally { await app.stop(); }
+});

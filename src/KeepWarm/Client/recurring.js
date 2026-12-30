@@ -12,10 +12,10 @@ export function range(window) {
 }
 
 /** @param {Document} doc @param {import("./types").Request} request @param {()=>void} dismiss
- * @param {string} portal @param {Rule|undefined} current @param {number} now */
-export function recurring(doc,request,dismiss,portal,current,now) {
+ * @param {string} portal @param {Rule|undefined} current @param {number} now @param {boolean} vacant */
+export function recurring(doc,request,dismiss,portal,current,now,vacant) {
     const {el,button} = elements(doc);
-    const box = el("details");
+    const box = doc.createElement("details");
     box.append(el("summary","Recurring maintenance" + (current ? current.enabled ? " · On" : " · Off" : "")));
     const output = el("div","","occurrences");
     output.role = "status";
@@ -25,6 +25,24 @@ export function recurring(doc,request,dismiss,portal,current,now) {
     const actions = el("div","","actions");
     const path = "settings/maintenance/";
     const pending = current?.skipped && Date.parse(current.skipped) + current.durationMinutes*60000 > now;
+    if (vacant && current) {
+        box.open = true;
+        box.append(el("p",current.days.join(", ") + " · " + current.localTime + " · " + current.zone + " · " + current.durationMinutes + " min"));
+        if (current.enabled) {
+            if (current.upcoming.length) box.append(el("p","Next · " + range(current.upcoming[0])));
+            const disable = button("Disable schedule",async () => {
+                if (!confirm("Disable recurring maintenance for " + portal + "?" +
+                    (pending ? " This clears the skipped start." : ""))) return;
+                disable.disabled = true;
+                try {
+                    await request(path+"series","PUT",{...settings.draft(portal),enabled:false});
+                    dismiss();
+                } catch (e) { output.textContent = e.message; disable.disabled = false; }
+            });
+            box.append(disable,output);
+        }
+        return box;
+    }
     if (pending) box.append(el("p","Skipped start · " + new Date(current.skipped).toUTCString()));
     if (current?.enabled && !pending && current.upcoming.length) {
         const start = current.upcoming[0].starts;

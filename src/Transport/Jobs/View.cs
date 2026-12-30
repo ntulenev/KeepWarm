@@ -386,6 +386,10 @@ public static class View
             oldest,
             totals,
             chart = chart ?? [],
+            emptyCalendars = snapshot.Series.Select(s => s.Portal)
+                .Concat(snapshot.Windows.Where(w => w.Ends > snapshot.Now).Select(w => w.Portal))
+                .Except(snapshot.Jobs.Select(j => j.Job.Spec.Portal))
+                .Select(p => p.Value).Order(StringComparer.Ordinal),
             portals = snapshot.Jobs.GroupBy(j => j.Job.Spec.Portal).OrderBy(g => g.Key.Value, StringComparer.Ordinal)
                 .Select(g => new
                 {
