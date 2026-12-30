@@ -59,3 +59,15 @@
     outline:1px solid var(--edge);
 }
 .maintenance-notice { color:var(--accent); margin:10px 0; overflow-wrap:anywhere; font-size:14px }
+
+@media(max-width:480px) {
+    #public-dashboard { padding-inline:14px }
+    .columns,.service { grid-template-columns:minmax(0,1fr) auto; gap:7px 12px }
+    .columns>:nth-child(2) { display:none }
+    .columns>:last-child { grid-column:2; grid-row:1 }
+    .service h3 { grid-column:1/-1; font-size:16px }
+    .condition { font-size:14px }
+    .hours { grid-row:3; gap:2px }
+    .hours span { height:24px }
+    .key { font-size:13px }
+}

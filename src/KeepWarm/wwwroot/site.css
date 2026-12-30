@@ -44,3 +44,12 @@ small,.notice { color:var(--muted); font-size:12px }
 .publication .switch-row { display:flex; flex-wrap:wrap; align-items:center; gap:14px }
 .publication .switch-row label { display:flex; align-items:center; gap:8px; margin:0; cursor:pointer }
 .publication input[type=checkbox] { width:18px; height:18px; margin:0; accent-color:var(--accent) }
+
+@media(max-width:700px) {
+    #access { grid-template-columns:minmax(0,1fr) }
+    #login { padding:clamp(18px,6vw,32px) }
+    #login input { font-size:16px }
+    #login label,#reveal { font-size:14px }
+    #public-link { padding-block:10px }
+    input::placeholder,textarea::placeholder { color:var(--muted); opacity:1 }
+}
