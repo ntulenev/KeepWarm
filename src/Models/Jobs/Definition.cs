@@ -17,6 +17,63 @@ public sealed record Definition(
     Revision Revision,
     JobSpec Spec)
 {
+    /// <summary>
+    /// Builds a successor with consistent health and scheduling boundaries.
+    /// </summary>
+    /// <param name="current">
+    /// Current schedule, absent on creation.
+    /// </param>
+    /// <param name="spec">
+    /// Proposed job settings.
+    /// </param>
+    /// <param name="now">
+    /// Time of the decision.
+    /// </param>
+    /// <param name="jobs">
+    /// Catalogue used for staggering.
+    /// </param>
+    /// <param name="stagger">
+    /// Maximum spacing in seconds.
+    /// </param>
+    public static Definition Schedule(JobView? current, JobSpec spec,
+        DateTimeOffset now, IEnumerable<JobView> jobs, int stagger)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(jobs);
+        var prior = current?.Job;
+        var next = new Definition(prior?.Id ?? new(Guid.NewGuid()),
+            new(checked((prior?.Revision.Value ?? 0) + 1)), spec);
+        if (prior != null && next.ContinuesHealth(prior))
+        {
+            next = next with { HealthSince = prior.HealthSince };
+        }
+        if (!spec.Enabled)
+        {
+            return next;
+        }
+        if (prior != null && prior.Spec.Enabled && prior.Spec.Interval == spec.Interval &&
+            next.HealthSince == prior.HealthSince)
+        {
+            return next with
+            {
+                CadenceSince = prior.CadenceSince,
+                FirstExpected = prior.FirstExpected
+            };
+        }
+        var anchor = CapacityPreview.Anchor(next, now, jobs, stagger);
+        return next with
+        {
+            CadenceSince = next.Revision,
+            FirstExpected = current == null ? new Job(next, anchor).State.Next :
+                Job.NextDue(current, next, anchor)
+        };
+    }
+
+    /// <summary>
+    /// First due time to publish only when starting a new cadence.
+    /// </summary>
+    public DateTimeOffset? InitialDue => CadenceSince == Revision ? FirstExpected : null;
+
     private static InvalidFieldException InvalidBoundary() =>
         new("revision", "Health and cadence cannot start after the job revision.");
 

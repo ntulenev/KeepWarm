@@ -81,6 +81,36 @@ public sealed class Change
     }
 
     /// <summary>
+    /// Resolves a legal command against the current job before any side effects.
+    /// </summary>
+    /// <param name="current">
+    /// Selected job, absent for creation or a missing target.
+    /// </param>
+    public JobSpec Resolve(JobView? current)
+    {
+        if (current?.Job.Id != Id)
+        {
+            throw new RejectedException(RejectionCode.Missing);
+        }
+        if (current?.Job.Revision != Expected)
+        {
+            throw new RejectedException(RejectionCode.Stale);
+        }
+
+        var spec = current?.Job.Spec;
+        return Action.Value switch
+        {
+            "create" or "edit" => Draft!,
+            "run" => spec!,
+            "pause" when spec is { Enabled: true } => spec with { Enabled = false },
+            "resume" when spec is { Enabled: false } => spec with { Enabled = true },
+            "remove" when spec is { Enabled: false } && current!.Active == null => spec,
+            "remove" => throw new RejectedException(RejectionCode.PauseAndWait),
+            _ => throw new RejectedException(RejectionCode.Conflict)
+        };
+    }
+
+    /// <summary>
     /// Checks the operation before a transport parses a draft.
     /// </summary>
     /// <param name="action">
