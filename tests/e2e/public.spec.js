@@ -35,29 +35,52 @@ test("Publishing shares only scheduled health and disabling revokes the anonymou
                 50,false,name,description,method,split_part(url,'?',1),timeout_seconds,portal
             FROM keepwarm_jobs CROSS JOIN generate_series(1,4) n
             CROSS JOIN LATERAL (SELECT now()-n*interval '25 minutes' AS t) d`);
+        expect((await page.request.post(control+"/preview",{headers,data})).status()).toBe(403);
         const observer = await login("observer");
+        expect((await page.request.post(control+"/preview",{headers:observer,data})).status()).toBe(403);
         expect((await page.request.put(control,{headers:observer,data})).status()).toBe(403);
         await page.context().clearCookies();
         await login("operator");
         await page.getByRole("button",{name:"Settings"}).click();
         const publish = page.getByLabel("Publish dashboard");
         await expect(publish).not.toBeChecked();
-        page.once("dialog",dialog => dialog.dismiss());
         await publish.click();
         await expect(publish).not.toBeChecked();
-        page.once("dialog",dialog => dialog.accept());
+        const all = page.getByLabel("Select all in Storefront");
+        await expect(all).not.toBeChecked();
+        await all.check();
+        await page.getByRole("textbox",{name:"Public name",exact:true}).fill("Card payments");
+        await page.getByRole("textbox",{name:"Public portal",exact:true}).fill("Store");
+        await page.getByRole("button",{name:"Preview dashboard"}).click();
+        const preview = page.getByRole("dialog",{name:"Visitor preview"});
+        await expect(preview.getByText("Card payments")).toBeVisible();
+        await expect(preview.getByText("Store",{exact:true})).toBeVisible();
+        await expect(preview.locator(".hours span")).toHaveCount(24);
+        await expect(preview.getByText("66.67%")).toBeVisible();
+        expect((await visitor.request.get(url+"/data")).status()).toBe(404);
+        await preview.getByRole("button",{name:"Back to selection"}).click();
+        await expect(page.locator("dialog.public-preview")).toHaveCount(0);
+        await page.setViewportSize({width:375,height:760});
         await publish.click();
+        await expect(preview.getByText("66.67%")).toBeVisible();
+        expect(await preview.evaluate(d => d.scrollWidth <= d.clientWidth)).toBe(true);
+        await preview.getByRole("button",{name:"Publish now"}).click();
         await expect(page.getByRole("link",{name:/Open public dashboard/})).toHaveAttribute("href","/public");
 
+        const added = await page.request.post(app.url+"/api/jobs",{headers,data:{
+            name:"New private job",portal:"Storefront",description:"Internal",
+            url:"https://other.example.test/",method:"GET",enabled:false,intervalSeconds:600,timeoutSeconds:10
+        }});
+        expect(added.status()).toBe(201);
         await app.start();
         const response = await visitor.request.get(url+"/data?jobId="+job.id);
         expect(response.status()).toBe(200);
         expect(response.headers()["cache-control"]).toContain("no-store");
         const report = await response.json();
         expect(Object.keys(report).sort()).toEqual(["asOf","jobs"]);
-        expect(report.jobs).toEqual([{name:"Checkout <main>",portal:"Storefront",status:"paused",
+        expect(report.jobs).toEqual([{name:"Card payments",portal:"Store",status:"paused",
             uptime:66.67,chart:[...Array(22).fill(null),100,50]}]);
-        for (const hidden of [job.id,"example.test","token","Internal details","secret","GET","503"]) {
+        for (const hidden of [job.id,"Checkout","Storefront","private job","example.test","token","Internal details","secret","GET","503"]) {
             expect(JSON.stringify(report.jobs)).not.toContain(hidden);
         }
         for (const route of ["dashboard","jobs","runs","configuration","settings/dashboard","changes"]) {
@@ -68,7 +91,7 @@ test("Publishing shares only scheduled health and disabling revokes the anonymou
         await visitor.goto(app.url);
         await visitor.clock.install();
         await visitor.getByRole("link",{name:"View public dashboard"}).click();
-        await expect(visitor.getByText("Checkout <main>")).toBeVisible();
+        await expect(visitor.getByText("Card payments")).toBeVisible();
         await expect(visitor.getByText("66.67%")).toBeVisible();
         await expect(visitor.locator(".hours span")).toHaveCount(24);
         await expect(visitor.locator("form,input,button,#console")).toHaveCount(0);
@@ -76,6 +99,14 @@ test("Publishing shares only scheduled health and disabling revokes the anonymou
         await login("operator");
         await page.getByRole("button",{name:"Settings"}).click();
         await expect(publish).toBeChecked();
+        await page.getByText("Choose public jobs · 1 of 2").click();
+        await expect(page.getByRole("checkbox",{name:"New private job",exact:true})).not.toBeChecked();
+        await page.getByRole("textbox",{name:"Public name",exact:true}).fill("Payments");
+        await page.getByRole("button",{name:"Preview dashboard"}).click();
+        await preview.getByRole("button",{name:"Save changes"}).click();
+        await expect(page.getByText("Choose public jobs · 1 of 2")).toBeVisible();
+        await expect.poll(async () => (await (await visitor.request.get(url+"/data")).json()).jobs[0].name)
+            .toBe("Payments");
         await publish.click();
         await expect(page.getByRole("link",{name:/Open public dashboard/})).toBeHidden();
         expect((await visitor.request.get(url)).status()).toBe(404);
@@ -83,7 +114,7 @@ test("Publishing shares only scheduled health and disabling revokes the anonymou
         await visitor.clock.fastForward(31000);
         await expect(visitor.getByText("This dashboard is private.")).toBeVisible();
         await expect(visitor.locator(".service")).toHaveCount(0);
-        expect(app.sql("SELECT count(*) FROM keepwarm_changes WHERE action='publication'")).toBe("2");
+        expect(app.sql("SELECT count(*) FROM keepwarm_changes WHERE action='publication'")).toBe("3");
     } finally {
         await visitor.close();
         await app.stop();

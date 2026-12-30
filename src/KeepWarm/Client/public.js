@@ -12,7 +12,7 @@ function percent(rate) {
 }
 
 /** @param {Document} doc @param {Report} data */
-function draw(doc,data) {
+export function draw(doc,data) {
     const {el} = elements(doc);
     const body = doc.createDocumentFragment();
     const overview = el("div","","overview");

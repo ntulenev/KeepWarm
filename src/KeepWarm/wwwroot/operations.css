@@ -228,3 +228,27 @@ dialog input[type=file] { margin:12px 0 }
 .incidents .provider { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:baseline; margin:6px 0 }
 .incidents .provider small { margin-left:auto }
 .incidents .actions:empty { display:none }
+
+/* Public access settings */
+.publication p,.publication small { color:var(--muted); font-size:13px }
+.publication summary { padding:8px 0; color:var(--text); font-weight:600; cursor:pointer }
+.publication-list { margin:12px 0 16px }
+.publication-list section { border-top:1px solid var(--edge); padding:10px 0 4px }
+.publication-heading,.publication-choice { display:flex; align-items:center; gap:9px; cursor:pointer; padding:6px 0 }
+.publication-heading { color:var(--accent); font-weight:600 }
+.publication-choice { padding-left:26px }
+.publication-labels { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:4px 0 10px 53px }
+.publication-labels label { display:grid; gap:4px; color:var(--muted); font-size:12px; min-width:0 }
+.publication-labels input { width:100%; padding:7px 9px; color:var(--text); font-size:14px }
+.publication input[type=checkbox] { flex:none }
+dialog.public-preview { background:var(--canvas); padding:0; width:100%; height:100dvh; border:none }
+.preview-actions { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+    gap:10px; padding:14px 5%; border-bottom:1px solid var(--edge); background:var(--rail);
+    position:sticky; top:0; z-index:1; color:var(--muted) }
+.preview-actions button:not(.primary) { color:var(--text) }
+@media(max-width:490px) {
+    .publication-labels { grid-template-columns:minmax(0,1fr); margin-left:26px }
+    .preview-actions { padding:12px }
+    .preview-actions span { order:3; width:100%; font-size:13px }
+    .preview-actions button { padding:8px; font-size:13px }
+}

@@ -38,7 +38,7 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
     /// <inheritdoc/>
     public async Task InitializeAsync(CancellationToken token)
     {
-        _publication = new(await _store.IsPublishedAsync(token));
+        _publication = await _store.PublicationAsync(token);
         foreach (var window in await _store.WindowsAsync(token))
         {
             _registry.SetWindow(window.Portal, window);
@@ -93,15 +93,35 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
     public DashboardPublication Publication => _publication;
 
     /// <inheritdoc/>
-    public async Task PublishAsync(bool published, AuditActor actor, CancellationToken token)
+    public async Task PublishAsync(DashboardPublication publication, AuditActor actor, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(actor);
         await _changes.WaitAsync(token);
         try
         {
+            ArgumentNullException.ThrowIfNull(publication);
+            var prior = _publication;
+            if (prior.Version != publication.Version)
+            {
+                throw new RejectedException(RejectionCode.Stale);
+            }
+
+            var live = _registry.Read().Jobs.Select(j => j.Job.Id).ToHashSet();
+            if (publication.Jobs.Any(j => !live.Contains(j.Job)))
+            {
+                throw new RejectedException(RejectionCode.Missing);
+            }
+
+            if (prior.Enabled == publication.Enabled && prior.Jobs.SequenceEqual(publication.Jobs))
+            {
+                return;
+            }
+
             // Complete the durable write and in-process update even if the client leaves.
-            await _store.PublishAsync(published, actor, CancellationToken.None);
-            _publication = new(published);
+            var next = new DashboardPublication(publication.Enabled,
+                new(checked(prior.Version.Value + 1)), publication.Jobs);
+            await _store.PublishAsync(next, actor, CancellationToken.None);
+            _publication = next;
         }
         finally
         {
@@ -109,7 +129,7 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
         }
     }
 
-    private volatile DashboardPublication _publication = new(false);
+    private volatile DashboardPublication _publication = DashboardPublication.Private;
     private readonly SemaphoreSlim _changes = new(1, 1);
     private readonly IRegistry _registry;
     private readonly IPortalStore _store;

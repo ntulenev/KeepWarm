@@ -1,5 +1,4 @@
 using KeepWarm.Abstractions.Application;
-using KeepWarm.Models;
 using KeepWarm.Transport;
 
 namespace KeepWarm.Routing;
@@ -17,15 +16,20 @@ internal static class DashboardRoutes
     /// </param>
     internal static void Map(WebApplication app)
     {
-        _ = app.MapGet("/api/settings/dashboard", (IPortalSettings settings) =>
-            Results.Ok(new { published = settings.Publication.Enabled }));
-        _ = app.MapPut("/api/settings/dashboard", async (HttpContext http, PublicationChange change,
-            IPortalSettings settings, CancellationToken token) =>
+        _ = app.MapGet("/api/settings/dashboard", (IPortalSettings settings, ISchedules schedules) =>
+            Results.Ok(PublicationChange.Options(settings.Publication, schedules.Read())));
+        _ = app.MapPost("/api/settings/dashboard/preview", async (IPortalSettings settings, ISchedules schedules,
+            IPublicDashboard dashboard, PublicationChange change, CancellationToken token) =>
         {
-            var published = change.Published ??
-                throw new InvalidFieldException("published", "Choose whether to publish the dashboard.");
-            await settings.PublishAsync(published, new(http.User.FindFirst("actor")!.Value), token);
-            return Results.Ok(new { published = settings.Publication.Enabled });
+            var draft = change.Parse(settings.Publication, schedules.Read());
+            return Results.Ok(PublicationChange.Visitor(await dashboard.PreviewAsync(draft, token)));
+        });
+        _ = app.MapPut("/api/settings/dashboard", async (HttpContext http, PublicationChange change,
+            IPortalSettings settings, ISchedules schedules, CancellationToken token) =>
+        {
+            var draft = change.Parse(settings.Publication, schedules.Read());
+            await settings.PublishAsync(draft, new(http.User.FindFirst("actor")!.Value), token);
+            return Results.Ok(PublicationChange.Options(settings.Publication, schedules.Read()));
         });
 
         _ = app.MapGet("/public", (IPortalSettings settings) =>
@@ -33,18 +37,7 @@ internal static class DashboardRoutes
         _ = app.MapGet("/public/data", async (IPublicDashboard dashboard, CancellationToken token) =>
         {
             var report = await dashboard.ReadAsync(token);
-            return report == null ? Results.NotFound() : Results.Ok(new
-            {
-                report.AsOf,
-                jobs = report.Jobs.Select(job => new
-                {
-                    name = job.Name.Value,
-                    portal = job.Portal.Value,
-                    status = job.Status.Value,
-                    uptime = job.Uptime.Percentage,
-                    chart = job.Chart.Select(sample => sample.Percentage)
-                })
-            });
+            return report == null ? Results.NotFound() : Results.Ok(PublicationChange.Visitor(report));
         });
     }
 

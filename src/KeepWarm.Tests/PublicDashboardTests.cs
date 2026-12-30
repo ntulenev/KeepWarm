@@ -46,7 +46,8 @@ public sealed class PublicDashboardTests
         host.Services.GetRequiredService<ITestArchive>().Buckets =
             [new(job.Id, 0, new(0, 1)), new(job.Id, 23, new(3, 3))];
         var settings = host.Services.GetRequiredService<IPortalSettings>();
-        await settings.PublishAsync(true, new("admin:operator"), CancellationToken.None);
+        await settings.PublishAsync(new(true, settings.Publication.Version, [PublicListing.Suggest(job)]),
+            new("admin:operator"), CancellationToken.None);
         var report = await client.GetFromJsonAsync<JsonElement>("/public/data");
         var entry = Assert.Single(report.GetProperty("jobs").EnumerateArray());
         Assert.Equal("Private job", entry.GetProperty("name").GetString());
@@ -59,6 +60,55 @@ public sealed class PublicDashboardTests
         Assert.Equal(100, chart[23].GetDouble());
         Assert.DoesNotContain("example.test", report.ToString());
         Assert.DoesNotContain("127.0.0.1", report.ToString());
+    }
+
+    [Fact]
+    public async Task OnlyAnAdministratorCanPreviewAndCommitTheCurrentSelectionAsync()
+    {
+        using var host = new Portal();
+        using var admin = host.Browser();
+        using var visitor = host.Browser();
+        using var agent = host.Browser();
+        agent.DefaultRequestHeaders.Authorization = new("Bearer", host.Key);
+        const string control = "/api/settings/dashboard";
+        const string preview = control + "/preview";
+        var job = new
+        {
+            name = "Internal",
+            portal = "Team",
+            description = "Private information",
+            url = "http://127.0.0.1/health",
+            method = "GET",
+            intervalSeconds = 600,
+            timeoutSeconds = 5,
+            enabled = false
+        };
+        _ = (await agent.PostAsJsonAsync("/api/jobs", job)).EnsureSuccessStatusCode();
+        await AccessTests.BootstrapAsync(admin);
+        _ = (await admin.PostAsJsonAsync("/api/session",
+            new { loginName = "operator", password = host.Password })).EnsureSuccessStatusCode();
+        await AccessTests.BootstrapAsync(admin);
+        var options = await admin.GetFromJsonAsync<JsonElement>(control);
+        var item = Assert.Single(options.GetProperty("jobs").EnumerateArray());
+        Assert.False(item.GetProperty("selected").GetBoolean());
+        var id = item.GetProperty("id").GetGuid();
+        var version = options.GetProperty("version").GetInt64();
+        var listing = new { id, name = "Orders", portal = "Store" };
+        var proposed = new { published = true, version, jobs = new[] { listing } };
+        Assert.Equal(HttpStatusCode.Forbidden, (await agent.PostAsJsonAsync(preview, proposed)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await visitor.PostAsJsonAsync(preview, proposed)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(control,
+            new { published = true, proposed.jobs })).StatusCode);
+        var response = await admin.PostAsJsonAsync(preview, proposed);
+        _ = response.EnsureSuccessStatusCode();
+        var sample = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.DoesNotContain("Internal", sample.ToString());
+        Assert.DoesNotContain(id.ToString(), sample.ToString());
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync("/public/data")).StatusCode);
+        _ = (await admin.PutAsJsonAsync(control, proposed)).EnsureSuccessStatusCode();
+        var live = await visitor.GetFromJsonAsync<JsonElement>("/public/data");
+        Assert.Equal(sample.GetProperty("jobs").ToString(), live.GetProperty("jobs").ToString());
+        Assert.Equal(HttpStatusCode.PreconditionFailed, (await admin.PutAsJsonAsync(control, proposed)).StatusCode);
     }
 
     [Fact]

@@ -14,4 +14,15 @@ public interface IPublicDashboard
     /// Request cancellation.
     /// </param>
     Task<PublishedDashboard?> ReadAsync(CancellationToken token);
+
+    /// <summary>
+    /// Renders an unsaved policy without changing anonymous access or its cache.
+    /// </summary>
+    /// <param name="publication">
+    /// Proposed service selection.
+    /// </param>
+    /// <param name="token">
+    /// Request cancellation.
+    /// </param>
+    Task<PublishedDashboard> PreviewAsync(DashboardPublication publication, CancellationToken token);
 }

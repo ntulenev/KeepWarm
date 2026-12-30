@@ -151,3 +151,17 @@ as the revision-checked job mutation. Changes to maintenance, retention and chan
 the operator label and an operational description in the same transaction. Session IDs,
 query values and request bodies stay out of the audit log. Schedule imports validate all
 destinations and names under the scheduler mutation lock, then commit paused jobs together.
+
+## Public dashboard policy
+
+A publication binds approved job IDs to stable public service and portal labels.
+The administrator edits a versioned snapshot. A single transaction checks the version,
+replaces the selection and writes a redacted audit entry. The foreign key removes
+approvals when jobs are deleted. Migration 018 seeds the selection only on the first
+upgrade of an already published instance.
+
+The public report intersects that selection with the live registry before loading
+metrics. The anonymous route and administrator preview use the same projection.
+A preview bypasses the visitor cache. A policy change replaces the immutable instance
+used as the cache key. Reads recheck the policy and live membership after a database
+wait. The browser receives no schedule keys or target configuration.
