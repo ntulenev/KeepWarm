@@ -1,5 +1,6 @@
 import { elements } from "./ui.js";
 import { capacity } from "./capacity.js";
+import { range } from "./recurring.js";
 import { preview, interval } from "./format.js";
 
 // Textareas display CRLF and bare CR as LF. Keep the saved spelling until the user edits it.
@@ -122,11 +123,20 @@ export function edit(doc, dialog, job, command, saved, request, current, example
             if (enabled) {
                 const plan = await request("jobs/preview","POST",{ids:job ? [job.id] : [],draft:data});
                 if (!current() || !dialog.open || !form.isConnected) return;
-                const description = capacity(plan,data.intervalSeconds);
+                const warning = plan.maintenance ?
+                    "This job inherits maintenance from " + plan.maintenance.portal + " · " +
+                    range(plan.maintenance) + ". Scheduled checks will be skipped during maintenance." : "";
+                const description = [capacity(plan,data.intervalSeconds),warning].filter(Boolean).join(" ");
                 alert.textContent = "";
                 output.replaceChildren(el("div",description,plan.missed ? "danger" : ""));
                 if (action === "preview" ||
-                    (plan.missed && !confirm(description + "\nEnable anyway?"))) return;
+                    ((warning || plan.missed) && !confirm(description + "\nEnable anyway?"))) return;
+            } else if (!job || data.portal.trim() !== job.portal) {
+                const portal = data.portal.trim() || "Ungrouped";
+                const calendar = await request("settings/maintenance?portal=" + encodeURIComponent(portal));
+                if (!current() || !dialog.open || !form.isConnected) return;
+                if ((calendar.windows.length || calendar.series[0]?.enabled) &&
+                    !confirm("This job inherits maintenance from " + portal + " when enabled. Save paused?")) return;
             }
             alert.textContent = "Saving…";
             const result = await command(job ? "jobs/" + job.id : "jobs", job ? "PUT" : "POST", job?.revision, data);

@@ -29,6 +29,11 @@ public sealed record CapacityPreview(int Workers, int Free, int StaggerSeconds,
     public int Missed => Math.Max(0, Peak - Free);
 
     /// <summary>
+    /// Active or next maintenance inherited by the draft from its portal.
+    /// </summary>
+    public Maintenance? Window { get; private init; }
+
+    /// <summary>
     /// Computes the anchor used by both the live registry and the preview.
     /// </summary>
     /// <param name="job">
@@ -147,7 +152,10 @@ public sealed record CapacityPreview(int Workers, int Free, int StaggerSeconds,
         }
 
         var peak = ticks.Max(tick => jobs.Values.Count(j => DueAt(j, tick, snapshot)));
-        return new(limits.Workers, free, limits.StaggerSeconds, peak, [.. starts]);
+        return new(limits.Workers, free, limits.StaggerSeconds, peak, [.. starts])
+        {
+            Window = draft == null ? null : snapshot.NextWindow(draft.Portal)
+        };
     }
 
     private static bool DueAt(JobView job, DateTimeOffset tick, Snapshot snapshot)

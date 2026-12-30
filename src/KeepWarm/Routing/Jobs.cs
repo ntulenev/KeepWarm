@@ -186,7 +186,9 @@ internal static class Jobs
                 preview.StaggerSeconds,
                 preview.Peak,
                 preview.Missed,
-                preview.Starts
+                preview.Starts,
+                maintenance = preview.Window is { } w
+                    ? new { portal = w.Portal.Value, w.Starts, w.Ends } : null
             });
         });
         _ = app.MapGet("/api/jobs", (ISchedules service, string? search, string? method,

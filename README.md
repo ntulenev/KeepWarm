@@ -343,6 +343,10 @@ earlier instant. Durations measure elapsed time, including across midnight.
 
 [![Weekly maintenance preview with five upcoming UTC windows](docs/screenshots/maintenance.png)](docs/screenshots/maintenance.png)
 
+Removing the last job keeps the portal calendar. Look for **No jobs** in the maintenance
+selector to end a one-off window or disable a recurring schedule. The job editor warns
+before saving a new job or moving a job into a portal with active or upcoming maintenance.
+
 Each portal can have one recurring rule and one one-off window. Either can suppress
 scheduled calls. Manual calls remain available. **Skip next** omits the next start
 without changing later dates. Only one skip can be pending. Saving a replacement

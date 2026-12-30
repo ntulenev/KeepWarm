@@ -22,6 +22,7 @@ export interface Warming {
     slots:{eligible:number;attempted:number;succeeded:number;missed:number;successRate:number|null;executionRate:number|null}|null;
 }
 export interface State {
+    emptyCalendars:string[];
     warming:Warming;
     instance:string; started:string; now:string; heartbeat:string; from:string; to:string;
     scheduler:{responsive:boolean;active:number;overdue:number;stalled:number;missed:number;peakDelayMs:number};
