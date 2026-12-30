@@ -78,21 +78,16 @@ public sealed class Schedules : ISchedules, IDisposable
             var view = jobs.FirstOrDefault(j => j.Job.Id == change.Id);
             var prior = view?.Job;
             var spec = change.Resolve(view);
-            if (change.Action.Value == "remove")
-            {
-                _approvals.Require(change, spec, now);
-                await SaveAsync(change, prior, null, token);
-                return new(null, null);
-            }
-
-            if (change.Action.Value != "pause")
+            if (change.Action.Value is not ("pause" or "remove"))
             {
                 Validate(jobs, change.Id, spec);
             }
 
-            if (spec.Payload.Method.Value != "GET" && (spec.Enabled || change.Action.Value == "run"))
+            _approvals.Require(change, spec, now);
+            if (change.Action.Value == "remove")
             {
-                _approvals.Require(change, spec, now);
+                await SaveAsync(change, prior, null, token);
+                return new(null, null);
             }
 
             if (change.Action.Value == "run")

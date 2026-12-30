@@ -57,13 +57,7 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
         await _changes.WaitAsync(token);
         try
         {
-            var snapshot = _registry.Read();
-            var window = plan.Resolve(portal, snapshot.Now);
-            if (window != null && !snapshot.Jobs.Any(j => j.Job.Spec.Portal == portal))
-            {
-                throw new RejectedException(RejectionCode.Missing);
-            }
-
+            var window = plan.Resolve(portal, _registry.Read());
             await _store.WindowAsync(portal, window, actor, token);
             _registry.SetWindow(portal, window);
         }
@@ -81,12 +75,7 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
     {
         ArgumentNullException.ThrowIfNull(preferences);
         ArgumentNullException.ThrowIfNull(actor);
-        if (!Configured && (preferences.Enabled || preferences.Daily == true ||
-            preferences.Weekly == true || preferences.Missed == true))
-        {
-            throw new RejectedException(RejectionCode.WebhookMissing);
-        }
-
+        preferences.ValidateDelivery(Configured);
         return _store.AlertsAsync(preferences, actor, token);
     }
 
@@ -104,26 +93,13 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
         try
         {
             ArgumentNullException.ThrowIfNull(publication);
-            var prior = _publication;
-            if (prior.Version != publication.Version)
-            {
-                throw new RejectedException(RejectionCode.Stale);
-            }
-
-            var live = _registry.Read().Jobs.Select(j => j.Job.Id).ToHashSet();
-            if (publication.Jobs.Any(j => !live.Contains(j.Job)))
-            {
-                throw new RejectedException(RejectionCode.Missing);
-            }
-
-            if (prior.Enabled == publication.Enabled && prior.Jobs.SequenceEqual(publication.Jobs))
+            var next = _publication.Replace(publication, _registry.Read());
+            if (ReferenceEquals(next, _publication))
             {
                 return;
             }
 
-            // Complete the durable write and in-process update even if the client leaves.
-            var next = new DashboardPublication(publication.Enabled,
-                new(checked(prior.Version.Value + 1)), publication.Jobs);
+            // Finish both updates even if the caller disconnects during commit.
             await _store.PublishAsync(next, actor, CancellationToken.None);
             _publication = next;
         }
@@ -158,14 +134,8 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
         await _changes.WaitAsync(token);
         try
         {
-            var snapshot = _registry.Read();
-            var current = snapshot.Series.FirstOrDefault(s => s.Portal == portal);
-            if (current == null || current.Revision != revision)
-            {
-                throw new RejectedException(RejectionCode.Stale);
-            }
-
-            await CommitSeriesAsync(current.SkipNext(snapshot.Now, start), actor);
+            var next = MaintenanceSeries.SkipReviewed(_registry.Read(), portal, revision, start);
+            await CommitSeriesAsync(next, actor);
         }
         finally
         {

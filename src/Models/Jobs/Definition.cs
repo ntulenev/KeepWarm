@@ -42,7 +42,7 @@ public sealed record Definition(
         ArgumentNullException.ThrowIfNull(jobs);
         var prior = current?.Job;
         var next = new Definition(prior?.Id ?? new(Guid.NewGuid()),
-            new(checked((prior?.Revision.Value ?? 0) + 1)), spec);
+            Revision.Next(prior?.Revision), spec);
         if (prior != null && next.ContinuesHealth(prior))
         {
             next = next with { HealthSince = prior.HealthSince };

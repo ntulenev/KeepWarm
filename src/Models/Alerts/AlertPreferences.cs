@@ -26,6 +26,20 @@ public sealed record AlertPreferences(
     bool? Missed = null)
 {
     /// <summary>
+    /// Requires a delivery destination before enabling notifications.
+    /// </summary>
+    /// <param name="configured">
+    /// Whether the host can deliver notifications.
+    /// </param>
+    public void ValidateDelivery(bool configured)
+    {
+        if (!configured && (Enabled || Daily == true || Weekly == true || Missed == true))
+        {
+            throw new RejectedException(RejectionCode.WebhookMissing);
+        }
+    }
+
+    /// <summary>
     /// Validated incident threshold.
     /// </summary>
     public FailureThreshold Threshold { get; } = Threshold ??

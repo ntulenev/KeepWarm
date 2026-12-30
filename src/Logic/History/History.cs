@@ -129,17 +129,8 @@ public sealed class History : IHistoryBackend, IDisposable
         await _changes.WaitAsync(token);
         try
         {
-            if (_policy.Days != expected)
-            {
-                throw new RejectedException(RejectionCode.Stale);
-            }
-
-            if (days.Value < expected.Value && !confirmed)
-            {
-                throw new RejectedException(RejectionCode.ConfirmRetention);
-            }
-
-            _policy = await _archive.ChangeAsync(days, expected, _policy.Boundary(days, _clock.GetUtcNow()), actor, token);
+            var floor = _policy.ChangeBoundary(days, expected, confirmed, _clock.GetUtcNow());
+            _policy = await _archive.ChangeAsync(days, expected, floor, actor, token);
             _registry.Configure(_policy);
             return _policy;
         }

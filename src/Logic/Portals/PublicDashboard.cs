@@ -79,13 +79,8 @@ public sealed class PublicDashboard(IPortalSettings settings, IRegistryView regi
     {
         ArgumentNullException.ThrowIfNull(publication);
         var snapshot = registry.Read();
-        var jobs = Visible(snapshot, publication);
-        if (jobs.Length != publication.Jobs.Length || settings.Publication.Version != publication.Version)
-        {
-            throw new RejectedException(RejectionCode.Stale);
-        }
-
-        return BuildAsync(snapshot, publication, jobs, token);
+        settings.Publication.ValidateReplacement(publication, snapshot);
+        return BuildAsync(snapshot, publication, Visible(snapshot, publication), token);
     }
 
     private static JobView[] Visible(Snapshot snapshot, DashboardPublication policy)

@@ -30,7 +30,7 @@ public static class View
             url = spec.Target.Safe,
             description = spec.Description.Value,
             intervalSeconds = spec.Interval.Seconds,
-            typed = error.Action.Value != "remove" && spec.Payload.Method.Value == "DELETE"
+            typed = ConfirmationRequirement.For(error.Action, spec).Name != null
         };
     }
 

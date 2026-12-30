@@ -77,7 +77,12 @@ public sealed class PublicationTests
         registry.Publish(second.Job, null);
         _ = Assert.Single((await dashboard.ReadAsync(token))!.Jobs);
         var replacing = new DashboardPublication(true, settings.Publication.Version, [second]);
-        _ = await Assert.ThrowsAsync<RejectedException>(() => settings.PublishAsync(replacing, actor, token));
+        var missingPreview = await Assert.ThrowsAsync<RejectedException>(() =>
+            dashboard.PreviewAsync(replacing, token));
+        var missingSave = await Assert.ThrowsAsync<RejectedException>(() =>
+            settings.PublishAsync(replacing, actor, token));
+        Assert.Equal(RejectionCode.Missing, missingPreview.Code);
+        Assert.Equal(missingPreview.Code, missingSave.Code);
         clock.Advance(16);
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         archive.ReadAllowed = gate.Task;

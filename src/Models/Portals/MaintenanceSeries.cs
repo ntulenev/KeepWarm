@@ -191,7 +191,7 @@ public sealed record MaintenanceSeries
             throw new RejectedException(RejectionCode.Stale);
         }
 
-        return new(Portal, new(checked(Revision.Value + 1)), Zone, Start, Days, Duration, Enabled, Announce, expected);
+        return new(Portal, Revision.Next(Revision), Zone, Start, Days, Duration, Enabled, Announce, expected);
     }
 
     /// <summary>
@@ -212,6 +212,33 @@ public sealed record MaintenanceSeries
         {
             throw new RejectedException(RejectionCode.Missing);
         }
+    }
+
+    /// <summary>
+    /// Skips the start reviewed by the operator on the selected revision.
+    /// </summary>
+    /// <param name="snapshot">
+    /// Current rules and server time.
+    /// </param>
+    /// <param name="portal">
+    /// Selected portal.
+    /// </param>
+    /// <param name="revision">
+    /// Reviewed revision.
+    /// </param>
+    /// <param name="start">
+    /// Reviewed occurrence.
+    /// </param>
+    public static MaintenanceSeries SkipReviewed(Snapshot snapshot, PortalName portal,
+        Revision revision, DateTimeOffset start)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var current = snapshot.Series.FirstOrDefault(s => s.Portal == portal);
+        if (current == null || current.Revision != revision)
+        {
+            throw new RejectedException(RejectionCode.Stale);
+        }
+        return current.SkipNext(snapshot.Now, start);
     }
 
     private Maintenance? Active(DateTimeOffset instant)

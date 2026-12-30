@@ -34,14 +34,13 @@ public sealed record PublicationChange(bool? Published, long? Version = null, Li
             throw new InvalidFieldException("published", "Choose access and supply the current selection version.");
         }
 
-        var live = snapshot.Jobs.Select(j => j.Job.Id).ToHashSet();
-        if (Jobs?.Length > live.Count)
+        if (Jobs?.Length > snapshot.Jobs.Length)
         {
             throw new InvalidFieldException("jobs", "Reload the list and choose existing jobs.");
         }
 
         return new(enabled, Version is { } value ? new(value) : current.Version,
-            Jobs == null ? [.. current.Jobs.Where(j => live.Contains(j.Job))] :
+            Jobs == null ? current.Remaining(snapshot) :
             [.. Jobs.Select(j => j?.Parse() ?? throw new InvalidFieldException("jobs", "Select a valid job."))]);
     }
 
