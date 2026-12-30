@@ -1,6 +1,33 @@
 import { test, expect } from "./browser.js";
 import { provision } from "./server.js";
 
+async function checkThresholdLayout(page) {
+    const section = page.locator(".risk-settings");
+    await expect(section.getByRole("spinbutton")).toHaveCount(3);
+    for (const width of [1440,390,320]) {
+        await page.setViewportSize({width,height:844});
+        const layout = await section.evaluate(panel => {
+            const rows = [...panel.querySelectorAll("small,label,button")].map(el => el.getBoundingClientRect());
+            const fields = [...panel.querySelectorAll("input")].map(input => {
+                const caption = document.createRange();
+                caption.selectNodeContents(input.labels[0].firstChild);
+                const text = caption.getBoundingClientRect();
+                const box = input.getBoundingClientRect();
+                return {left:box.left, gap:Math.max(box.left - text.right,box.top - text.bottom)};
+            });
+            return {
+                separateRows:rows.slice(1).every((row,i) => row.top >= rows[i].bottom + 6),
+                clearLabels:fields.every(field => field.gap >= 6),
+                aligned:fields.every(field => field.left === fields[0].left),
+                fits:panel.scrollWidth <= panel.clientWidth
+            };
+        });
+        expect(layout,`Risk settings at ${width}px`).toEqual({
+            separateRows:true,clearLabels:true,aligned:true,fits:true
+        });
+    }
+}
+
 test("Private risk warnings use retained history and audited settings across restarts", async ({page}) => {
     const app = await provision();
     const api = app.url + "/api/";
@@ -43,7 +70,13 @@ test("Private risk warnings use retained history and audited settings across res
         await expect(page.locator("dialog")).toContainText("Earlier median");
         await button("Close").click();
         await button("Settings").click();
-        await page.getByLabel("TLS urgent (days)").fill("9");
+        await checkThresholdLayout(page);
+        const urgent = page.getByLabel("TLS urgent (days)");
+        await urgent.fill("30");
+        await button("Save risk thresholds").click();
+        await expect(page.locator(".risk-settings [role=alert]")).toHaveText(
+            "Set the urgent window below the warning window.");
+        await urgent.fill("9");
         await page.getByLabel("Consecutive slow checks").fill("2");
         await button("Save risk thresholds").click();
         await expect(page.locator("dialog")).not.toBeVisible();
