@@ -9,7 +9,8 @@ code { font:12px/1.5 Consolas,monospace; overflow-wrap:anywhere; color:#c6d6ef }
 .failure,.danger { color:var(--bad) }
 .link { padding:0; color:var(--accent); background:none; border:none; text-align:left }
 .link:hover { text-decoration:underline }
-aside { position:fixed; inset:0 auto 0 0; width:214px; background:var(--rail);
+#console { --sidebar-width:214px; padding-left:var(--sidebar-width) }
+aside { position:fixed; inset:0 auto 0 0; width:var(--sidebar-width); background:var(--rail);
     border-right:1px solid var(--edge); padding:22px 14px; display:flex; flex-direction:column; gap:30px }
 aside .brand { margin-left:6px; font-size:21px }
 nav,footer { display:grid; gap:5px }
@@ -21,7 +22,7 @@ nav svg { width:18px; height:18px; stroke:currentColor; stroke-width:1.55; strok
     fill:none; stroke-linecap:round }
 footer { margin-top:auto; padding:18px 8px 0; border-top:1px solid var(--edge); font-size:13px }
 footer #release { margin-bottom:14px }
-#workspace { margin-left:214px; padding:26px clamp(18px,3vw,54px) 48px; max-width:1920px }
+#workspace { margin-inline:auto; padding:26px clamp(18px,3vw,54px) 48px; max-width:1920px }
 header,.line,.actions,#filters,.axis,#status,#windows { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
 header,.tools,.axis { justify-content:space-between }
 #status { font-size:12px; margin-top:5px }
@@ -143,8 +144,9 @@ dialog .actions { margin:20px 0 10px }
 .editor textarea { resize:vertical }
 .editor button { flex:1 }
 @media(max-width:1120px) {
-    aside { width:175px; padding-inline:9px }
-    #workspace { margin-left:175px; padding-inline:18px }
+    #console { --sidebar-width:175px }
+    aside { padding-inline:9px }
+    #workspace { padding-inline:18px }
     .jobrow { grid-template-columns:1fr 70px 140px 110px 35px }
     .jobrow .marks { grid-row:2; grid-column:1/-1 }
     .jobrow.rowhead span:nth-child(4) { display:none }
@@ -152,6 +154,7 @@ dialog .actions { margin:20px 0 10px }
     .metrics strong { font-size:21px }
 }
 @media(max-width:900px) {
+    #console { padding-left:0 }
     aside { position:static; width:100%; gap:10px; padding:10px 16px; border:0; border-bottom:1px solid var(--edge) }
     aside .brand { margin:0; font-size:19px }
     footer { display:flex; align-items:center; padding:0; position:absolute; top:14px; right:14px; border:none }
@@ -160,7 +163,7 @@ dialog .actions { margin:20px 0 10px }
     footer button { padding:6px 10px; font-size:12px }
     nav { display:flex; justify-content:space-around }
     nav a { font-size:13px; padding:7px; gap:7px }
-    #workspace { margin:0; padding:18px 14px 30px }
+    #workspace { padding:18px 14px 30px }
     .runrow { gap:8px }
 }
 @media(max-width:700px) {
