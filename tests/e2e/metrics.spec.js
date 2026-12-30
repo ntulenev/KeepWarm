@@ -214,5 +214,17 @@ test("Durable metrics survive restart and follow shared retention", async ({page
         expect(text).not.toContain("hidden");
         const portals = await get("portals");
         expect(portals.reduce((count,row) => count + row.success,0)).toBe(107);
+
+        app.sql(`INSERT INTO keepwarm_metrics(event_id,job_id,revision,event_time,started,finished,
+            outcome,reason,duration_ms,recovery,name,description,method,safe_url,timeout_seconds,portal)
+            SELECT gen_random_uuid(),id,revision,now(),now(),now(),'cancelled','cancelled',0,false,
+                name,description,method,'https://fixture.invalid/',timeout_seconds,'Cancelled only'
+            FROM keepwarm_jobs WHERE id='${saved.id}'`);
+        const portal = "Cancelled only";
+        const query = "?" + new URLSearchParams({portal,window:"7d"});
+        const counts = {success:0,failed:0,skipped:0,cancelled:1,rate:null,average:null,p95:null};
+        expect(await get("portals"+query)).toEqual([{portal,...counts}]);
+        expect((await get("dashboard"+query)).totals).toMatchObject(counts);
+        expect((await mcp("weekly_summary",{portal})).totals).toMatchObject(counts);
     } finally { await app.stop(); }
 });

@@ -595,7 +595,7 @@ the first upcoming UTC start as `start`. A stale version or occurrence returns
 | GET /api/catalogue | Jobs, retained failure streaks and recent marks for the selected window and portal |
 | GET /api/runs | Last hour by default. Accepts `window`, `portal`, `jobId`, `from`, `to`, `outcome`, `trigger`, `code` and `cursor`. Add `includeSummary=true` for portal counts and coverage |
 | GET /api/runs.csv | Download filtered history as UTF-8 CSV using the same time and row filters |
-| GET /api/portals | Availability, counts, mean and p95 per portal with retained events in the selected window |
+| GET /api/portals | Availability, success, failure, skip and cancellation counts, mean and p95 per portal with retained events in the selected window |
 | GET /api/runs/{id} | Inspect a redacted run or skip |
 | GET /api/changes | Return up to 100 changes. Supply the returned `before` for older entries |
 | GET /api/settings/history?days=2 | Preview a reduction with `expected`, `cutoff` and `count` |
