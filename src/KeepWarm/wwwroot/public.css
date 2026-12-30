@@ -58,3 +58,4 @@
     background:repeating-linear-gradient(135deg,var(--muted) 0 2px,transparent 2px 5px);
     outline:1px solid var(--edge);
 }
+.maintenance-notice { color:var(--accent); margin:10px 0; overflow-wrap:anywhere; font-size:14px }

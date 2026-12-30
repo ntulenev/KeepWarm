@@ -83,4 +83,26 @@ public interface IPortalStore
     /// Request cancellation.
     /// </param>
     Task PublishAsync(DashboardPublication publication, AuditActor actor, CancellationToken token);
+
+    /// <summary>
+    /// Restores all portal recurrences including disabled rules.
+    /// </summary>
+    /// <param name="token">
+    /// Startup cancellation.
+    /// </param>
+    Task<ImmutableArray<MaintenanceSeries>> SeriesAsync(CancellationToken token);
+
+    /// <summary>
+    /// Persists and audits one revision-checked rule.
+    /// </summary>
+    /// <param name="series">
+    /// Replacement rule with its next revision.
+    /// </param>
+    /// <param name="actor">
+    /// Account responsible for the change.
+    /// </param>
+    /// <param name="token">
+    /// Storage cancellation.
+    /// </param>
+    Task SaveSeriesAsync(MaintenanceSeries series, AuditActor actor, CancellationToken token);
 }

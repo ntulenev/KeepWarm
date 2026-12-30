@@ -210,7 +210,7 @@ public sealed class StorageTests
         var opening = Event(job, now.AddDays(-2), 10, "http");
         var last = Event(job, now.AddHours(-2), 10, "http");
         await archive.AppendAsync([first, Event(job, now.AddDays(-3), 10), opening, last], token);
-        var reserved = await settings.ClaimAsync(token);
+        var reserved = await settings.ClaimAsync([], token);
         await settings.AcknowledgeAsync(reserved!.EventId, false, token);
         await using var digest = pool.DataSource.CreateCommand(
             "INSERT INTO keepwarm_digests VALUES ('weekly',now()-interval '3 days',false)");
@@ -232,7 +232,7 @@ public sealed class StorageTests
         var trimmed = await settings.AlertsAsync(token);
         Assert.Equal(0, trimmed.Pending);
         Assert.Equal(0, trimmed.Failed);
-        Assert.Null(await settings.ClaimAsync(token));
+        Assert.Null(await settings.ClaimAsync([], token));
         Assert.Null(Assert.Single((await archive.TimelineAsync(filter, token)).Active).Opening);
         _ = await archive.PurgeAsync(floor, token);
         var remaining = Assert.Single((await new Archive(pool).TimelineAsync(filter, token)).Active);
@@ -260,19 +260,19 @@ public sealed class StorageTests
         Assert.Equal(window, Assert.Single(await settings.WindowsAsync(token)));
         await settings.AlertsAsync(new(true, new(1)), AuditActor.System, token);
         await archive.AppendAsync([Event(job, now.AddSeconds(-3), 15, "http")], token);
-        Assert.Null(await settings.ClaimAsync(token));
+        Assert.Null(await settings.ClaimAsync([], token));
         await settings.WindowAsync(window.Portal, null, AuditActor.System, token);
         var failure = Event(job, now.AddSeconds(-2), 25, "http");
         await archive.AppendAsync([failure], token);
-        var notice = await settings.ClaimAsync(token);
+        var notice = await settings.ClaimAsync([], token);
         Assert.Equal(failure.Id, notice!.EventId);
         Assert.Equal("opened", notice.Kind.Value);
         var after = new PortalStore(pool);
-        Assert.Null(await after.ClaimAsync(token));
+        Assert.Null(await after.ClaimAsync([], token));
         await after.AcknowledgeAsync(notice.EventId, false, token);
         Assert.Equal(1, (await after.AlertsAsync(token)).Failed);
         await archive.AppendAsync([failure, Event(job, now.AddSeconds(-1), 12)], token);
-        var recovery = await after.ClaimAsync(token);
+        var recovery = await after.ClaimAsync([], token);
         Assert.Equal("recovered", recovery!.Kind.Value);
         var filter = new RunQuery(job.Id.Value, null, null, null, null, null, null, "Shop").Filter(now);
         var pending = await archive.IncidentsAsync(filter, token);
@@ -300,7 +300,7 @@ public sealed class StorageTests
         var empty = await archive.IncidentsAsync(filter with { Portal = new PortalName("Other") }, token);
         Assert.Equal(0, empty.Failures);
         Assert.Null(empty.LastFailure);
-        Assert.Null(await after.ClaimAsync(token));
+        Assert.Null(await after.ClaimAsync([], token));
     }
 
     [PostgresFact]
@@ -347,16 +347,17 @@ public sealed class StorageTests
 
         // The current DB window no longer describes the earlier completions.
         await archive.AppendAsync([muted], token);
-        Assert.Null(await settings.ClaimAsync(token));
+        Assert.Null(await settings.ClaimAsync([], token));
         await settings.WindowAsync(portal, next, AuditActor.System, token);
         await archive.AppendAsync([opened], token);
         await settings.WindowAsync(portal, null, AuditActor.System, token);
-        Assert.Equal(opened.Id, (await settings.ClaimAsync(token))!.EventId);
+        Assert.Null(await settings.ClaimAsync([portal], token));
+        Assert.Equal(opened.Id, (await settings.ClaimAsync([], token))!.EventId);
         await archive.AppendAsync([ignoredRecovery], token);
-        Assert.Null(await settings.ClaimAsync(token));
+        Assert.Null(await settings.ClaimAsync([], token));
         await archive.AppendAsync([recovered], token);
-        Assert.Equal(recovered.Id, (await settings.ClaimAsync(token))!.EventId);
-        Assert.Null(await settings.ClaimAsync(token));
+        Assert.Equal(recovered.Id, (await settings.ClaimAsync([], token))!.EventId);
+        Assert.Null(await settings.ClaimAsync([], token));
     }
 
     [PostgresFact]
@@ -435,16 +436,16 @@ public sealed class StorageTests
         Assert.Empty(await archive.RestoreAsync(cutoff, token));
         await archive.AppendAsync([Event(job, now.AddMinutes(-6), 5, "http"),
             Event(moved, now.AddMinutes(-5), 10, "http")], token);
-        Assert.Null(await settings.ClaimAsync(token));
+        Assert.Null(await settings.ClaimAsync([], token));
         var renamed = moved with { Revision = new(3), Spec = moved.Spec with { Name = new("Renamed") } };
         Assert.True(await storage.CommitAsync(loaded, renamed, AuditActor.System, new("edit"), token));
         Assert.Equal(2, Assert.Single(await storage.LoadAsync(token)).HealthSince.Value);
         _ = Assert.Single(Assert.Single(await archive.RestoreAsync(cutoff, token)).FailureTicks);
         var third = Event(renamed, now.AddMinutes(-3), 10, "http");
         await archive.AppendAsync([Event(renamed, now.AddMinutes(-4), 10, "http"), third], token);
-        Assert.Equal(third.Id, (await settings.ClaimAsync(token))!.EventId);
+        Assert.Equal(third.Id, (await settings.ClaimAsync([], token))!.EventId);
         await archive.AppendAsync([Event(job, now.AddMinutes(-2), 5)], token);
-        Assert.Null(await settings.ClaimAsync(token));
+        Assert.Null(await settings.ClaimAsync([], token));
         Assert.Equal(3, Assert.Single(await archive.RestoreAsync(cutoff, token)).FailureTicks.Length);
         var all = new RunQuery(null, null, null, null, null, null, null).Filter(now);
         Assert.Equal(7, (await archive.PageAsync(all, token)).Length);
@@ -541,6 +542,40 @@ public sealed class StorageTests
         Assert.False((await settings.PublicationAsync(token)).Enabled);
         var changes = await storage.ChangesAsync(null, token);
         Assert.Equal(["publication", "publication", "create"], changes.Select(c => c.Action.Value));
+        Assert.All(changes, c => Assert.Equal(actor, c.Actor));
+    }
+
+    [PostgresFact]
+    public async Task RecurringCalendarRejectsStaleWritesAndRestoresSkipAndAnnouncementsAsync()
+    {
+        await using var pool = await LocalDatabase.CreatePoolAsync();
+        var token = CancellationToken.None;
+        var storage = new Postgres(pool);
+        _ = await storage.LoadAsync(token);
+        var settings = new PortalStore(pool);
+        var actor = new AuditActor("admin:tester");
+        var first = new SeriesChange("Shop", "weekly", "22:30", "Europe/Berlin", 120, true,
+            ["Thursday", "Friday"], Announce: true).Parse();
+        await settings.SaveSeriesAsync(first, actor, token);
+        var time = DateTimeOffset.UnixEpoch;
+        var start = first.Upcoming(time)[0].Starts;
+        await settings.SaveSeriesAsync(first.SkipNext(time, start), actor, token);
+        _ = await Assert.ThrowsAsync<RejectedException>(() => settings.SaveSeriesAsync(first, actor, token));
+        await settings.WindowAsync(first.Portal, new(first.Portal, time, time.AddHours(1), true), actor, token);
+        var restarted = new PortalStore(pool);
+        var saved = Assert.Single(await restarted.SeriesAsync(token));
+        Assert.Equal(2, saved.Revision.Value);
+        Assert.True(saved.Announce);
+        Assert.True(saved.Enabled);
+        Assert.Equal(first.Zone.Id, saved.Zone.Id);
+        Assert.Equal(first.Start, saved.Start);
+        Assert.Equal(first.Duration, saved.Duration);
+        Assert.Equal<DayOfWeek>(first.Days, saved.Days);
+        Assert.Equal(start, saved.Skipped);
+        Assert.False(saved.Includes(start));
+        Assert.True(Assert.Single(await restarted.WindowsAsync(token)).Announce);
+        var changes = await storage.ChangesAsync(null, token);
+        Assert.Equal(["maintenance", "maintenance", "maintenance"], changes.Select(c => c.Action.Value));
         Assert.All(changes, c => Assert.Equal(actor, c.Actor));
     }
 

@@ -13,10 +13,13 @@ public interface INotificationOutbox
     /// <param name="token">
     /// Host cancellation.
     /// </param>
+    /// <param name="blocked">
+    /// Portals currently paused by a recurring rule.
+    /// </param>
     /// <returns>
     /// Transition or null.
     /// </returns>
-    Task<Notice?> ClaimAsync(CancellationToken token);
+    Task<Notice?> ClaimAsync(IReadOnlyList<PortalName> blocked, CancellationToken token);
 
     /// <summary>
     /// Records the disposition of a reserved notification.

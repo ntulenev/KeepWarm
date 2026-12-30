@@ -51,13 +51,16 @@ public sealed class PublicDashboard(IPortalSettings settings, IRegistryView regi
                 var jobs = Visible(snapshot, policy);
                 var now = clock.GetUtcNow();
                 var report = ReferenceEquals(policy, _policy) && _cached != null &&
-                    jobs.Length == _cached.Jobs.Length && now >= _cached.AsOf && now - _cached.AsOf < _lifetime
+                    Matches(snapshot, jobs) && now >= _cached.AsOf && now - _cached.AsOf < _lifetime
                     ? _cached : await BuildAsync(snapshot, policy, jobs, token);
+                var current = registry.Read();
                 if (ReferenceEquals(policy, settings.Publication) &&
-                    jobs.Length == Visible(registry.Read(), policy).Length)
+                    SameSelection(snapshot, jobs, current, Visible(current, policy)))
                 {
                     _cached = report;
                     _policy = policy;
+                    _calendar = snapshot.CalendarVersion;
+                    _sources = jobs.ToDictionary(j => j.Job.Id, j => j.Job.Revision);
                     return report;
                 }
             }
@@ -127,7 +130,25 @@ public sealed class PublicDashboard(IPortalSettings settings, IRegistryView regi
             chart[bucket.Hour] = bucket.Sample;
         }
 
-        return new(label.Name, label.Portal, health.State, total, [.. chart]);
+        var window = snapshot.NextWindow(job.Job.Spec.Portal, true);
+        return new(label.Name, label.Portal, health.State, total, [.. chart])
+        {
+            Maintenance = window == null ? null : new(window.Starts, window.Ends)
+        };
+    }
+
+    private bool Matches(Snapshot snapshot, JobView[] jobs) =>
+        snapshot.CalendarVersion == _calendar && _sources.Count == jobs.Length &&
+        jobs.All(j => _sources.TryGetValue(j.Job.Id, out var version) && j.Job.Revision == version);
+
+    private static bool SameSelection(Snapshot before, JobView[] jobs, Snapshot current, JobView[] live) =>
+        before.CalendarVersion == current.CalendarVersion && SameJobs(jobs, live);
+
+    private static bool SameJobs(JobView[] prior, JobView[] current)
+    {
+        return prior.Length == current.Length && prior.Zip(current)
+            .All(pair => pair.First.Job.Id == pair.Second.Job.Id &&
+                pair.First.Job.Revision == pair.Second.Job.Revision);
     }
 
     /// <inheritdoc/>
@@ -137,4 +158,6 @@ public sealed class PublicDashboard(IPortalSettings settings, IRegistryView regi
     private readonly SemaphoreSlim _refresh = new(1, 1);
     private DashboardPublication? _policy;
     private PublishedDashboard? _cached;
+    private long _calendar;
+    private Dictionary<JobId, Revision> _sources = [];
 }

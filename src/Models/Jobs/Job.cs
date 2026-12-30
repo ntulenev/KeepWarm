@@ -108,13 +108,22 @@ public sealed class Job
     /// <param name="skipped">
     /// Records a skipped slot.
     /// </param>
+    /// <param name="series">
+    /// Optional recurring suppression.
+    /// </param>
     /// <returns>
     /// Accepted work or null.
     /// </returns>
     public Attempt? Claim(DateTimeOffset now, bool available, bool manual,
-        DateTimeOffset oldest, Action<Run> skipped, Maintenance? maintenance = null)
+        DateTimeOffset oldest, Action<Run> skipped, Maintenance? maintenance = null,
+        MaintenanceSeries? series = null)
     {
         ArgumentNullException.ThrowIfNull(skipped);
+        bool Suppressed(DateTimeOffset instant)
+        {
+            return maintenance?.Includes(instant) == true || series?.Includes(instant) == true;
+        }
+
         DateTimeOffset? due = null;
         if (!manual)
         {
@@ -130,9 +139,9 @@ public sealed class Job
             for (var slot = due.Value - step; slot >= next && slot >= oldest; slot -= step)
             {
                 skipped(Run.Create(State.Job, new(Guid.NewGuid()), slot, null,
-                    maintenance?.Includes(slot) == true ? "maintenance" : "delayed"));
+                    Suppressed(slot) ? "maintenance" : "delayed"));
             }
-            if (maintenance != null && (maintenance.Includes(due.Value) || maintenance.Includes(now)))
+            if (Suppressed(due.Value) || Suppressed(now))
             {
                 skipped(Run.Create(State.Job, new(Guid.NewGuid()), due, null, "maintenance"));
                 return null;
@@ -168,11 +177,14 @@ public sealed class Job
     /// <param name="maintenance">
     /// Suppression window for the portal where the claim originated.
     /// </param>
+    /// <param name="series">
+    /// Optional repeating rule for the original portal.
+    /// </param>
     /// <returns>
     /// Newly completed record or null for a duplicate.
     /// </returns>
     public Run? Finish(RunId id, Result result, DateTimeOffset now,
-        Maintenance? maintenance = null)
+        Maintenance? maintenance = null, MaintenanceSeries? series = null)
     {
         ArgumentNullException.ThrowIfNull(result);
         if (State.Active is not { } active || id != active.Id)
@@ -184,8 +196,8 @@ public sealed class Job
         var recovered = current && State.Streak > 0 && result.Error == null;
         var run = active.Complete(now, result, recovered) with
         {
-            InMaintenance = maintenance != null && maintenance.Portal == active.Portal &&
-                maintenance.Includes(now)
+            InMaintenance = (maintenance != null && maintenance.Portal == active.Portal &&
+                maintenance.Includes(now)) || (series != null && series.Portal == active.Portal && series.Includes(now))
         };
         State = State with { Active = null };
         if (!current)

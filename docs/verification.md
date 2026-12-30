@@ -1,8 +1,22 @@
 # Release verification
 
 Run the [local release checks](../README.md#verification-and-release) from the repository root.
-Version 1.13.4 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
+Version 1.14.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
 All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
+
+## v1.14.0 release checks
+
+All 231 .NET tests, 17 client tests and eleven Chromium scenarios passed. Chromium
+exercised 208 of 243 bundle functions (85.60%). The Release build, full formatting
+check, client type checks, compiler probes and PowerShell cleanup checks passed.
+
+Tests covered clock changes in Europe/Berlin, midnight crossings, a long window
+spanning three local dates, manual calls, deferred alerts, and resuming on cadence.
+PostgreSQL tests checked stale revisions, skip persistence and audit entries.
+The phone-sized browser scenario checked previews, permissions, dashboard notices
+and restart. A separate test revoked an announcement during a report read.
+A metadata scan across seven published assemblies found 220 named types. Only the
+16-field job request draft reached the 15-field review threshold.
 
 ## v1.13.4 release checks
 
@@ -236,6 +250,7 @@ production assemblies. The local thresholds are 90% of lines and 85% of branches
 
 | Release | Production lines | Production branches | Skipped tests |
 | --- | ---: | ---: | ---: |
+| v1.14.0 | 4,719 / 4,931 (95.70%) | 2,860 / 3,227 (88.63%) | 0 |
 | v1.13.4 | 4,416 / 4,625 (95.48%) | 2,620 / 2,960 (88.51%) | 0 |
 | v1.13.3 | 4,335 / 4,544 (95.40%) | 2,604 / 2,940 (88.57%) | 0 |
 | v1.13.2 | 4,313 / 4,522 (95.38%) | 2,581 / 2,914 (88.57%) | 0 |
@@ -272,6 +287,18 @@ adapters in the instrumented test process.
 ## Reporting for 10 to 20 sites
 
 One scheduled check per site every ten minutes produces 1,008 events per site in seven days.
+
+For v1.14.0, the public dashboard served 40 concurrent reads with two metric queries
+in total at each load, including the case with only two of twenty sites published.
+The fixture used 10,080 and 20,160 events. Each row represents 40 warm reads on this
+machine. Timings include the HTTP round trip and can vary with other local work.
+
+| v1.14.0 | Metric SELECTs per read | 10 sites, median / p95 (ms) | 20 sites, median / p95 (ms) |
+| --- | ---: | ---: | ---: |
+| Dashboard | 2 | 27.69 / 59.06 | 45.65 / 58.87 |
+| Jobs | 1 | 9.76 / 15.73 | 28.21 / 32.71 |
+| Run history | 1 | 11.98 / 23.93 | 21.29 / 26.03 |
+| MCP weekly summary | 1 | 9.12 / 10.71 | 19.68 / 29.79 |
 
 For v1.13.0, a cold public report served 40 concurrent reads with **two metric queries
 in total** in each of three cases. We published all 10 sites, all 20 sites, then just 2 of

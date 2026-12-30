@@ -48,7 +48,7 @@ public sealed record WarmingStatus(PublicStatus State, HealthReason? Reason, Sch
             return new(new("paused"), null, evidence);
         }
 
-        if (snapshot.Windows.Any(w => w.Portal == spec.Portal && w.Includes(snapshot.Now)))
+        if (snapshot.Suppressed(spec.Portal, snapshot.Now))
         {
             return new(new("maintenance"), new("maintenance"), evidence);
         }

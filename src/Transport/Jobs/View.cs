@@ -393,8 +393,8 @@ public static class View
                     jobs = g.Count(),
                     enabled = g.Count(j => j.Job.Spec.Enabled),
                     failing = g.Count(j => j.Streak > 0),
-                    maintenance = snapshot.Windows.Where(w => w.Portal == g.Key && w.Ends > snapshot.Now)
-                        .Select(w => new { w.Starts, w.Ends, active = w.Includes(snapshot.Now) }).FirstOrDefault()
+                    maintenance = snapshot.NextWindow(g.Key) is { } w
+                        ? new { w.Starts, w.Ends, active = w.Includes(snapshot.Now) } : null
                 }),
             jobs = filter.VisibleJobs(snapshot).Select(j =>
                 Row(j, byJob[j.Job.Id])),

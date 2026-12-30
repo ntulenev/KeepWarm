@@ -98,7 +98,7 @@ Select at least one live job to publish. Removing the last approved job closes t
 The public feed at `/public/data` omits internal identifiers, URLs, descriptions, request and
 response data and diagnostics. Address-like labels containing `://` or `www.` get a generic
 suggestion and cannot be saved as public names. Visitors share a report for up to 15 seconds.
-A new selection invalidates cached reports immediately. Open pages refresh every 30 seconds
+Selection and calendar changes invalidate cached reports immediately. Open pages refresh every 30 seconds
 and clear their data on the next refresh after publication stops.
 
 **Upgrading from v1.12.x** preserves a published page by approving the jobs visible at upgrade
@@ -150,7 +150,7 @@ and network restrictions still apply. The guide remembers only the first visit f
 1. Select **7d** or **Custom**, then choose the portal. Check the coverage notice before interpreting a quiet period.
 2. Select a failed bar or open **Run history**. Filter by job, outcome, trigger or HTTP status.
 3. Open a run for its UTC timestamps and diagnostic. Open the job to check its failure streak, recent durations and next due time.
-4. Before planned work, open **Settings → Portal maintenance** and enter a duration. Scheduled slots are recorded as skips until the window ends.
+4. Before planned work, [schedule portal maintenance](#schedule-portal-maintenance). Scheduled slots are recorded as skips until the window ends.
 
 | Recent failures | Job details |
 | --- | --- |
@@ -300,6 +300,42 @@ Failed cleanup retries after one minute. Records exactly at the cutoff remain vi
   exclude destinations, request bodies, tokens and provider responses.
   Disabling the rule clears active incident state and unsent alerts.
 
+### Schedule portal maintenance
+
+Open **Settings → Portal maintenance** and choose a portal. Start immediately for a
+specified number of minutes, or choose **Schedule a one-off window** and enter UTC
+start and end times. **End maintenance** clears this one-off window.
+
+Under **Recurring maintenance**, choose daily or select weekdays. Enter the local
+start, an IANA zone such as `Europe/Berlin` or `UTC`, and 1–1,439 minutes. Select
+**Preview next five** to check the UTC instants before saving. A missing local
+time during a clock change is skipped. A repeated local time starts once, at the
+earlier instant. Durations measure elapsed time, including across midnight.
+
+[![Weekly maintenance preview with five upcoming UTC windows](docs/screenshots/maintenance.png)](docs/screenshots/maintenance.png)
+
+Each portal can have one recurring rule and one one-off window. Either can suppress
+scheduled calls. Manual calls remain available. **Skip next** omits the next start
+without changing later dates. Only one skip can be pending. Saving a replacement
+clears that skip. To pause a rule, clear **Enable schedule**, preview and save.
+
+An administrator can announce a planned window on the public dashboard. This is
+off by default. Only services already selected for publication can show times.
+The page shows the current or next announced window in UTC alongside each approved
+service name. The internal portal name, time zone and repeating pattern stay private.
+Use **Preview dashboard** to inspect the visitor view after saving.
+
+```mermaid
+flowchart TD
+    A[Scheduled slot] --> B{Portal in maintenance at due time or dispatch?}
+    B -->|Yes| C[Record maintenance skip]
+    B -->|No| D[Check worker availability]
+    E[Manual request] --> D
+    C --> F[Keep original cadence]
+    D --> G[Record result or capacity skip]
+    G --> F
+```
+
 ### Incident history
 
 ![Opening and recovery runs with webhook and SMTP results](docs/screenshots/incidents.png)
@@ -445,9 +481,9 @@ Point a Streamable HTTP MCP client supporting a static Authorization header at
 
 | Permission | MCP tools and REST access |
 | --- | --- |
-| read | `jobs` without an ID, `warming_status`, `weekly_summary`, `diagnose_failures`, `incident_summary`, `incident_timeline`, `history`, `changes` and corresponding redacted GET routes |
+| read | `jobs` without an ID, `warming_status`, `weekly_summary`, `diagnose_failures`, `incident_summary`, `incident_timeline`, `history`, `changes`, `maintenance` and corresponding redacted GET routes |
 | run | `command` with action `run`, including confirmed manual writes |
-| manage | `jobs` with a job ID for editable fields, and create, edit, pause, resume or remove commands. This includes enabling scheduled writes. |
+| manage | `jobs` with a job ID for editable fields, and create, edit, pause, resume or remove commands. This includes enabling scheduled writes. `maintenance_command` previews and saves private recurring rules and skips the next start. |
 | Read-only browser user | Redacted reads, including CSV and change records |
 | Browser administrator | All operations, including shared retention, maintenance and alerts |
 
@@ -488,6 +524,28 @@ writer lag and missing results.
 The command actions are `create`, `edit`, `pause`, `resume`, `run` and `remove`. Supply `id` and
 `revision` on existing jobs, a unique `key` on run, and a complete `draft` on create and edit.
 
+Use the `maintenance` MCP tool with an optional `portal` to read the calendar.
+For `maintenance_command` send `action` of `preview` or `save` with a `draft` like this
+example. The REST preview and save endpoints take the draft directly.
+
+```json
+{
+  "portal": "Shop",
+  "frequency": "weekly",
+  "days": ["Sunday"],
+  "localTime": "02:30",
+  "zone": "Europe/Berlin",
+  "durationMinutes": 45,
+  "enabled": true
+}
+```
+
+For daily schedules omit `days`. To edit, include the current `revision` from the saved
+rule. For `action` of `skip`, replace `draft` with `skip` containing `portal`, `revision` and
+the first upcoming UTC start as `start`. A stale version or occurrence returns
+`stale` (HTTP 412). Reload before retrying. Only a browser administrator can set
+`announce` to true. A rule saved privately replaces any previous announcement.
+
 | REST endpoint | Operation |
 | --- | --- |
 | GET or POST /api/configuration | Browser administrator only. Export or import a version 1 schedule file |
@@ -506,7 +564,11 @@ The command actions are `create`, `edit`, `pause`, `resume`, `run` and `remove`.
 | GET /api/changes | Return up to 100 changes. Supply the returned `before` for older entries |
 | GET /api/settings/history?days=2 | Preview a reduction with `expected`, `cutoff` and `count` |
 | PUT /api/settings/history | Send integer `days`, previous `expected` and `confirmed` after reviewing the reduction |
-| PUT /api/settings/maintenance | Send `portal` with `durationMinutes` from server time, or `ends` and optional `starts`. Omit both duration and end to clear |
+| GET /api/settings/maintenance | List one-off windows and recurring rules with their next five starts. Optional `portal` filter |
+| PUT /api/settings/maintenance | Administrator only. Send `portal` with `durationMinutes` from server time, or `ends` and optional `starts`. Omit both duration and end to clear |
+| POST /api/settings/maintenance/preview | Validate the proposed recurring rule and return projected UTC windows without saving |
+| PUT /api/settings/maintenance/series | Save a recurring rule. Omit `revision` for creation and send the current value for updates |
+| POST /api/settings/maintenance/skip | Send `portal`, current `revision` and `start` from the saved rule’s first upcoming window |
 | POST /api/settings/notifications/test | Admin session and CSRF only. Select one configured `channel` and set `confirmed` to true |
 | GET or PUT /api/settings/alerts | Read delivery state or set `enabled`, `threshold`, `daily`, `weekly` and `missed` |
 | GET or PUT /api/settings/dashboard | Administrator session only. GET returns publication version and job choices. PUT with CSRF accepts `published`, `version` and the complete `jobs` array of `{id,name,portal}` public listings. Omitting `jobs` keeps the approved selection. An empty array clears it while private |

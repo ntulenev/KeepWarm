@@ -161,6 +161,68 @@ public sealed class AgentReportTests
         Assert.Equal("forbidden", denied.GetProperty("code").GetString());
     }
 
+    [Fact]
+    public async Task MaintenanceCommandsShareTheRestCalendarAndEnforceAgentGrantsAsync()
+    {
+        using var host = new Portal();
+        using var manager = ControlTests.Agent(host);
+        using var reader = host.Browser();
+        reader.DefaultRequestHeaders.Authorization = new("Bearer", host.Reader);
+        const string path = "/api/settings/maintenance";
+        const string command = "maintenance_command";
+        var job = new
+        {
+            name = "Probe",
+            description = "Private",
+            url = "http://127.0.0.1/health",
+            method = "GET",
+            portal = "Shop",
+            intervalSeconds = 600,
+            timeoutSeconds = 5,
+            enabled = false
+        };
+        _ = (await manager.PostAsJsonAsync("/api/jobs", job)).EnsureSuccessStatusCode();
+        var draft = new { job.portal, localTime = "23:55", zone = "UTC", frequency = "daily", durationMinutes = 10, enabled = true };
+        var save = new { action = "save", draft };
+        var denied = await CallAsync(reader, command, save);
+        Assert.Equal("forbidden", denied.GetProperty("code").GetString());
+        var invalid = await CallAsync(manager, command, new { action = "skip", draft });
+        Assert.Equal("invalid_field", invalid.GetProperty("code").GetString());
+        var preview = await CallAsync(manager, command, save with { action = "preview" });
+        Assert.Equal(5, preview.GetProperty("upcoming").GetArrayLength());
+        var empty = await CallAsync(reader, "maintenance", new { job.portal });
+        Assert.Empty(empty.GetProperty("series").EnumerateArray());
+        Assert.True((await CallAsync(manager, command, save)).GetProperty("accepted").GetBoolean());
+        var duplicate = await CallAsync(manager, command, save);
+        Assert.Equal("stale", duplicate.GetProperty("code").GetString());
+        var current = await reader.GetFromJsonAsync<JsonElement>(path + "?portal=Shop");
+        var series = Assert.Single(current.GetProperty("series").EnumerateArray());
+        var start = series.GetProperty("upcoming")[0].GetProperty("starts").GetDateTimeOffset();
+        var skip = new { job.portal, start, revision = 1 };
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync(path + "/skip", skip)).StatusCode);
+        var accepted = await CallAsync(manager, command, new { action = "skip", skip });
+        Assert.True(accepted.GetProperty("accepted").GetBoolean());
+        Assert.Equal(HttpStatusCode.PreconditionFailed, (await manager.PostAsJsonAsync(path + "/skip", skip)).StatusCode);
+        var loaded = await CallAsync(reader, "maintenance", new { job.portal });
+        var updated = Assert.Single(loaded.GetProperty("series").EnumerateArray());
+        Assert.Equal(start, updated.GetProperty("skipped").GetDateTimeOffset());
+        Assert.Equal(2, updated.GetProperty("revision").GetInt64());
+        var hidden = new
+        {
+            job.portal,
+            draft.localTime,
+            draft.zone,
+            draft.frequency,
+            draft.durationMinutes,
+            draft.enabled,
+            revision = 2,
+            announce = true
+        };
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.PutAsJsonAsync(path + "/series", hidden)).StatusCode);
+        _ = (await manager.PostAsJsonAsync(path + "/preview", draft)).EnsureSuccessStatusCode();
+        _ = (await manager.PutAsJsonAsync(path + "/series", hidden with { announce = false })).EnsureSuccessStatusCode();
+    }
+
     private static Definition Seed(Portal host)
     {
         var job = new Definition(new(Guid.NewGuid()), new(1),

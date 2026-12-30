@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
 
@@ -84,7 +86,11 @@ public sealed class Registry : IRegistry
             var now = _clock.GetUtcNow();
             Prune(now);
             return new(_instance, _start, now, _heartbeat, _runs.Coverage,
-                _jobs.Read(), _runs.Read(), _windows.Read());
+                _jobs.Read(), _runs.Read(), _windows.Read())
+            {
+                Series = _windows.Series,
+                CalendarVersion = _windows.Version
+            };
         }
     }
 
@@ -119,7 +125,7 @@ public sealed class Registry : IRegistry
         }
 
         var attempt = job.Claim(now, _queue.Available, manual, _runs.Policy.Cutoff(now),
-            _runs.Append, _windows.Find(job.State.Job.Spec.Portal));
+            _runs.Append, _windows.Find(job.State.Job.Spec.Portal), _windows.Recurring(job.State.Job.Spec.Portal));
         if (attempt != null)
         {
             _queue.Accept(attempt);
@@ -146,7 +152,8 @@ public sealed class Registry : IRegistry
             var now = _clock.GetUtcNow();
             job.Expire(_runs.Policy.Cutoff(now));
             var window = _windows.Find(attempt.Job.Spec.Portal);
-            if (job.Finish(attempt.Id, result, now, window) is not { } run)
+            var series = _windows.Recurring(attempt.Job.Spec.Portal);
+            if (job.Finish(attempt.Id, result, now, window, series) is not { } run)
             {
                 return;
             }
@@ -215,6 +222,25 @@ public sealed class Registry : IRegistry
         lock (_gate)
         {
             _windows.Set(portal, window);
+        }
+    }
+
+    /// <inheritdoc/>
+    public void SetSeries(MaintenanceSeries series)
+    {
+        lock (_gate)
+        {
+            _windows.SetSeries(series);
+        }
+    }
+
+    /// <inheritdoc/>
+    public ImmutableArray<PortalName> ActiveSeries()
+    {
+        lock (_gate)
+        {
+            var now = _clock.GetUtcNow();
+            return [.. _windows.Series.Where(s => s.Includes(now)).Select(s => s.Portal)];
         }
     }
 

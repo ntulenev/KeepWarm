@@ -21,8 +21,11 @@ namespace KeepWarm.Hosting;
 /// <param name="clock">
 /// Source of time and deadlines.
 /// </param>
+/// <param name="calendar">
+/// Current recurring maintenance exclusions.
+/// </param>
 internal sealed class Notifier(INotificationOutbox archive, IDelivery channels,
-    IOptions<WebhookOptions> options, TimeProvider clock) : BackgroundService
+    IOptions<WebhookOptions> options, TimeProvider clock, IPortalRegistry calendar) : BackgroundService
 {
     /// <inheritdoc/>
     protected async override Task ExecuteAsync(CancellationToken stoppingToken)
@@ -36,7 +39,7 @@ internal sealed class Notifier(INotificationOutbox archive, IDelivery channels,
         {
             try
             {
-                if (await archive.ClaimAsync(stoppingToken) is { } notice)
+                if (await archive.ClaimAsync(calendar.ActiveSeries(), stoppingToken) is { } notice)
                 {
                     var sent = await SendAsync(notice, stoppingToken);
                     await archive.AcknowledgeAsync(notice.EventId, sent, stoppingToken);

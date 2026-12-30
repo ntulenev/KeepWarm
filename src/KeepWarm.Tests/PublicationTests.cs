@@ -101,6 +101,38 @@ public sealed class PublicationTests
         _ = Assert.Throws<InvalidFieldException>(() => new DashboardPublication(true, new(1), []));
     }
 
+    [Fact]
+    public async Task RevokingAnAnnouncementInvalidatesBothCachedAndPendingReportsAsync()
+    {
+        var clock = new Clock { Now = DateTimeOffset.UnixEpoch.AddDays(10) };
+        var registry = new Registry(clock, Options.Create(new Limits()));
+        var archive = new TestArchive(registry);
+        using var settings = new PortalSettings(registry, archive, Options.Create(new AlertDelivery()));
+        using var history = new History(registry, archive, clock);
+        var token = CancellationToken.None;
+        await history.InitializeAsync(token);
+        using var dashboard = new PublicDashboard(settings, registry, history, archive, clock);
+        var job = Job("Billing");
+        registry.Publish(job.Id, job);
+        var portal = job.Spec.Portal;
+        var actor = AuditActor.System;
+        await settings.PublishAsync(new(true, settings.Publication.Version, [PublicListing.Suggest(job)]), actor, token);
+        var window = new Maintenance(portal, clock.Now, clock.Now.AddHours(1), true);
+        registry.SetWindow(portal, window);
+        var announced = (await dashboard.ReadAsync(token))!.Jobs[0].Maintenance;
+        Assert.Equal(new MaintenanceNotice(window.Starts, window.Ends), announced);
+        registry.SetWindow(portal, new(portal, window.Starts, window.Ends));
+        Assert.Null((await dashboard.ReadAsync(token))!.Jobs[0].Maintenance);
+        registry.SetWindow(portal, window);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        archive.ReadAllowed = gate.Task;
+        var pending = dashboard.ReadAsync(token);
+        Assert.False(pending.IsCompleted);
+        registry.SetWindow(portal, null);
+        gate.SetResult();
+        Assert.Null((await pending)!.Jobs[0].Maintenance);
+    }
+
     [PostgresFact]
     public async Task UpgradeCapturesExistingVisibilityOnlyOnceAsync()
     {

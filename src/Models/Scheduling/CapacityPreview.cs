@@ -160,8 +160,7 @@ public sealed record CapacityPreview(int Workers, int Free, int StaggerSeconds,
         var interval = TimeSpan.FromSeconds(job.Job.Spec.Interval.Seconds);
         var due = next.AddTicks((tick - next).Ticks / interval.Ticks * interval.Ticks);
         return tick - due < TimeSpan.FromSeconds(1) &&
-            !snapshot.Windows.Any(w => w.Portal == job.Job.Spec.Portal &&
-                (w.Includes(due) || w.Includes(tick)));
+            !snapshot.Suppressed(job.Job.Spec.Portal, due) && !snapshot.Suppressed(job.Job.Spec.Portal, tick);
     }
 
     private const int HORIZON = 3;

@@ -10,6 +10,9 @@ namespace KeepWarm.InMemory;
 internal sealed class WindowCalendar : IWindowCalendar
 {
     /// <inheritdoc/>
+    public long Version { get; private set; }
+
+    /// <inheritdoc/>
     public ImmutableArray<Maintenance> Read() => [.. _windows.Values];
 
     /// <inheritdoc/>
@@ -23,6 +26,7 @@ internal sealed class WindowCalendar : IWindowCalendar
             throw new ArgumentException("Window belongs to a different portal.", nameof(window));
         }
 
+        Version++;
         if (window == null)
         {
             _ = _windows.Remove(portal);
@@ -33,5 +37,21 @@ internal sealed class WindowCalendar : IWindowCalendar
         }
     }
 
+    /// <inheritdoc/>
+    public ImmutableArray<MaintenanceSeries> Series { get; private set; } = [];
+
+    /// <inheritdoc/>
+    public MaintenanceSeries? Recurring(PortalName portal) => _series.GetValueOrDefault(portal);
+
+    /// <inheritdoc/>
+    public void SetSeries(MaintenanceSeries series)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        Version++;
+        _series[series.Portal] = series;
+        Series = [.. _series.Values];
+    }
+
+    private readonly Dictionary<PortalName, MaintenanceSeries> _series = [];
     private readonly Dictionary<PortalName, Maintenance> _windows = [];
 }

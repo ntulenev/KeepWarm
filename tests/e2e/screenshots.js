@@ -105,6 +105,18 @@ try {
     await page.getByLabel("Select all in Storefront").check();
     await page.getByRole("textbox",{name:"Public name",exact:true}).first().fill("Product search");
     await save("publication");
+    await page.setViewportSize({width:1440,height:1070});
+    await page.getByLabel("Maintenance portal").selectOption("Storefront");
+    await page.getByText(/^Recurring maintenance/).click();
+    await page.getByRole("combobox",{name:"Repeat",exact:true}).selectOption("weekly");
+    await page.getByLabel("Sunday",{exact:true}).check();
+    await page.getByLabel("IANA time zone").fill("Europe/Berlin");
+    await page.getByLabel("Local start").fill("03:30");
+    await page.getByRole("button",{name:"Preview next five"}).click();
+    await page.locator(".occurrences div").nth(4).waitFor();
+    await page.getByText("Portal maintenance",{exact:true}).evaluate(node =>
+        node.scrollIntoView({block:"start"}));
+    await save("maintenance");
     await page.setViewportSize({width:1440,height:900});
     await page.keyboard.press("Escape");
     await page.getByRole("link",{name:"Jobs",exact:true}).click();

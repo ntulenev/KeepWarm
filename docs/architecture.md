@@ -152,6 +152,23 @@ the operator label and an operational description in the same transaction. Sessi
 query values and request bodies stay out of the audit log. Schedule imports validate all
 destinations and names under the scheduler mutation lock, then commit paused jobs together.
 
+## Maintenance calendar
+
+`MaintenanceSeries` expands a local weekday and wall time only for the dates required.
+It checks every local date spanned by the elapsed duration, including short spring days.
+The server uses the same calculation for dispatch, completion, previews, capacity,
+missed-check classification and notification reservations. No separate timer opens or
+closes a window. An active one-off window and a recurring window can overlap.
+
+A replacement or skip commits with an expected revision and an audit row in one
+statement. The live calendar changes only after commit. A skip also compares the
+reviewed UTC start to the next start at acceptance. The host restores rules before
+dispatch. Disabled rules can still be previewed.
+
+Anonymous reports include an optional pair of UTC timestamps per approved job.
+Announcement is opt-in. Editing a window increments the calendar version. Cached and
+in-flight reports recheck this version and the selected job revisions before reuse.
+
 ## Public dashboard policy
 
 A publication binds approved job IDs to stable public service and portal labels.
@@ -167,6 +184,12 @@ used as the cache key. Reads recheck the policy and live membership after a data
 wait. The browser receives no schedule keys or target configuration.
 
 ## Ownership of live state
+
+When a type reaches 15–20 instance fields, review what changes together. Count
+auto-property storage as well as explicit fields. Trace who reads and mutates each
+group, which invariants span them, and which operations must stay atomic. A group
+with an independent lifecycle or policy can become a component. An external request
+format may need to stay flat for compatibility.
 
 One registry owns the scheduling lock. A claim, its worker reservation and the corresponding
 job state change under that same lock. The catalogue owns edit guards and fair rotation.

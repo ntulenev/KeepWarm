@@ -253,3 +253,12 @@ dialog.public-preview { background:var(--canvas); padding:0; width:100%; height:
     .preview-actions button { padding:8px; font-size:13px }
 }
 .active-incidents article { border-inline-start:3px solid var(--bad); padding-inline-start:14px }
+.maintenance-panel details { border-top:1px solid var(--edge); padding:12px 0 }
+.maintenance-panel summary { font-weight:600; cursor:pointer }
+.maintenance-panel p { color:var(--muted); line-height:1.55; font-size:14px; margin:12px 0 }
+.maintenance-panel label:not(.publication-choice) { display:grid; gap:5px; font-size:13px; min-width:0 }
+.maintenance-panel input:not([type=checkbox]),.maintenance-panel select { width:100%; min-width:0 }
+.maintenance-panel .actions[hidden] { display:none }
+.calendar-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr)); gap:12px; margin:16px 0 }
+.occurrences:not(:empty) { font-size:13px; line-height:1.8; padding:12px; border-left:3px solid var(--accent);
+    background:var(--canvas); font-variant-numeric:tabular-nums }

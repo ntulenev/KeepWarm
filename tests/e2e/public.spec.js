@@ -82,7 +82,7 @@ test("Publishing shares only scheduled health and disabling revokes the anonymou
         expect(report.incompleteHours).toHaveLength(24);
         expect(report.incompleteHours[0]).toBe(true);
         expect(report.jobs).toEqual([{name:"Card payments",portal:"Store",status:"paused",
-            uptime:66.67,chart:[...Array(22).fill(null),100,50]}]);
+            uptime:66.67,maintenance:null,chart:[...Array(22).fill(null),100,50]}]);
         for (const hidden of [job.id,"Checkout","Storefront","private job","example.test","token","Internal details","secret","GET","503"]) {
             expect(JSON.stringify(report.jobs)).not.toContain(hidden);
         }
