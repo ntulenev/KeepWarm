@@ -10,6 +10,7 @@ using KeepWarm.Security;
 
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 
 namespace KeepWarm.Hosting;
 
@@ -69,8 +70,8 @@ internal static class Composition
         _ = services.AddSingleton<IReceipts>(sp => sp.GetRequiredService<IPortalBackend>());
         _ = services.AddSingleton<IDelivery, Delivery>();
         _ = services.AddSingleton<IChannelDiagnostics>(sp => sp.GetRequiredService<IDelivery>());
-        _ = services.AddOptions<AlertDelivery>()
-            .Configure<IDelivery>((options, delivery) => options.Configured = delivery.Configured);
+        _ = services.AddSingleton(sp =>
+            Options.Create(new AlertDelivery { Configured = sp.GetRequiredService<IDelivery>().Configured }));
         _ = services.AddSingleton<IPortalSettings, PortalSettings>();
         _ = services.AddSingleton<IPublicDashboard, PublicDashboard>();
         _ = services.AddSingleton<IRegistry, Registry>();

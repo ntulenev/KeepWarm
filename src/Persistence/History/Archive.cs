@@ -202,14 +202,14 @@ public sealed class Archive : IArchive
             SELECT portal, {OUTCOMES}, {MEASUREMENTS} FROM keepwarm_metrics
             WHERE {where} GROUP BY portal ORDER BY portal
             """;
-        var totals = new Dictionary<PortalName, Statistics>();
+        var totals = ImmutableDictionary.CreateBuilder<PortalName, Statistics>();
         await using var reader = await command.ExecuteReaderAsync(token);
         while (await reader.ReadAsync(token))
         {
             totals.Add(new((string)reader["portal"]), ReadTotals(reader).Statistics);
         }
 
-        return totals;
+        return totals.ToImmutable();
     }
 
     /// <inheritdoc/>

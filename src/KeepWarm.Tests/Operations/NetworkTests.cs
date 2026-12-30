@@ -13,6 +13,33 @@ namespace KeepWarm.Tests;
 
 public sealed class NetworkTests
 {
+    [Fact]
+    public void PolicyRetainsAnIndependentSnapshotOfEveryRule()
+    {
+        var ranges = new[] { "10.42.0.0/16" };
+        var original = new Origin { Address = "http://10.42.0.5:8080/", Ranges = ranges };
+        var settings = new NetworkOptions
+        {
+            SelfHosts = ["SELF.example.test."],
+            Origins = [original]
+        };
+        var policy = new NetworkPolicy(Options.Create(settings));
+        var self = new Uri("https://self.example.test/");
+        var approved = new Uri("http://10.42.0.5:8080/");
+        var other = new Uri("http://10.43.0.5:8080/");
+        Assert.False(policy.Allows(self));
+        Assert.True(policy.Allows(approved));
+        settings.SelfHosts[0] = "changed.example.test";
+        Assert.False(policy.Allows(self));
+        ranges[0] = "10.43.0.0/16";
+        Assert.True(policy.Allows(approved));
+        original.Address = "http://10.43.0.5:8080";
+        Assert.False(policy.Allows(other));
+        settings.Origins[0] = new Origin { Address = "http://untrusted.example.test" };
+        Assert.True(policy.Allows(approved));
+        Assert.False(policy.Allows(new("http://untrusted.example.test/")));
+    }
+
     [Theory]
     [InlineData("http://public.example.test", false)]
     [InlineData("https://public.example.test", true)]

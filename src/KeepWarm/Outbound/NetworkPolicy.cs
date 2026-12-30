@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+using System.Collections.Immutable;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
@@ -19,7 +21,15 @@ internal sealed class NetworkPolicy : INetworkPolicy
     /// </param>
     public NetworkPolicy(IOptions<NetworkOptions> options)
     {
-        _options = options.Value;
+        ArgumentNullException.ThrowIfNull(options);
+        var settings = options.Value;
+        _selfHosts = settings.SelfHosts.Select(host => host.TrimEnd('.'))
+            .ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+        _origins = settings.Origins
+            .GroupBy(origin => origin.Address.TrimEnd('/'), StringComparer.OrdinalIgnoreCase)
+            .ToFrozenDictionary(group => group.Key,
+                group => group.First().Ranges.Select(IPNetwork.Parse).ToImmutableArray(),
+                StringComparer.OrdinalIgnoreCase);
         _local = [.. NetworkInterface.GetAllNetworkInterfaces()
             .SelectMany(n => n.GetIPProperties().UnicastAddresses)
             .Select(a => a.Address)];
@@ -32,8 +42,8 @@ internal sealed class NetworkPolicy : INetworkPolicy
         if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
             || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
             || host.Equals("metadata.google.internal", StringComparison.OrdinalIgnoreCase)
-            || _options.SelfHosts.Contains(host, StringComparer.OrdinalIgnoreCase)
-            || (address.Scheme != Uri.UriSchemeHttps && Rule(address) == null))
+            || _selfHosts.Contains(host)
+            || (address.Scheme != Uri.UriSchemeHttps && !_origins.ContainsKey(address.GetLeftPart(UriPartial.Authority))))
         {
             return false;
         }
@@ -70,10 +80,6 @@ internal sealed class NetworkPolicy : INetworkPolicy
         }
     }
 
-    private Origin? Rule(Uri uri) => _options.Origins.FirstOrDefault(origin =>
-        string.Equals(origin.Address.TrimEnd('/'), uri.GetLeftPart(UriPartial.Authority),
-            StringComparison.OrdinalIgnoreCase));
-
     private bool Approved(Uri uri, IPAddress ip)
     {
         if (ip.IsIPv4MappedToIPv6)
@@ -89,14 +95,16 @@ internal sealed class NetworkPolicy : INetworkPolicy
 
         if (_private.Any(range => range.Contains(ip)))
         {
-            return Rule(uri)?.Ranges.Any(range => IPNetwork.Parse(range).Contains(ip)) == true;
+            return _origins.TryGetValue(uri.GetLeftPart(UriPartial.Authority), out var ranges)
+                && ranges.Any(range => range.Contains(ip));
         }
 
         return ip.AddressFamily == AddressFamily.InterNetwork || _global.Contains(ip);
     }
 
     private readonly HashSet<IPAddress> _local;
-    private readonly NetworkOptions _options;
+    private readonly FrozenSet<string> _selfHosts;
+    private readonly FrozenDictionary<string, ImmutableArray<IPNetwork>> _origins;
     private static readonly IPNetwork _global = IPNetwork.Parse("2000::/3");
     private static readonly IPNetwork[] _private = [.. new[]
     {

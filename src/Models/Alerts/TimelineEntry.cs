@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace KeepWarm.Models;
 
 /// <summary>
@@ -47,4 +49,4 @@ public sealed record TimelineEntry(
     RunId? Opening,
     RunId? Failure,
     RunId? Recovery,
-    IReadOnlyList<ChannelResult> Channels);
+    ImmutableArray<ChannelResult> Channels);

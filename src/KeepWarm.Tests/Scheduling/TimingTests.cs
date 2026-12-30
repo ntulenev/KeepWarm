@@ -419,7 +419,12 @@ public sealed class TimingTests
         var portal = jobs[0].Spec.Portal;
         var maintenance = snapshot with { Windows = [new(portal, clock.Now, clock.Now.AddHours(1))] };
         Assert.Equal(0, CapacityPreview.Estimate(maintenance, limits, ids, null).Peak);
-        limits.StaggerSeconds = 20;
+        limits = limits with { StaggerSeconds = 20 };
+        registry = new Registry(clock, Options.Create(limits));
+        foreach (var item in snapshot.Jobs)
+        {
+            registry.Publish(item.Job.Id, item.Job);
+        }
         var spread = CapacityPreview.Estimate(snapshot, limits, ids, null);
         Assert.Equal(0, spread.Missed);
         Assert.Equal(1, spread.Peak);

@@ -30,3 +30,11 @@ KW011 | KeepWarm | Error | Named public results
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 KW012 | KeepWarm | Error | Typed business values
+
+## Release 1.11.4
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+KW013 | KeepWarm | Error | Immutable snapshots

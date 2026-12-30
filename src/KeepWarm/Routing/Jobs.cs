@@ -314,7 +314,7 @@ internal static class Jobs
             report.Opened,
             report.Recovered,
             report.Total,
-            truncated = report.Total > report.Items.Count,
+            truncated = report.Total > report.Items.Length,
             items = report.Items.Select(item => new
             {
                 key = item.Key.Value,

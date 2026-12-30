@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
 
@@ -41,7 +43,7 @@ public sealed class Postgres : IStorage
         await using var query = connection.CreateCommand();
         query.CommandText = "SELECT * FROM keepwarm_jobs ORDER BY id";
         await using var reader = await query.ExecuteReaderAsync(token);
-        var jobs = new List<Definition>();
+        var jobs = ImmutableArray.CreateBuilder<Definition>();
         while (await reader.ReadAsync(token))
         {
             jobs.Add(new(new((Guid)reader["id"]), new((long)reader["revision"]),
@@ -59,7 +61,7 @@ public sealed class Postgres : IStorage
                 FirstExpected = reader["first_expected"] is DateTime first ? new DateTimeOffset(first) : null
             });
         }
-        return jobs;
+        return jobs.ToImmutable();
     }
 
     /// <inheritdoc/>
@@ -160,7 +162,7 @@ public sealed class Postgres : IStorage
             """);
         _ = query.Parameters.AddWithValue("before", before?.Value ?? long.MaxValue);
         await using var reader = await query.ExecuteReaderAsync(token);
-        var changes = new List<AuditEntry>();
+        var changes = ImmutableArray.CreateBuilder<AuditEntry>();
         while (await reader.ReadAsync(token))
         {
             changes.Add(new(new((long)reader["sequence"]), new((DateTime)reader["changed"]),
@@ -169,7 +171,7 @@ public sealed class Postgres : IStorage
                 reader["revision"] is long version ? new Revision(version) : null, reader["detail"] as string));
         }
 
-        return changes;
+        return changes.ToImmutable();
     }
 
     private const string INSERT = """
