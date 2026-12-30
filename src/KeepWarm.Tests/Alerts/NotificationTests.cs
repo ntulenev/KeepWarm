@@ -75,7 +75,7 @@ public sealed class NotificationTests
         });
         using var host = new Portal();
         var services = host.Services;
-        var store = services.GetRequiredService<TestArchive>();
+        var store = services.GetRequiredService<ITestArchive>();
         var pipeline = services.GetRequiredService<IMetricPipeline>();
         await pipeline.CleanAsync(CancellationToken.None);
         using var watchdog = ActivatorUtilities.CreateInstance<Watchdog>(services,

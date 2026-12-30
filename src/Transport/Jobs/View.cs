@@ -316,7 +316,7 @@ public static class View
             snapshot.Now,
             filter.Period.From,
             filter.Period.To,
-            completeness,
+            completeness = CoverageResponse.From(completeness),
             completeness.Partial,
             slots = schedule == null ? null : new
             {
@@ -368,7 +368,7 @@ public static class View
             period.From,
             period.To,
             coverage = completeness.Start,
-            completeness,
+            completeness = CoverageResponse.From(completeness),
             completeness.Partial,
             history = new
             {

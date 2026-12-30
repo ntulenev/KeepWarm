@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 
-using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
 
 using Npgsql;
@@ -10,7 +9,7 @@ namespace KeepWarm.Persistence;
 /// <summary>
 /// Persists operational settings and the durable notification queue.
 /// </summary>
-public sealed class PortalStore : IPortalStore, INotificationOutbox, IReceipts
+public sealed class PortalStore : IPortalBackend
 {
     /// <summary>
     /// Accesses the shared connection pool.

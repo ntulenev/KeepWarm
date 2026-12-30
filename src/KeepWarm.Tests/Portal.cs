@@ -28,10 +28,10 @@ internal sealed class Portal : WebApplicationFactory<Program>
         {
             _ = services.AddSingleton<IStorage, TestStorage>();
             _ = services.AddSingleton<IReceipts, ReceiptLog>();
-            _ = services.AddSingleton<TestArchive>();
-            _ = services.AddSingleton<IArchive>(sp => sp.GetRequiredService<TestArchive>());
-            _ = services.AddSingleton<IPortalStore>(sp => sp.GetRequiredService<TestArchive>());
-            _ = services.AddSingleton<INotificationOutbox>(sp => sp.GetRequiredService<TestArchive>());
+            _ = services.AddSingleton<ITestArchive, TestArchive>();
+            _ = services.AddSingleton<IArchive>(sp => sp.GetRequiredService<ITestArchive>());
+            _ = services.AddSingleton<IPortalStore>(sp => sp.GetRequiredService<ITestArchive>());
+            _ = services.AddSingleton<INotificationOutbox>(sp => sp.GetRequiredService<ITestArchive>());
             _ = services.AddSingleton<IPolicy, FixturePolicy>();
             _ = services.AddSingleton<IConnector, FixturePolicy>();
         });

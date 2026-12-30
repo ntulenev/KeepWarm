@@ -61,12 +61,12 @@ internal static class Composition
         _ = services.AddSingleton(TimeProvider.System);
         _ = services.AddSingleton<IDatabasePool, DatabasePool>();
         _ = services.AddSingleton<IStorage, Postgres>();
-        _ = services.AddSingleton<PortalStore>();
-        _ = services.AddSingleton<IPortalStore>(sp => sp.GetRequiredService<PortalStore>());
-        _ = services.AddSingleton<INotificationOutbox>(sp => sp.GetRequiredService<PortalStore>());
+        _ = services.AddSingleton<IPortalBackend, PortalStore>();
+        _ = services.AddSingleton<IPortalStore>(sp => sp.GetRequiredService<IPortalBackend>());
+        _ = services.AddSingleton<INotificationOutbox>(sp => sp.GetRequiredService<IPortalBackend>());
         _ = services.AddOptions<MessagingOptions>().BindConfiguration("Messaging")
             .Validate(x => x.Valid(), "Check Telegram and SMTP channel configuration.").ValidateOnStart();
-        _ = services.AddSingleton<IReceipts>(sp => sp.GetRequiredService<PortalStore>());
+        _ = services.AddSingleton<IReceipts>(sp => sp.GetRequiredService<IPortalBackend>());
         _ = services.AddSingleton<IDelivery, Delivery>();
         _ = services.AddSingleton<IChannelDiagnostics>(sp => sp.GetRequiredService<IDelivery>());
         _ = services.AddOptions<AlertDelivery>()
@@ -76,9 +76,9 @@ internal static class Composition
         _ = services.AddSingleton<IRegistry, Registry>();
         _ = services.AddSingleton<ISchedules, Schedules>();
         _ = services.AddSingleton<IScheduler, Scheduler>();
-        _ = services.AddSingleton<NetworkPolicy>();
-        _ = services.AddSingleton<IPolicy>(sp => sp.GetRequiredService<NetworkPolicy>());
-        _ = services.AddSingleton<IConnector>(sp => sp.GetRequiredService<NetworkPolicy>());
+        _ = services.AddSingleton<INetworkPolicy, NetworkPolicy>();
+        _ = services.AddSingleton<IPolicy>(sp => sp.GetRequiredService<INetworkPolicy>());
+        _ = services.AddSingleton<IConnector>(sp => sp.GetRequiredService<INetworkPolicy>());
         _ = services.AddScoped<IExecutor, Executor>();
         _ = services.AddHttpClient(Executor.CLIENT, c => c.Timeout = Timeout.InfiniteTimeSpan)
             .RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(sp =>
@@ -92,9 +92,9 @@ internal static class Composition
                     ConnectCallback = sp.GetRequiredService<IConnector>().OpenAsync
                 });
         _ = services.AddSingleton<IArchive, Archive>();
-        _ = services.AddSingleton<History>();
-        _ = services.AddSingleton<IHistory>(sp => sp.GetRequiredService<History>());
-        _ = services.AddSingleton<IMetricPipeline>(sp => sp.GetRequiredService<History>());
+        _ = services.AddSingleton<IHistoryBackend, History>();
+        _ = services.AddSingleton<IHistory>(sp => sp.GetRequiredService<IHistoryBackend>());
+        _ = services.AddSingleton<IMetricPipeline>(sp => sp.GetRequiredService<IHistoryBackend>());
         _ = services.AddHostedService<MetricWriter>();
         _ = services.AddHostedService<HistoryCleanup>();
         _ = services.AddHostedService<Worker>();

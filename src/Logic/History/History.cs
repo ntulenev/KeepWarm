@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 
-using KeepWarm.Abstractions.Application;
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
 
@@ -9,7 +8,7 @@ namespace KeepWarm.Logic;
 /// <summary>
 /// Keeps metric I/O and cleanup off the scheduler lock.
 /// </summary>
-public sealed class History : IHistory, IMetricPipeline, IDisposable
+public sealed class History : IHistoryBackend, IDisposable
 {
     /// <summary>
     /// Connects the live event buffer to durable storage.

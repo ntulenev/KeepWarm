@@ -43,7 +43,7 @@ public sealed class PublicDashboardTests
         };
         _ = (await client.PostAsJsonAsync("/api/jobs", draft)).EnsureSuccessStatusCode();
         var job = Assert.Single(host.Services.GetRequiredService<ISchedules>().Read().Jobs).Job;
-        host.Services.GetRequiredService<TestArchive>().Buckets =
+        host.Services.GetRequiredService<ITestArchive>().Buckets =
             [new(job.Id, 0, new(0, 1)), new(job.Id, 23, new(3, 3))];
         var settings = host.Services.GetRequiredService<IPortalSettings>();
         await settings.PublishAsync(true, new("admin:operator"), CancellationToken.None);

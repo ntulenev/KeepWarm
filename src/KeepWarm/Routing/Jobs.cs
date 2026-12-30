@@ -309,7 +309,7 @@ internal static class Jobs
         {
             filter.Period.From,
             filter.Period.To,
-            completeness,
+            completeness = CoverageResponse.From(completeness),
             completeness.Partial,
             report.Opened,
             report.Recovered,
@@ -327,7 +327,7 @@ internal static class Jobs
                 opening = item.Opening?.Value,
                 failure = item.Failure?.Value,
                 recovery = item.Recovery?.Value,
-                item.Channels
+                channels = item.Channels.Select(ChannelResponse.From)
             })
         };
     }

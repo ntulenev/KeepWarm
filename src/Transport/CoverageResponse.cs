@@ -1,0 +1,45 @@
+using KeepWarm.Models;
+
+namespace KeepWarm.Transport;
+
+/// <summary>
+/// Describes the completeness of a reporting window.
+/// </summary>
+/// <param name="Start">
+/// First available instant.
+/// </param>
+/// <param name="Limited">
+/// Whether retention shortened the window.
+/// </param>
+/// <param name="Pending">
+/// Number of queued events.
+/// </param>
+/// <param name="Missing">
+/// Whether events are missing.
+/// </param>
+/// <param name="Delayed">
+/// Whether ingestion is delayed.
+/// </param>
+/// <param name="Partial">
+/// Whether any limitation applies.
+/// </param>
+public sealed record CoverageResponse(
+    DateTimeOffset Start,
+    bool Limited,
+    int Pending,
+    bool Missing,
+    bool Delayed,
+    bool Partial)
+{
+    /// <summary>
+    /// Selects the fields shared by HTTP and MCP clients.
+    /// </summary>
+    /// <param name="value">
+    /// Domain result.
+    /// </param>
+    public static CoverageResponse From(ReportCoverage value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return new(value.Start, value.Limited, value.Pending, value.Missing, value.Delayed, value.Partial);
+    }
+}
