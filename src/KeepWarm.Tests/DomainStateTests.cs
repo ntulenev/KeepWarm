@@ -10,7 +10,7 @@ public sealed class DomainStateTests
     public void IncompleteResponsesAndReversedCompletionsCannotSucceed()
     {
         _ = Assert.Throws<InvalidFieldException>(() => new Result(null, null, 1));
-        var active = Run.Create(Definition(), new(Guid.NewGuid()), null, _now);
+        var active = Run.Create(CreateDefinition(), new(Guid.NewGuid()), null, _now);
         _ = Assert.Throws<InvalidFieldException>(() =>
             active.Complete(_now.AddTicks(-1), new(200, null, 0)));
         Assert.Equal("failure", active.Complete(_now, new(null, "timeout", 1)).Outcome.Value);
@@ -41,7 +41,7 @@ public sealed class DomainStateTests
     [Fact]
     public void VersionBoundsAndRestoredHealthMustDescribeTheSameTarget()
     {
-        var current = Definition();
+        var current = CreateDefinition();
         var later = new Definition(current.Id, new(2), current.Spec with
         {
             Target = new("https://other.invalid/")
@@ -77,7 +77,29 @@ public sealed class DomainStateTests
         Assert.False(Rule(TimeZoneInfo.Utc, _now).Includes(_now));
     }
 
-    private static Definition Definition() => new(new(Guid.NewGuid()), new(1),
+    [Fact]
+    public void SuccessorPreservesMetadataOnlyEditsAndResetsChangedTargets()
+    {
+        var original = CreateDefinition().Spec;
+        var created = Definition.Schedule(null, original, _now, [], 0);
+        var view = new Job(created, _now).State;
+        var later = _now.AddSeconds(5);
+        var renamed = Definition.Schedule(view,
+            original with { Name = new("Changed") }, later, [view], 0);
+        Assert.Equal(created.FirstExpected, renamed.FirstExpected);
+        Assert.Equal(created.HealthSince, renamed.HealthSince);
+        Assert.Null(renamed.InitialDue);
+        var changed = Definition.Schedule(view,
+            original with { Target = new("https://changed.invalid/") }, later, [view], 0);
+        Assert.Equal(changed.Revision, changed.HealthSince);
+        Assert.Equal(changed.Revision, changed.CadenceSince);
+        Assert.Equal(later.AddSeconds(original.Interval.Seconds), changed.InitialDue);
+        Assert.False(Assert.Single(SchedulePolicy.Import([], 1, [original])).Spec.Enabled);
+        _ = Assert.Throws<InvalidFieldException>(() =>
+            SchedulePolicy.Import([view], 2, [original with { Name = new("TEST") }]));
+    }
+
+    private static Definition CreateDefinition() => new(new(Guid.NewGuid()), new(1),
         new(new("Test"), new("Sample"), new("https://example.test/"), new(600),
             new(10), true, new("GET", null, null)));
 

@@ -111,9 +111,9 @@ public sealed record CapacityPreview(int Workers, int Free, int StaggerSeconds,
         var selected = new HashSet<JobId>();
         if (ids.Count == 0 && draft != null)
         {
-            var created = new Definition(new(Guid.NewGuid()), new(1), draft with { Enabled = true });
-            var anchor = Anchor(created, snapshot.Now, jobs.Values, limits.StaggerSeconds);
-            jobs.Add(created.Id, new Job(created, anchor).State);
+            var created = Definition.Schedule(null, draft with { Enabled = true },
+                snapshot.Now, jobs.Values, limits.StaggerSeconds);
+            jobs.Add(created.Id, new Job(created, snapshot.Now, created.InitialDue).State);
             _ = selected.Add(created.Id);
         }
 
@@ -126,9 +126,9 @@ public sealed record CapacityPreview(int Workers, int Free, int StaggerSeconds,
             }
 
             var spec = (draft ?? current.Job.Spec) with { Enabled = true };
-            var updated = new Definition(id, new(current.Job.Revision.Value + 1), spec);
-            var anchor = Anchor(updated, snapshot.Now, jobs.Values, limits.StaggerSeconds);
-            jobs[id] = current with { Next = Job.NextDue(current, updated, anchor), Job = updated };
+            var updated = Definition.Schedule(current, spec, snapshot.Now,
+                jobs.Values, limits.StaggerSeconds);
+            jobs[id] = current with { Next = updated.InitialDue ?? current.Next, Job = updated };
         }
 
         var free = Math.Max(0, limits.Workers - snapshot.Jobs.Count(j => j.Active != null));
