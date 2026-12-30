@@ -15,7 +15,8 @@ namespace KeepWarm.Logic;
 /// <param name="clock">
 /// Clock for retries, shutdown and lag.
 /// </param>
-public sealed class HistoryDrain(IPendingMetrics registry, IArchive archive, TimeProvider clock) : IHistoryDrain
+internal sealed class HistoryDrain(IPendingMetrics registry, IArchive archive,
+    TimeProvider clock) : IHistoryDrain
 {
     /// <inheritdoc/>
     public async Task RestoreAsync(DateTimeOffset cutoff, CancellationToken token)

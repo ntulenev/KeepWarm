@@ -1,8 +1,19 @@
 # Release verification
 
 Run the [local release checks](../README.md#verification-and-release) from the repository root.
-Version 1.14.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
+Version 1.14.1 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
 All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
+
+## v1.14.1 release checks
+
+All 233 .NET tests, 17 client tests and eleven Chromium scenarios passed. Chromium
+exercised 209 of 243 bundle functions (86.01%). The Release build, full formatting
+check, client type checks, compiler probes and PowerShell cleanup checks passed.
+
+The host composition test queued one run, observed it through the reporting interface,
+and confirmed a single archive write and an empty queue after shutdown. The published
+Logic assembly exposes one public History constructor. Both drain types are internal.
+The REST and MCP contracts are unchanged.
 
 ## v1.14.0 release checks
 
@@ -250,6 +261,7 @@ production assemblies. The local thresholds are 90% of lines and 85% of branches
 
 | Release | Production lines | Production branches | Skipped tests |
 | --- | ---: | ---: | ---: |
+| v1.14.1 | 4,721 / 4,933 (95.70%) | 2,864 / 3,231 (88.64%) | 0 |
 | v1.14.0 | 4,719 / 4,931 (95.70%) | 2,860 / 3,227 (88.63%) | 0 |
 | v1.13.4 | 4,416 / 4,625 (95.48%) | 2,620 / 2,960 (88.51%) | 0 |
 | v1.13.3 | 4,335 / 4,544 (95.40%) | 2,604 / 2,940 (88.57%) | 0 |
