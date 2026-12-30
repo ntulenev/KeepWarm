@@ -245,7 +245,8 @@ public sealed class Schedules : ISchedules, IDisposable
                 throw new RejectedException(RejectionCode.Conflict);
             }
 
-            _registry.Publish(next?.Id ?? prior!.Id, next);
+            var firstDue = next != null && next.CadenceSince == next.Revision ? next.FirstExpected : null;
+            _registry.Publish(next?.Id ?? prior!.Id, next, firstDue);
         }
         finally
         {

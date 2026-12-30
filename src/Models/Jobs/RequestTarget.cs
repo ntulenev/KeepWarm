@@ -13,7 +13,22 @@ public sealed record RequestTarget
     /// </param>
     public RequestTarget(string? url)
     {
-        if (string.IsNullOrWhiteSpace(url) || url.Length > MAX_LENGTH
+        Address = Parse(url, MAX_LENGTH);
+        Display = new RedactedUrl(Address);
+    }
+
+    /// <summary>
+    /// Checks an input or its escaped representation against its own size limit.
+    /// </summary>
+    /// <param name="url">
+    /// Address to validate.
+    /// </param>
+    /// <param name="limit">
+    /// Maximum length of this representation.
+    /// </param>
+    internal static Uri Parse(string? url, int limit)
+    {
+        if (string.IsNullOrWhiteSpace(url) || url.Length > limit
             || !Uri.TryCreate(url, UriKind.Absolute, out var uri)
             || uri.Scheme is not ("http" or "https") || uri.Host.Length == 0
             || uri.Port == 0 || !uri.IsWellFormedOriginalString()
@@ -23,7 +38,7 @@ public sealed record RequestTarget
             throw new InvalidFieldException("url", "Use an absolute HTTP(S) URL without credentials or fragments.");
         }
 
-        Address = uri;
+        return uri;
     }
 
     /// <summary>
@@ -34,8 +49,16 @@ public sealed record RequestTarget
     /// <summary>
     /// Display destination without query data.
     /// </summary>
-    public string Safe => Address.GetLeftPart(UriPartial.Path);
+    public string Safe => Display.Value;
 
-    private const int MAX_LENGTH = 2048;
+    /// <summary>
+    /// Canonical query-free address shared by claims and skips.
+    /// </summary>
+    internal RedactedUrl Display { get; }
+
+    /// <summary>
+    /// Maximum URL length before escaping.
+    /// </summary>
+    internal const int MAX_LENGTH = 2048;
     private const int AUTHORITY = 2;
 }

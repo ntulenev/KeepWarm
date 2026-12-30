@@ -163,7 +163,7 @@ public sealed record Run(
         ArgumentNullException.ThrowIfNull(job);
         var spec = job.Spec;
         return new(id, job.Id, job.Revision, spec.Name, spec.Description,
-            spec.Payload.Method, new(spec.Target.Safe), spec.Timeout, due, start, null,
+            spec.Payload.Method, spec.Target.Display, spec.Timeout, due, start, null,
             null, skip == null ? null : new(skip), false, spec.Portal);
     }
 }

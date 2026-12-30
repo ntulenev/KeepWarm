@@ -24,7 +24,10 @@ public interface IRegistry
     /// <param name="value">
     /// Committed definition or null.
     /// </param>
-    void Publish(JobId id, Definition? value);
+    /// <param name="firstDue">
+    /// Committed first slot for a new cadence. Omit on reload.
+    /// </param>
+    void Publish(JobId id, Definition? value, DateTimeOffset? firstDue = null);
 
     /// <summary>
     /// Suspends or resumes claims for one schedule during a persistent mutation.

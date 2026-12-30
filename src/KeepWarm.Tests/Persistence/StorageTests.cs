@@ -12,6 +12,27 @@ namespace KeepWarm.Tests;
 public sealed class StorageTests
 {
     [PostgresFact]
+    public async Task EscapedHistoryAddressSurvivesReloadWithoutQueryAsync()
+    {
+        await using var pool = await LocalDatabase.CreatePoolAsync();
+        var storage = new Postgres(pool);
+        var token = CancellationToken.None;
+        _ = await storage.LoadAsync(token);
+        var job = Definition();
+        var target = new RequestTarget("https://example.test/" + new string('界', 2000) + "?query");
+        job = job with { Spec = job.Spec with { Target = target } };
+        Assert.True(await storage.CommitAsync(null, job, AuditActor.System, new("create"), token));
+        var restored = Assert.Single(await storage.LoadAsync(token));
+        var archive = new Archive(pool);
+        var end = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        await archive.AppendAsync([Event(restored, end.AddMinutes(-1), 5)], token);
+        var query = new RunQuery(job.Id.Value, null, end, null, null, null, null);
+        var run = Assert.Single(await archive.PageAsync(query.Filter(end), token));
+        Assert.Equal(target.Safe, run.Url.Value);
+        Assert.DoesNotContain("query", run.Url.Value);
+    }
+
+    [PostgresFact]
     public async Task OnlyCommittedVersionsProduceAuditEntriesAsync()
     {
         await using var pool = await LocalDatabase.CreatePoolAsync();
