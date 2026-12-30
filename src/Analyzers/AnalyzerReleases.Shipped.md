@@ -38,3 +38,12 @@ KW012 | KeepWarm | Error | Typed business values
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 KW013 | KeepWarm | Error | Immutable snapshots
+
+## Release 1.11.5
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+KW014 | KeepWarm | Error | Domain dependencies
+KW015 | KeepWarm | Error | Deterministic time

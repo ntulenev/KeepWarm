@@ -39,8 +39,8 @@ internal sealed class Executor : IExecutor
         var start = _clock.GetTimestamp();
         var spec = attempt.Job.Spec;
         var checks = spec.Checks;
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
-        cts.CancelAfter(TimeSpan.FromSeconds(spec.Timeout.Seconds));
+        using var timer = new CancellationTokenSource(TimeSpan.FromSeconds(spec.Timeout.Seconds), _clock);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(token, timer.Token);
         var retries = 0;
         int? code = null;
         string? failure;

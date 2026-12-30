@@ -93,6 +93,10 @@ internal sealed class Probe : System.IDisposable
     /// </param>
     public static int Read(int value) => value;
 
+    private static DateTimeOffset Stamp(TimeProvider clock) => clock.GetUtcNow();
+    private static Task PauseAsync(TimeProvider clock, CancellationToken token) =>
+        Task.Delay(TimeSpan.FromSeconds(1), clock, token);
+
     private static (int Value, bool Valid) Inspect(int value) => (value, true);
 
     /// <inheritdoc/>
@@ -149,6 +153,11 @@ internal sealed record NestedSnapshot(string JobName, string[] Login); // expect
 internal sealed class Mutation // expect KW006
 {
     public int Count { get; set; } // expect KW013
+    public System.Text.Json.JsonDocument Json { get; } = null!; // expect KW014
+    public System.Net.Http.HttpClient Client { get; } = null!; // expect KW014
+    public IServiceProvider Services { get; } = null!; // expect KW014
+    public Microsoft.Extensions.Configuration.IConfiguration Options { get; } = null!; // expect KW014
+    public Npgsql.NpgsqlConnection Connection { get; } = null!; // expect KW014
     public JobId[] Ids { get; init; } = []; // expect KW013
     public System.Collections.Immutable.ImmutableArray<List<JobId>> Groups { get; init; } // expect KW013
 }
@@ -156,7 +165,7 @@ internal sealed class Outer
 {
     private sealed class Inner {} // expect KW006
 }
-'@ @('KW006','KW012','KW013')
+'@ @('KW006','KW012','KW013','KW014')
 Test-RuleProbe 'KeepWarm.Tests' @'
 using System.Collections.Immutable;
 using KeepWarm.Models;
@@ -201,8 +210,17 @@ internal sealed class Probe
         _ = app.Services.GetRequiredService<Access>(); // expect KW010
     }
     private sealed class Nested {}
+    private static void UndeclaredTime(CancellationTokenSource cancellation)
+    {
+        _ = DateTimeOffset.UtcNow; // expect KW015
+        _ = DateTime.Now; // expect KW015
+        _ = Task.Delay(TimeSpan.Zero); // expect KW015
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1)); // expect KW015
+        using var timeout = new CancellationTokenSource(TimeSpan.Zero); // expect KW015
+        cancellation.CancelAfter(TimeSpan.Zero); // expect KW015
+    }
 }
-'@ @('KW001','KW002','KW003','KW004','KW005','KW006','KW007','KW008','KW009','KW010','KW011')
+'@ @('KW001','KW002','KW003','KW004','KW005','KW006','KW007','KW008','KW009','KW010','KW011','KW015')
 
 Test-RuleProbe 'KeepWarm.Tests' @'
 using KeepWarm.Abstractions.Application;

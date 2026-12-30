@@ -88,7 +88,7 @@ public sealed class History : IHistoryBackend, IDisposable
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            using var grace = new CancellationTokenSource(_shutdown);
+            using var grace = new CancellationTokenSource(_shutdown, _clock);
             while (!grace.IsCancellationRequested)
             {
                 Fill(batch, batchSize);
@@ -112,7 +112,7 @@ public sealed class History : IHistoryBackend, IDisposable
                     {
                         try
                         {
-                            await Task.Delay(_retry, grace.Token);
+                            await Task.Delay(_retry, _clock, grace.Token);
                         }
                         catch (OperationCanceledException) when (grace.IsCancellationRequested)
                         {
@@ -248,8 +248,8 @@ public sealed class History : IHistoryBackend, IDisposable
     /// <inheritdoc/>
     public async Task<bool> AvailableAsync(CancellationToken token)
     {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(_probe);
+        using var timer = new CancellationTokenSource(_probe, _clock);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token, timer.Token);
         try
         {
             await _archive.ProbeAsync(limit.Token);

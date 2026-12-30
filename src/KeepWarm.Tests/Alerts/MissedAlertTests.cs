@@ -34,7 +34,7 @@ public sealed class MissedAlertTests
         await history.InitializeAsync(token);
         using var target = new ChannelFixture();
         var webhook = new WebhookOptions { Endpoint = new Uri("https://hook.example.test/") };
-        var channels = new Delivery(target, Options.Create(webhook), Options.Create(new MessagingOptions()), settings);
+        var channels = new Delivery(target, Options.Create(webhook), Options.Create(new MessagingOptions()), settings, TimeProvider.System);
         using var worker = new MissedAlerts(service, history, queue, channels, TimeProvider.System);
         await worker.InspectAsync(token);
         await settings.AlertsAsync(new(true, new(1), Missed: true), AuditActor.System, token);

@@ -23,8 +23,11 @@ namespace KeepWarm.Outbound;
 /// <param name="receipts">
 /// Durable channel reservations.
 /// </param>
+/// <param name="clock">
+/// Source of time and deadlines.
+/// </param>
 internal sealed class Delivery(IHttpClientFactory clients, IOptions<WebhookOptions> webhook,
-    IOptions<MessagingOptions> messaging, IReceipts receipts) : IDelivery
+    IOptions<MessagingOptions> messaging, IReceipts receipts, TimeProvider clock) : IDelivery
 {
     /// <inheritdoc/>
     public bool Configured => Channels.Count != 0;
@@ -45,7 +48,7 @@ internal sealed class Delivery(IHttpClientFactory clients, IOptions<WebhookOptio
             throw new InvalidFieldException("channel", "Choose a configured channel.");
         }
 
-        var item = new DeliveryEvent(new(Guid.NewGuid().ToString()), DeliveryKind.Test, DateTimeOffset.UtcNow);
+        var item = new DeliveryEvent(new(Guid.NewGuid().ToString()), DeliveryKind.Test, clock.GetUtcNow());
         await receipts.ReserveAsync(item, [channel], token);
         const string message = "KeepWarm channel test. No incident or job was changed.";
         return await DeliverAsync(channel, item.Key, message,
@@ -70,8 +73,8 @@ internal sealed class Delivery(IHttpClientFactory clients, IOptions<WebhookOptio
         object payload, CancellationToken token)
     {
         var settings = messaging.Value;
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(_deadline);
+        using var timer = new CancellationTokenSource(_deadline, clock);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token, timer.Token);
         DeliveryOutcome outcome;
         try
         {

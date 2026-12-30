@@ -9,6 +9,7 @@ internal sealed class ReceiptLog : IReceipts
 {
     public Task ReserveAsync(DeliveryEvent item, IReadOnlyList<DeliveryChannel> channels, CancellationToken token)
     {
+        Reserved = item;
         foreach (var channel in channels)
         {
             Outcomes[channel] = DeliveryOutcome.Unknown;
@@ -22,6 +23,8 @@ internal sealed class ReceiptLog : IReceipts
         Outcomes[channel] = outcome;
         return Task.CompletedTask;
     }
+
+    public DeliveryEvent? Reserved { get; private set; }
 
     public ConcurrentDictionary<DeliveryChannel, DeliveryOutcome> Outcomes { get; } = new();
 }
