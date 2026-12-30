@@ -61,6 +61,15 @@ header,.tools,.axis { justify-content:space-between }
 .plot:before,.plot:after { position:absolute; inset:33% 0 auto; content:""; border-top:1px dashed #28364c88; pointer-events:none }
 .plot:after { top:66% }
 .plot button { flex:1; padding:0; border:0; background:none; border-radius:0; z-index:1 }
+.plot button.interrupted {
+    background:repeating-linear-gradient(135deg,#ffab5436 0 3px,transparent 3px 7px);
+    border-top:3px solid var(--accent);
+}
+.monitoring { display:flex; flex-wrap:wrap; align-items:baseline; gap:5px 16px; padding:12px 0 0; font-size:13px }
+.monitoring details { max-width:100%; overflow-wrap:anywhere }
+.monitoring details[open] { flex-basis:100% }
+.monitoring summary { color:var(--accent); cursor:pointer }
+.monitoring details div { font-variant-numeric:tabular-nums; margin-top:4px }
 .plot svg { display:block; height:100%; width:100% }
 .plot button:hover { background:#28364c99 }
 .quiet { position:absolute; inset:50% auto auto 50%; transform:translate(-50%,-50%); white-space:nowrap }

@@ -52,7 +52,7 @@ public sealed class TimingTests
                 Run.Create(job, new(Guid.NewGuid()), cutoff, null, "capacity")
             ]
         };
-        using var history = new Logic.History(store, archive, clock);
+        using var history = new Logic.History(store, archive, clock, archive);
         await history.InitializeAsync(CancellationToken.None);
         var preview = await history.PreviewAsync(new(2), CancellationToken.None);
         Assert.Equal(new RetentionPreview(1, cutoff), preview);
@@ -64,7 +64,8 @@ public sealed class TimingTests
     {
         var clock = new Clock { Now = DateTimeOffset.UnixEpoch.AddDays(10) };
         var store = Create(clock);
-        using var history = new Logic.History(store, new TestArchive(store), clock);
+        var archive = new TestArchive(store);
+        using var history = new Logic.History(store, archive, clock, archive);
         await history.InitializeAsync(CancellationToken.None);
         var cancellation = CancellationToken.None;
         var preview = await history.PreviewAsync(new(2), cancellation);
@@ -133,7 +134,7 @@ public sealed class TimingTests
         var store = Create(clock);
         var job = Add(store);
         var archive = new TestArchive(store) { Offline = true };
-        using var history = new Logic.History(store, archive, clock);
+        using var history = new Logic.History(store, archive, clock, archive);
         await history.InitializeAsync(CancellationToken.None);
         var attempt = store.Dispatch(job.Id)!;
         store.Finish(attempt, new(503, "http", 12));

@@ -30,7 +30,7 @@ public sealed class MissedAlertTests
         using var host = new Portal();
         var service = host.Services.GetRequiredService<ISchedules>();
         var registry = host.Services.GetRequiredService<IRegistry>();
-        using var history = new History(registry, archive, TimeProvider.System);
+        using var history = new History(registry, archive, TimeProvider.System, new Monitoring(new MonitoringStore(pool)));
         await history.InitializeAsync(token);
         using var target = new ChannelFixture();
         var webhook = new WebhookOptions { Endpoint = new Uri("https://hook.example.test/") };

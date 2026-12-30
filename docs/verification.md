@@ -1,8 +1,33 @@
 # Release verification
 
 Run the [local release checks](../README.md#verification-and-release) from the repository root.
-Version 1.15.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
+Version 1.16.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
 All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
+
+## v1.16.0 release checks
+
+The Release build, formatting, client type checks, Roslyn probes and PowerShell
+cleanup checks passed. The local suite passed 256 .NET tests including PostgreSQL
+integration tests, 17 client tests and 13 Chromium scenarios.
+
+- **v1.15.1** restored a database with a historical start later than its finish.
+  The original row was preserved and the host became ready.
+- **v1.15.2** exercised removal of the last job in a portal, calendar inheritance,
+  cancellation of a paused save and disabling maintenance from the empty portal.
+- **v1.15.3** compared cancellation counts across the dashboard, portal API and MCP.
+- **v1.15.4** covered contradictory restored health, tied result timestamps, failure
+  rows without causes and inconsistent totals.
+- **v1.16.0** stopped the published host for over 21 seconds during a ten-second
+  schedule. The offline range reported zero monitoring coverage, no invented slots
+  and partial history. REST and MCP agreed after restart. A second restart preserved
+  the gap. Separate checks exercised clean shutdown, the opt-in notice, receipt
+  storage, retention and incomplete public hours.
+
+With 10 and 20 sites, `node tests/e2e/reporting.js` verified the expected number
+of metric statements for a seven-day window. Each dashboard request used two.
+Catalogue, run history and MCP weekly summaries used one each. A burst of 40 public
+requests shared two metric queries, including when only two of 20 jobs were public.
+The shared monitoring checkpoint is a separate background write.
 
 ## v1.15.0 release checks
 
@@ -311,6 +336,11 @@ production assemblies. The local thresholds are 90% of lines and 85% of branches
 | v1.14.5 | 4,836 / 5,045 (95.86%) | 2,974 / 3,347 (88.86%) | 0 |
 | v1.14.6 | 4,839 / 5,048 (95.86%) | 2,984 / 3,359 (88.84%) | 0 |
 | v1.15.0 | 4,976 / 5,187 (95.93%) | 3,100 / 3,477 (89.16%) | 0 |
+| v1.15.1 | 4,979 / 5,191 (95.92%) | 3,103 / 3,481 (89.14%) | 0 |
+| v1.15.2 | 4,986 / 5,202 (95.85%) | 3,114 / 3,493 (89.15%) | 0 |
+| v1.15.3 | 4,988 / 5,204 (95.85%) | 3,114 / 3,493 (89.15%) | 0 |
+| v1.15.4 | 5,015 / 5,231 (95.87%) | 3,141 / 3,519 (89.26%) | 0 |
+| v1.16.0 | 5,218 / 5,447 (95.80%) | 3,254 / 3,640 (89.40%) | 0 |
 | v1.14.0 | 4,719 / 4,931 (95.70%) | 2,860 / 3,227 (88.63%) | 0 |
 | v1.13.4 | 4,416 / 4,625 (95.48%) | 2,620 / 2,960 (88.51%) | 0 |
 | v1.13.3 | 4,335 / 4,544 (95.40%) | 2,604 / 2,940 (88.57%) | 0 |

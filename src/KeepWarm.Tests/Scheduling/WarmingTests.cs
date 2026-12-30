@@ -48,11 +48,21 @@ public sealed class WarmingTests
         var payload = View.Warming(snapshot, filter, activity, status, new(0, 0, 0));
         _ = Assert.IsType<CoverageResponse>(payload.GetType().GetProperty("completeness")!.GetValue(payload));
         var projection = Project(status);
-        Assert.Equal(["start", "limited", "pending", "missing", "delayed", "partial"],
+        Assert.Equal(["start", "limited", "pending", "missing", "delayed", "partial", "monitoring"],
             projection.GetProperty("completeness").EnumerateObject().Select(p => p.Name));
         Assert.DoesNotContain("private", projection.GetRawText());
         Assert.DoesNotContain("example.test", projection.GetRawText());
         Assert.False(projection.GetProperty("partial").GetBoolean());
+        var interrupted = Project(status with
+        {
+            Monitoring = new(now.AddDays(-2), now, false, [new(filter.Period.From, filter.Period.To, true)])
+        });
+        Assert.True(interrupted.GetProperty("partial").GetBoolean());
+        var coverage = interrupted.GetProperty("completeness").GetProperty("monitoring");
+        Assert.Equal(["from", "to", "percentage", "gaps"], coverage.EnumerateObject().Select(p => p.Name));
+        var gap = Assert.Single(coverage.GetProperty("gaps").EnumerateArray());
+        Assert.Equal(["from", "to", "estimated"], gap.EnumerateObject().Select(p => p.Name));
+        Assert.DoesNotContain("private", interrupted.GetRawText());
         var row = Assert.Single(projection.GetProperty("jobs").EnumerateArray());
         Assert.Equal("overdue", row.GetProperty("state").GetString());
         Assert.Equal("busy", row.GetProperty("reason").GetString());

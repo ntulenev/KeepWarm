@@ -20,6 +20,9 @@ try {
         ('Daily reports','Prepare reports for the operations team.','reports','health',3600,false,'Analytics')
         ) AS sample(title,purpose,host,path,cadence,active,portal);
         UPDATE keepwarm_settings SET coverage_start=now()-interval '10 days',alerts_enabled=true,failure_threshold=2;
+        UPDATE keepwarm_checkpoint SET since=now()-interval '10 days', observed=now(), stopped=false;
+        INSERT INTO keepwarm_interruptions(started,resumed,estimated)
+            VALUES(now()-interval '40 minutes',now()-interval '32 minutes',true);
         WITH sample AS (
             SELECT j.*,slot,now()-slot*interval '1 minute'-offset_s*interval '1 second' AS t,
                 (slot*17+offset_s*7)%180+18 AS duration,
@@ -29,7 +32,7 @@ try {
             FROM keepwarm_jobs j CROSS JOIN LATERAL
                 generate_series(0,59) slot CROSS JOIN LATERAL
                 (SELECT length(j.name)+5 AS offset_s) seconds
-            WHERE enabled AND (slot % (interval_seconds/60)) = CASE name
+            WHERE enabled AND slot NOT BETWEEN 32 AND 39 AND (slot % (interval_seconds/60)) = CASE name
                 WHEN 'Checkout' THEN 2 WHEN 'Inventory sync' THEN 4 WHEN 'Catalog search' THEN 1
                 WHEN 'Product images' THEN 3 ELSE 0 END
         )
@@ -81,7 +84,10 @@ try {
     await guide.getByRole("button",{name:"Close guide"}).click();
     await page.getByRole("button",{name:"Close",exact:true}).click();
     await page.locator("#console > #pip").waitFor();
+    await page.locator(".monitoring summary").click();
+    await page.setViewportSize({width:1440,height:1440});
     await save("dashboard");
+    await page.setViewportSize({width:1440,height:1330});
     await page.getByRole("button",{name:"Incidents",exact:true}).click();
     await page.locator(".incidents .provider").first().waitFor();
     await save("incidents");

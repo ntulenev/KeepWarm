@@ -69,7 +69,7 @@ public sealed class DispatchTests
         var options = Options.Create(new Limits());
         var registry = new Registry(clock, options);
         var archive = new TestArchive(registry);
-        using var history = new History(registry, archive, clock);
+        using var history = new History(registry, archive, clock, archive);
         using var portals = new PortalSettings(registry, archive,
             Options.Create(new AlertDelivery()));
         var completion = new TaskCompletionSource<bool>(

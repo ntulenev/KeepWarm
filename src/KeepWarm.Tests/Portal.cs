@@ -27,6 +27,7 @@ internal sealed class Portal : WebApplicationFactory<Program>
         _ = builder.ConfigureServices(services =>
         {
             _ = services.AddSingleton<IStorage, TestStorage>();
+            _ = services.AddSingleton<IMonitoringStore, TestMonitoringStore>();
             _ = services.AddSingleton<IReceipts, ReceiptLog>();
             _ = services.AddSingleton<ITestArchive, TestArchive>();
             _ = services.AddSingleton<IArchive>(sp => sp.GetRequiredService<ITestArchive>());

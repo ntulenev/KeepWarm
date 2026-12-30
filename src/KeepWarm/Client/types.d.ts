@@ -21,12 +21,16 @@ export interface Warming {
     now:string; from:string; to:string; partial:boolean; jobs:WarmingJob[]; portals:{name:string;attention:number}[];
     slots:{eligible:number;attempted:number;succeeded:number;missed:number;successRate:number|null;executionRate:number|null}|null;
 }
+export interface Monitoring {
+    from:string; to:string; percentage:number;
+    gaps:{from:string;to:string;estimated:boolean}[];
+}
 export interface State {
     emptyCalendars:string[];
     warming:Warming;
     instance:string; started:string; now:string; heartbeat:string; from:string; to:string;
     scheduler:{responsive:boolean;active:number;overdue:number;stalled:number;missed:number;peakDelayMs:number};
-    completeness:{limited:boolean;pending:number;missing:boolean;delayed:boolean};
+    completeness:{limited:boolean;pending:number;missing:boolean;delayed:boolean;monitoring:Monitoring|null};
     partial:boolean; coverage:string; oldest:string; jobs:Job[]; chart:Bucket[];
     filters:{id:string,name:string,removed:boolean}[];
     historyPortals:string[];

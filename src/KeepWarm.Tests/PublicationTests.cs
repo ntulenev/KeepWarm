@@ -39,10 +39,12 @@ public sealed class PublicationTests
         var gap = clock.Now.AddHours(-2);
         var archive = new TestArchive(registry)
         {
-            Loss = new(1, false, [new(gap, gap)])
+            Loss = new(1, false, [new(gap, gap)]),
+            Current = new(clock.Now.AddDays(-1), clock.Now, false,
+                [new(gap.AddHours(-2), gap.AddHours(-1), true)])
         };
         using var settings = new PortalSettings(registry, archive, Options.Create(new AlertDelivery()));
-        using var history = new History(registry, archive, clock);
+        using var history = new History(registry, archive, clock, archive);
         await history.InitializeAsync(token);
         using var dashboard = new PublicDashboard(settings, registry, history, archive, clock);
         var jobs = Enumerable.Range(1, 20).Select(i => Job("Internal " + i)).ToArray();
@@ -58,7 +60,9 @@ public sealed class PublicationTests
         Assert.Equal(["Checkout", "Support"], preview.Jobs.Select(j => j.Name.Value));
         Assert.Equal(24, preview.IncompleteHours.Length);
         Assert.True(preview.IncompleteHours[22]);
-        Assert.Equal(1, preview.IncompleteHours.Count(value => value));
+        Assert.True(preview.IncompleteHours[20]);
+        Assert.False(preview.IncompleteHours[21]);
+        Assert.Equal(2, preview.IncompleteHours.Count(value => value));
         Assert.Collection(archive.Requested,
             id => Assert.Equal(first.Job, id),
             id => Assert.Equal(second.Job, id));
@@ -113,7 +117,7 @@ public sealed class PublicationTests
         var registry = new Registry(clock, Options.Create(new Limits()));
         var archive = new TestArchive(registry);
         using var settings = new PortalSettings(registry, archive, Options.Create(new AlertDelivery()));
-        using var history = new History(registry, archive, clock);
+        using var history = new History(registry, archive, clock, archive);
         var token = CancellationToken.None;
         await history.InitializeAsync(token);
         using var dashboard = new PublicDashboard(settings, registry, history, archive, clock);

@@ -43,6 +43,11 @@ public sealed record HistoryStatus(
     public long Dropped => Loss.Count;
 
     /// <summary>
+    /// Shared scheduler observations across host restarts.
+    /// </summary>
+    public MonitoringLog? Monitoring { get; init; }
+
+    /// <summary>
     /// Determines whether cleanup and the metric writer are healthy.
     /// </summary>
     /// <param name="now">
@@ -78,7 +83,10 @@ public sealed record HistoryStatus(
         var lower = from > cutoff ? from : cutoff;
         var end = to ?? now;
         var missing = lower < end && Loss.Gaps.Any(gap => gap.Last >= lower && gap.First < end);
-        return new(start, start > from, Pending, missing || WriteFailed, LagSeconds >= MAX_LAG_SECONDS);
+        return new(start, start > from, Pending, missing || WriteFailed, LagSeconds >= MAX_LAG_SECONDS)
+        {
+            Monitoring = Monitoring?.Measure(lower, end < now ? end : now, now)
+        };
     }
 
     private const int MAX_LAG_SECONDS = 60;

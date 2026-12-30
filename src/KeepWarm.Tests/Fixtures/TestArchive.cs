@@ -1,12 +1,15 @@
 using System.Collections.Immutable;
 
+using KeepWarm.Abstractions.Application;
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
 
 namespace KeepWarm.Tests;
 
-internal sealed class TestArchive(IRegistry registry) : ITestArchive
+internal sealed class TestArchive(IRegistry registry) : ITestArchive, IMonitoringReader
 {
+    public MonitoringLog? Current { get; set; }
+
     public Task<Retention> PolicyAsync(CancellationToken token) => Task.FromResult(_policy);
 
     public Task<Retention> ChangeAsync(RetentionDays days, RetentionDays expected, DateTimeOffset boundary,
@@ -155,9 +158,15 @@ internal sealed class TestArchive(IRegistry registry) : ITestArchive
     private DashboardPublication Published { get; set; } = DashboardPublication.Private;
 
     public Task<AlertRule> AlertsAsync(CancellationToken token) =>
-        Task.FromResult(new AlertRule(false, new(3), 0, 0));
+        Task.FromResult(_alerts);
 
-    public Task AlertsAsync(AlertPreferences preferences, AuditActor actor, CancellationToken token) => Task.CompletedTask;
+    public Task AlertsAsync(AlertPreferences preferences, AuditActor actor, CancellationToken token)
+    {
+        _alerts = new(preferences.Enabled, preferences.Threshold, 0, 0,
+            preferences.Daily ?? _alerts.Daily, preferences.Weekly ?? _alerts.Weekly,
+            preferences.Missed ?? _alerts.Missed, preferences.Resumed ?? _alerts.Resumed);
+        return Task.CompletedTask;
+    }
 
     public Task<Notice?> ClaimAsync(IReadOnlyList<PortalName> blocked, CancellationToken token) => Task.FromResult<Notice?>(null);
 
@@ -171,5 +180,6 @@ internal sealed class TestArchive(IRegistry registry) : ITestArchive
 
     public Task ProbeAsync(CancellationToken token) => Task.CompletedTask;
 
+    private AlertRule _alerts = new(false, new(3), 0, 0);
     private Retention _policy = new(new(7), DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
 }

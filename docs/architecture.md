@@ -77,6 +77,15 @@ request aggregates matching events in a repeatable-read transaction. The server 
 time buckets and fetches at most 20 marks per current job. Direct links also consult the
 active requests and a bounded tail of up to 256 recent events.
 
+The monitoring worker starts after the scheduler has loaded the catalogue. It samples
+the dispatch heartbeat every ten seconds outside the scheduler lock. One SQL statement
+advances a singleton checkpoint and inserts any interruption ending at that instant.
+A repeated or older checkpoint cannot create another interruption. Reports read the
+immutable in-memory snapshot through `IMonitoringReader` and clip gaps to their half-open
+range and retention boundary. Public reports receive only incomplete-hour flags.
+A missing heartbeat after a crash gives an estimated start. Clean shutdown records a
+final boundary before dispatch stops. No job outcomes are synthesized during recovery.
+
 The dashboard sends two SQL statements together. The first totals UTC bucket counts and
 computes the exact nearest-rank p95 once over the entire range. The second retrieves recent
 marks. The live job snapshot supplies retained streaks to every view, including jobs

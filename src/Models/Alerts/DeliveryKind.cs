@@ -13,7 +13,7 @@ public sealed record DeliveryKind
     /// </param>
     public DeliveryKind(string? value)
     {
-        Value = value is "opened" or "recovered" or "missed" or "test" or "daily" or "weekly"
+        Value = value is "opened" or "recovered" or "missed" or "test" or "daily" or "weekly" or "resumed"
             ? value
             : throw new InvalidFieldException("kind", "Unknown kind.");
     }
@@ -37,6 +37,11 @@ public sealed record DeliveryKind
     /// The missed kind.
     /// </summary>
     public static DeliveryKind Missed { get; } = new("missed");
+
+    /// <summary>
+    /// Scheduler observations resumed after an interruption.
+    /// </summary>
+    public static DeliveryKind Resumed { get; } = new("resumed");
 
     /// <summary>
     /// The test kind.

@@ -29,19 +29,21 @@ export function showAlerts(doc,dialog,request,dismiss) {
             return {label,input};
         }
         const missed = cadence(" Notify after two consecutive missed slots",rule.missed);
+        const resumed = cadence(" Notify when monitoring resumes after a gap",rule.resumed);
         const daily = cadence(" Daily summary (UTC)",rule.daily);
         const weekly = cadence(" Weekly summary (Monday UTC)",rule.weekly);
         const apply = button("Save alerts",async () => {
             if (!threshold.reportValidity()) return;
             try {
                 await request("settings/alerts","PUT",{enabled:enabled.checked,threshold:Number(threshold.value),
-                    daily:daily.input.checked,weekly:weekly.input.checked,missed:missed.input.checked});
+                    daily:daily.input.checked,weekly:weekly.input.checked,missed:missed.input.checked,
+                    resumed:resumed.input.checked});
                 dismiss();
             } catch (e) { status.textContent = e.message; }
         });
         alerts.className = "alert-rule";
         if (!rule.configured) alerts.append(el("small","Configure a webhook, Telegram or email in private host settings."));
-        alerts.append(toggle,label,missed.label,daily.label,weekly.label,status,apply);
+        alerts.append(toggle,label,missed.label,resumed.label,daily.label,weekly.label,status,apply);
         if (rule.channels?.length) {
             const channel = doc.createElement("select");
             channel.ariaLabel = "Notification channel";

@@ -34,7 +34,7 @@ export async function incidents(doc,box,request,query,run) {
         if (report.truncated) box.append(el("small","Latest 100 of " + report.total + " · Narrow the range to see older events."));
         /** @type {Record<string,string>} */
         const labels = {opened:"Incident opened",recovered:"Service recovered",test:"Channel test",
-            daily:"Daily digest",weekly:"Weekly digest",missed:"Missed checks"};
+            daily:"Daily digest",weekly:"Weekly digest",missed:"Missed checks",resumed:"Monitoring resumed"};
         /** @type {Record<string,string>} */
         const states = {open:"Open · Waiting for a successful check",superseded:"Superseded · Target or check criteria changed",
             removed:"Job removed",historical:"Historical result",inactive:"No longer active",recovered:"Recovered"};
