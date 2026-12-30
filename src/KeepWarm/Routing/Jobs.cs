@@ -65,6 +65,7 @@ internal static class Jobs
                 p.Value.Success,
                 p.Value.Failed,
                 p.Value.Skipped,
+                p.Value.Cancelled,
                 p.Value.Rate,
                 p.Value.Average,
                 p.Value.P95
