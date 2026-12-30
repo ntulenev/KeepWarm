@@ -94,6 +94,7 @@ test("Admin transfer, bulk actions, audit entries, observer permissions and toke
         await page.context().clearCookies();
         const observer = await login("observer");
         await expect(page.getByText(/Read only/)).toBeVisible();
+        await expect(page.locator("footer .account")).toHaveText("Signed in as observer");
         await expect(page.getByText("+ Add job")).toHaveCount(0);
         expect((await page.request.get(api+"configuration")).status()).toBe(403);
         expect((await page.request.get(api+"jobs/"+exported.jobs[0].id)).status()).toBe(403);

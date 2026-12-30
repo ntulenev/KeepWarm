@@ -44,6 +44,7 @@ internal static class Sessions
             Results.Ok(new
             {
                 signedIn = http.User.Identity?.IsAuthenticated == true,
+                loginName = http.User.FindFirst(LOGIN_CLAIM)?.Value,
                 published = settings.Publication.VisibleIn(schedules.Read()),
                 readOnly = http.User.IsInRole("viewer"),
                 csrf = csrf.GetAndStoreTokens(http).RequestToken,
@@ -126,6 +127,7 @@ internal static class Sessions
         {
             identity = "session:" + id;
             actor = AuditActor.ForAdmin(user).Value;
+            claims.Add(new Claim(LOGIN_CLAIM, user.Value));
             claims.Add(new Claim(ClaimTypes.Role, access.IsReadOnly(user) ? "viewer" : "admin"));
         }
 
@@ -232,6 +234,7 @@ internal static class Sessions
     // Allow a full default catalogue of 100 jobs with JSON-escaped 64 KiB payloads.
     private const int MAX_IMPORT_BYTES = 48 * 1024 * 1024;
     private static readonly TimeSpan _cleanupLimit = TimeSpan.FromMinutes(75);
+    private const string LOGIN_CLAIM = "keepwarm:login";
     private const string COOKIE = "__Host-KeepWarm";
     private static readonly TimeSpan _lifetime = TimeSpan.FromHours(8);
     private static readonly string _version = typeof(Program).Assembly

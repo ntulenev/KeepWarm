@@ -36,7 +36,7 @@ export function createPage(doc, send) {
         doc.getElementById("access").hidden = state.signedIn;
         doc.getElementById("console").hidden = !state.signedIn;
         if (state.signedIn) {
-            stop = mount(doc, shell, request, state.version, state.readOnly, async () => {
+            stop = mount(doc, shell, request, state, async () => {
                 try { await request("session", "DELETE"); }
                 catch { error.textContent = "Session unavailable. Sign in again."; }
                 await bootstrap();
