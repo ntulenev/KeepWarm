@@ -239,3 +239,20 @@ internal static class ContractProbe
         || login == agent || job == run;
 }
 '@ @('CS1503','CS0019')
+Test-RuleProbe 'KeepWarm.Tests' @'
+namespace KeepWarm.Models;
+
+internal sealed record UncheckedBounds(int First, int Last)
+{
+    public int Last { get; } = Last >= First ? Last : throw new ArgumentOutOfRangeException(); // expect KW016
+}
+'@ @('KW016')
+Test-RuleProbe 'KeepWarm.Tests' @'
+namespace KeepWarm.Models;
+
+internal sealed record FixedBounds(int First, int Last)
+{
+    public int First { get; } = First;
+    public int Last { get; } = Last >= First ? Last : throw new ArgumentOutOfRangeException();
+}
+'@ @()

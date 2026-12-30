@@ -11,6 +11,27 @@ namespace KeepWarm.Tests;
 
 public sealed class DomainBoundaryTests
 {
+    [Fact]
+    public void RelatedPropertiesCannotBeReplacedIndependently()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new HistoryGap(now, now.AddTicks(-1)));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ScheduleTotals(1, 2, 0));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ScheduleTotals(-1, 0, 0));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ScheduleTotals(0, -1, 0));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ScheduleTotals(1, 0, -1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ScheduleTotals(int.MaxValue, 0, 1));
+        var name = new JobName("Shop");
+        var state = new PublicStatus("paused");
+        _ = Assert.Throws<ArgumentException>(() => new PublishedJob(name, default, state, default, []));
+        _ = Assert.Throws<ArgumentException>(() => new PublishedJob(name, default, state, new(1, 1),
+            [.. new Uptime[PublishedDashboard.HOURS]]));
+        _ = Assert.Throws<ArgumentException>(() => new PublishedDashboard(now, [], []));
+        Assert.False(typeof(HistoryGap).GetProperty(nameof(HistoryGap.First))!.CanWrite);
+        Assert.False(typeof(ScheduleTotals).GetProperty(nameof(ScheduleTotals.Succeeded))!.CanWrite);
+        Assert.False(typeof(PublishedJob).GetProperty(nameof(PublishedJob.Chart))!.CanWrite);
+    }
+
     [Theory]
     [InlineData("edit", false, false, true)]
     [InlineData("create", true, true, true)]

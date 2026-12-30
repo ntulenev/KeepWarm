@@ -47,3 +47,11 @@ Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 KW014 | KeepWarm | Error | Domain dependencies
 KW015 | KeepWarm | Error | Deterministic time
+
+## Release 1.13.3
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+KW016 | KeepWarm | Error | Record copy validation
