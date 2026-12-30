@@ -32,7 +32,7 @@ internal sealed class Worker : BackgroundService
     /// <param name="logger">
     /// Host diagnostics.
     /// </param>
-    public Worker(IScheduler scheduler, IRegistry registry, IServiceScopeFactory scopes,
+    public Worker(IScheduler scheduler, IWorkerDispatch registry, IServiceScopeFactory scopes,
         IOptions<Limits> options, TimeProvider clock, ILogger<Worker> logger)
     {
         ArgumentNullException.ThrowIfNull(logger);
@@ -111,7 +111,7 @@ internal sealed class Worker : BackgroundService
     }
 
     private readonly IScheduler _scheduler;
-    private readonly IRegistry _registry;
+    private readonly IWorkerDispatch _registry;
     private readonly IServiceScopeFactory _scopes;
     private readonly TimeProvider _clock;
     private readonly ILogger<Worker> _logger;

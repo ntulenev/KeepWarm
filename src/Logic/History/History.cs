@@ -22,8 +22,29 @@ public sealed class History : IHistoryBackend, IDisposable
     /// <param name="clock">
     /// Shared server clock.
     /// </param>
-    public History(IRegistry registry, IArchive archive, TimeProvider clock)
+    public History(IHistoryBuffer registry, IArchive archive, TimeProvider clock)
+        : this(registry, archive, clock, new HistoryDrain(registry, archive, clock))
     {
+    }
+
+    /// <summary>
+    /// Connects reports and retention to the single writer.
+    /// </summary>
+    /// <param name="registry">
+    /// Retained health and current policy.
+    /// </param>
+    /// <param name="archive">
+    /// Durable storage.
+    /// </param>
+    /// <param name="clock">
+    /// Clock for the shared rolling window.
+    /// </param>
+    /// <param name="drain">
+    /// Batch persistence and recovery.
+    /// </param>
+    public History(IHistoryBuffer registry, IArchive archive, TimeProvider clock, IHistoryDrain drain)
+    {
+        _drain = drain;
         _registry = registry;
         _archive = archive;
         _clock = clock;
@@ -36,9 +57,7 @@ public sealed class History : IHistoryBackend, IDisposable
         {
             lock (_gate)
             {
-                return new(_policy, _registry.Pending + _inFlight, _registry.Loss,
-                    _failed, _cleaned, _deleted, _cleanupFailed,
-                    _oldest is { } time ? Math.Max(0, (_clock.GetUtcNow() - time).TotalSeconds) : 0);
+                return _drain.Inspect(_policy, _cleaned, _deleted, _cleanupFailed);
             }
         }
     }
@@ -49,9 +68,7 @@ public sealed class History : IHistoryBackend, IDisposable
         _policy = await _archive.PolicyAsync(token);
         _registry.Configure(_policy);
         var cutoff = _policy.Cutoff(_clock.GetUtcNow());
-        _saved = await _archive.LossAsync(cutoff, token);
-        _registry.ConfirmLoss(HistoryLoss.Empty, _saved);
-        _drainedAt = _saved.Count;
+        await _drain.RestoreAsync(cutoff, token);
         foreach (var item in await _archive.RestoreAsync(cutoff, token))
         {
             _registry.Restore(item);
@@ -64,67 +81,7 @@ public sealed class History : IHistoryBackend, IDisposable
     public async Task DrainAsync(CancellationToken token)
     {
         await _ready.Task.WaitAsync(token);
-        const int batchSize = 128;
-        var batch = new List<Run>(batchSize);
-        try
-        {
-            while (true)
-            {
-                if (batch.Count == 0)
-                {
-                    batch.Add(await _registry.DequeueAsync(token));
-                }
-
-                Fill(batch, batchSize);
-                try
-                { await CommitAsync(batch, token); }
-                catch (Exception) when (!token.IsCancellationRequested)
-                {
-                    lock (_gate)
-                    {
-                        _failed = true;
-                    }
-
-                    await Task.Delay(_retry, _clock, token);
-                }
-            }
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            using var grace = new CancellationTokenSource(_shutdown, _clock);
-            while (!grace.IsCancellationRequested)
-            {
-                Fill(batch, batchSize);
-                if (batch.Count == 0)
-                {
-                    break;
-                }
-
-                try
-                {
-                    await CommitAsync(batch, grace.Token);
-                }
-                catch (Exception)
-                {
-                    lock (_gate)
-                    {
-                        _failed = true;
-                    }
-
-                    if (!grace.IsCancellationRequested)
-                    {
-                        try
-                        {
-                            await Task.Delay(_retry, _clock, grace.Token);
-                        }
-                        catch (OperationCanceledException) when (grace.IsCancellationRequested)
-                        {
-                            break;
-                        }
-                    }
-                }
-            }
-        }
+        await _drain.RunAsync(() => _policy, token);
     }
 
     /// <inheritdoc/>
@@ -288,74 +245,16 @@ public sealed class History : IHistoryBackend, IDisposable
         filter.Period.From < cutoff
             ? filter with { Period = filter.Period.RetainedFrom(cutoff) } : filter;
 
-    private void Fill(List<Run> batch, int size)
-    {
-        while (batch.Count < size && _registry.TryDequeue(out var next))
-        {
-            batch.Add(next!);
-        }
-
-        lock (_gate)
-        {
-            _inFlight = batch.Count;
-            _oldest = batch.Count == 0 ? null : batch.Min(r => r.Time);
-        }
-    }
-
-    private async Task CommitAsync(List<Run> batch, CancellationToken token)
-    {
-        var cutoff = _policy.Cutoff(_clock.GetUtcNow());
-        _ = batch.RemoveAll(r => r.Time < cutoff);
-        if (batch.Count != 0)
-        {
-            await _archive.AppendAsync(batch, token);
-        }
-
-        var loss = _registry.Loss;
-        if (loss.Recovering)
-        {
-            var empty = _registry.Pending == 0;
-            var recovered = empty && batch.Count != 0 && _drainedAt == loss.Count;
-            if (recovered || loss.Count != _saved.Count)
-            {
-                var checkpoint = new HistoryLoss(loss.Count, !recovered,
-                    [.. loss.Gaps.Where(gap => gap.Last >= cutoff)]);
-                await _archive.SaveLossAsync(checkpoint, token);
-                _registry.ConfirmLoss(loss, checkpoint);
-                _saved = checkpoint;
-            }
-
-            if (empty)
-            {
-                _drainedAt = loss.Count;
-            }
-        }
-
-        batch.Clear();
-        lock (_gate)
-        {
-            _inFlight = 0;
-            _oldest = null;
-            _failed = false;
-        }
-    }
-
     private static readonly TimeSpan _probe = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan _retry = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan _shutdown = TimeSpan.FromSeconds(10);
+    private readonly IHistoryDrain _drain;
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly SemaphoreSlim _changes = new(1, 1);
     private readonly Lock _gate = new();
-    private readonly IRegistry _registry;
+    private readonly IHistoryBuffer _registry;
     private readonly IArchive _archive;
     private readonly TimeProvider _clock;
     private volatile Retention _policy = new(new(Retention.WEEK), DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
-    private DateTimeOffset? _oldest;
     private int _disposed;
-    private int _inFlight;
-    private long _drainedAt;
-    private HistoryLoss _saved = HistoryLoss.Empty;
-    private bool _failed;
     private bool _cleanupFailed;
     private long _deleted;
     private DateTimeOffset? _cleaned;

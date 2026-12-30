@@ -26,7 +26,7 @@ public sealed class Schedules : ISchedules, IDisposable
     /// <param name="options">
     /// Host limits.
     /// </param>
-    public Schedules(IRegistry registry, IStorage storage, IPolicy policy,
+    public Schedules(IScheduleRegistry registry, IStorage storage, IPolicy policy,
         IOptions<Limits> options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -259,7 +259,7 @@ public sealed class Schedules : ISchedules, IDisposable
 
     private readonly Approvals _approvals = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly IRegistry _registry;
+    private readonly IScheduleRegistry _registry;
     private readonly IStorage _storage;
     private readonly IPolicy _policy;
     private readonly Limits _limits;

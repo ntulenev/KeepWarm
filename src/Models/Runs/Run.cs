@@ -68,8 +68,7 @@ public sealed record Run(
     /// <summary>
     /// Only a committed job revision can appear in history.
     /// </summary>
-    public Revision Revision { get; } = Revision.Value > 0 ? Revision :
-        throw new InvalidFieldException("revision", "Use a committed revision.");
+    public Revision Revision => _request.Revision;
 
     /// <summary>
     /// The event must have an identity before being retained.
@@ -83,8 +82,7 @@ public sealed record Run(
     /// <summary>
     /// The job identity remains available after removal.
     /// </summary>
-    public JobId JobId { get; } = JobId.Value != Guid.Empty ? JobId :
-        throw new InvalidFieldException("jobId", "Choose a valid job.");
+    public JobId JobId => _request.JobId;
 
     private static RunId RequireId(RunId id) => id.Value != Guid.Empty ? id :
         throw new InvalidFieldException("runId", "Choose a valid event.");
@@ -101,22 +99,22 @@ public sealed record Run(
     /// <summary>
     /// Job purpose at dispatch.
     /// </summary>
-    public Purpose Description { get; } = Description ?? throw new ArgumentNullException(nameof(Description));
+    public Purpose Description => _request.Description;
 
     /// <summary>
     /// Request location without query data.
     /// </summary>
-    public RedactedUrl Url { get; } = Url ?? throw new ArgumentNullException(nameof(Url));
+    public RedactedUrl Url => _request.Url;
 
     /// <summary>
     /// HTTP method at dispatch.
     /// </summary>
-    public RequestVerb Method { get; } = Method ?? throw new ArgumentNullException(nameof(Method));
+    public RequestVerb Method => _request.Method;
 
     /// <summary>
     /// Timeout at dispatch.
     /// </summary>
-    public RequestTimeout Timeout { get; } = Timeout ?? throw new ArgumentNullException(nameof(Timeout));
+    public RequestTimeout Timeout => _request.Timeout;
 
     /// <summary>
     /// Scheduled slot, absent only on manual calls.
@@ -248,4 +246,6 @@ public sealed record Run(
             spec.Payload.Method, spec.Target.Display, spec.Timeout, due, start, null,
             null, skip == null ? null : new(skip), false, spec.Portal);
     }
+
+    private readonly RecordedRequest _request = new(JobId, Revision, Description, Method, Url, Timeout);
 }

@@ -78,6 +78,11 @@ internal static class Composition
         _ = services.AddSingleton<IPortalSettings, PortalSettings>();
         _ = services.AddSingleton<IPublicDashboard, PublicDashboard>();
         _ = services.AddSingleton<IRegistry, Registry>();
+        _ = services.AddSingleton<IRegistryView>(sp => sp.GetRequiredService<IRegistry>());
+        _ = services.AddSingleton<IScheduleRegistry>(sp => sp.GetRequiredService<IRegistry>());
+        _ = services.AddSingleton<IWorkerDispatch>(sp => sp.GetRequiredService<IRegistry>());
+        _ = services.AddSingleton<IHistoryBuffer>(sp => sp.GetRequiredService<IRegistry>());
+        _ = services.AddSingleton<IPortalRegistry>(sp => sp.GetRequiredService<IRegistry>());
         _ = services.AddSingleton<ISchedules, Schedules>();
         _ = services.AddSingleton<IScheduler, Scheduler>();
         _ = services.AddSingleton<INetworkPolicy, NetworkPolicy>();
@@ -96,6 +101,8 @@ internal static class Composition
                     ConnectCallback = sp.GetRequiredService<IConnector>().OpenAsync
                 });
         _ = services.AddSingleton<IArchive, Archive>();
+        _ = services.AddSingleton<IPendingMetrics>(sp => sp.GetRequiredService<IRegistry>());
+        _ = services.AddSingleton<IHistoryDrain, HistoryDrain>();
         _ = services.AddSingleton<IHistoryBackend, History>();
         _ = services.AddSingleton<IHistory>(sp => sp.GetRequiredService<IHistoryBackend>());
         _ = services.AddSingleton<IHistoryReader>(sp => sp.GetRequiredService<IHistoryBackend>());

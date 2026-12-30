@@ -22,7 +22,7 @@ namespace KeepWarm.Logic;
 /// <param name="clock">
 /// Server clock for the shared report lifetime.
 /// </param>
-public sealed class PublicDashboard(IPortalSettings settings, IRegistry registry,
+public sealed class PublicDashboard(IPortalSettings settings, IRegistryView registry,
     IHistory history, IArchive archive, TimeProvider clock) : IPublicDashboard, IDisposable
 {
     /// <inheritdoc/>
