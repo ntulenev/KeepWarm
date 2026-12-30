@@ -164,7 +164,8 @@ internal sealed class TestArchive(IRegistry registry) : ITestArchive, IMonitorin
     {
         _alerts = new(preferences.Enabled, preferences.Threshold, 0, 0,
             preferences.Daily ?? _alerts.Daily, preferences.Weekly ?? _alerts.Weekly,
-            preferences.Missed ?? _alerts.Missed, preferences.Resumed ?? _alerts.Resumed);
+            preferences.Missed ?? _alerts.Missed, preferences.Resumed ?? _alerts.Resumed,
+            preferences.Certificates ?? _alerts.Certificates);
         return Task.CompletedTask;
     }
 

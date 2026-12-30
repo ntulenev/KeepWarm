@@ -2,8 +2,10 @@ import { time } from "./format.js";
 import { elements } from "./ui.js";
 
 /** @param {Document} doc @param {HTMLElement} box @param {import("./types").Request} request
- * @param {URLSearchParams} query @param {(id:string)=>void} run */
-export async function incidents(doc,box,request,query,run) {
+ * @param {URLSearchParams} query @param {(type:string,id:string)=>void} open */
+export async function incidents(doc,box,request,query,open) {
+    /** @param {string} id */
+    const run = id => open("run",id);
     const {el,button} = elements(doc);
     const status = el("p","Loading…");
     status.role = "status";
@@ -36,6 +38,7 @@ export async function incidents(doc,box,request,query,run) {
         if (report.truncated) box.append(el("small","Latest 100 of " + report.total + " · Narrow the range to see older events."));
         /** @type {Record<string,string>} */
         const labels = {opened:"Incident opened",recovered:"Service recovered",test:"Channel test",
+            tls_warning:"TLS expiry warning",tls_urgent:"Urgent TLS expiry",
             daily:"Daily digest",weekly:"Weekly digest",missed:"Missed checks",resumed:"Monitoring resumed"};
         /** @type {Record<string,string>} */
         const states = {open:"Open · Waiting for a successful check",superseded:"Superseded · Target or check criteria changed",
@@ -57,7 +60,10 @@ export async function incidents(doc,box,request,query,run) {
             if (entry.failure && entry.failure !== entry.opening)
                 links.append(button("Last failure",() => run(entry.failure),"link"));
             if (entry.recovery) links.append(button("Recovery run",() => run(entry.recovery),"link"));
-            if (!links.childElementCount && entry.jobId) links.append(button("View run",() => run(entry.key),"link"));
+            if (entry.kind === "tls_warning" || entry.kind === "tls_urgent")
+                links.append(button("View certificate",() => open("job",entry.jobId),"link"));
+            else if (!links.childElementCount && entry.jobId)
+                links.append(button("View run",() => run(entry.key),"link"));
             item.append(links);
             box.append(item);
         }

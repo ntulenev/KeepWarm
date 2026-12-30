@@ -27,6 +27,9 @@ namespace KeepWarm.Models;
 /// <param name="Resumed">
 /// Notify when scheduler monitoring resumes after a gap.
 /// </param>
+/// <param name="Certificates">
+/// Notify when a verified certificate enters the warning or urgent window.
+/// </param>
 public sealed record AlertRule(
     bool Enabled,
     FailureThreshold Threshold,
@@ -35,4 +38,5 @@ public sealed record AlertRule(
     bool Daily = false,
     bool Weekly = false,
     bool Missed = false,
-    bool Resumed = false);
+    bool Resumed = false,
+    bool Certificates = false);

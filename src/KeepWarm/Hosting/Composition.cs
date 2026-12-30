@@ -118,6 +118,8 @@ internal static class Composition
         _ = services.AddHostedService<Digests>();
         _ = services.AddSingleton<IMissedAlertsStore, MissedAlertsStore>();
         _ = services.AddHostedService<MissedAlerts>();
+        _ = services.AddSingleton<ICertificateAlertsStore, CertificateAlertsStore>();
+        _ = services.AddHostedService<CertificateAlerts>();
         _ = services.AddHostedService<Watchdog>();
         _ = services.AddDataProtection().UseEphemeralDataProtectionProvider();
         _ = services.AddAntiforgery(options =>

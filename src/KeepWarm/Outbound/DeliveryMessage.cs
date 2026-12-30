@@ -127,6 +127,30 @@ internal sealed record DeliveryMessage
     }
 
     /// <summary>
+    /// Projects certificate reminders without the requested URL or response content.
+    /// </summary>
+    /// <param name="alert">
+    /// Reserved reminder.
+    /// </param>
+    internal static DeliveryMessage Certificate(CertificateAlert alert)
+    {
+        ArgumentNullException.ThrowIfNull(alert);
+        var item = alert.Item;
+        var level = item.Kind == DeliveryKind.CertificateUrgent ? "urgent" : "warning";
+        var text = $"KeepWarm TLS {level} · {alert.Portal.Value} · job {alert.Job.Value} · " +
+            $"last verified certificate expiry {alert.Expires:u}";
+        return new(item, text, JsonSerializer.SerializeToElement(new
+        {
+            eventId = item.Key.Value,
+            kind = item.Kind.Value,
+            item.Time,
+            jobId = alert.Job.Value,
+            portal = alert.Portal.Value,
+            alert.Expires
+        }, JsonSerializerOptions.Web));
+    }
+
+    /// <summary>
     /// Describes a monitoring interruption without target or incident details.
     /// </summary>
     /// <param name="gap">

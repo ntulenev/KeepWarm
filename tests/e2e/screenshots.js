@@ -52,6 +52,12 @@ try {
             name,description,method,url,timeout_seconds,portal FROM sample ORDER BY t;
         UPDATE keepwarm_metrics SET certificate_expires=now()+
             CASE WHEN name='Product images' THEN interval '6 days' ELSE interval '82 days' END;
+        INSERT INTO keepwarm_tls_events(delivery_key,kind,event_time,job_id,name,portal)
+            SELECT 'renewal','tls_urgent',now()-interval '1 minute',id,name,portal
+            FROM keepwarm_jobs WHERE name='Product images';
+        INSERT INTO keepwarm_receipts(delivery_key,kind,event_time,attempted,channel,outcome,completed)
+            SELECT delivery_key,kind,event_time,event_time,channel,'accepted',event_time+interval '2 seconds'
+            FROM keepwarm_tls_events CROSS JOIN unnest(ARRAY['webhook','smtp']) AS c(channel);
         UPDATE keepwarm_notifications n SET attempted=m.event_time,delivered=n.kind='recovered'
         FROM keepwarm_metrics m WHERE m.event_id=n.event_id;
         INSERT INTO keepwarm_receipts(delivery_key,kind,event_time,attempted,channel,outcome,completed)
@@ -117,7 +123,7 @@ try {
     await page.waitForFunction(()=>document.querySelectorAll(".runrow").length === 7);
     await page.setViewportSize({width:1440,height:840});
     await save("history");
-    await page.setViewportSize({width:1440,height:1500});
+    await page.setViewportSize({width:1440,height:1660});
     await page.getByRole("button",{name:"Settings"}).click();
     await page.getByText("Failure and recovery alerts",{exact:true}).click();
     await page.getByText("Upcoming risks",{exact:true}).click();

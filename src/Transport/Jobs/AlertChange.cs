@@ -21,10 +21,14 @@ namespace KeepWarm.Transport;
 /// <param name="Resumed">
 /// Notify when scheduler monitoring resumes after a gap.
 /// </param>
+/// <param name="Certificates">
+/// Notify when a verified certificate enters the warning or urgent window.
+/// </param>
 public sealed record AlertChange(
     bool Enabled,
     int Threshold,
     bool? Daily = null,
     bool? Weekly = null,
     bool? Missed = null,
-    bool? Resumed = null);
+    bool? Resumed = null,
+    bool? Certificates = null);

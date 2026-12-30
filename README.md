@@ -67,6 +67,10 @@ select **Save paused**. **Run now** sends one request to GitHub. **Resume** star
   messages. If the switches are disabled,
   [configure a delivery channel](docs/alerts.md#notification-channels) and restart the host.
 
+For [certificate expiry reminders](docs/alerts.md#certificate-expiry-reminders), enable
+**Notify when TLS certificates approach expiry** in **Settings → Failure and recovery alerts**.
+The default windows are 30 days and 7 days. Delivery results appear in **Incidents**.
+
 Choose **Find notifications** in [Pip’s guide](docs/monitoring.md#follow-a-failed-check-with-pip)
 to highlight the **Incidents** button.
 

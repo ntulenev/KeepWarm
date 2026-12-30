@@ -206,7 +206,7 @@ export function mount(doc, root, request, session, logout) {
             if (section === "history" && params.get("jobId")) query.set("jobId",params.get("jobId"));
             const box = el("div","","incidents");
             dialog.append(box);
-            incidents(doc,box,request,query,id => open("run",id)).then(guide.sync);
+            incidents(doc,box,request,query,open).then(guide.sync);
         },"link");
         timeline.id = "incidents";
         bar.append(timeline);
