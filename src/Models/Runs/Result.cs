@@ -54,4 +54,9 @@ public sealed record Result
     /// Additional HTTP attempts for the same scheduled slot.
     /// </summary>
     public int Retries { get; }
+
+    /// <summary>
+    /// Leaf expiry observed on a verified TLS connection, when available.
+    /// </summary>
+    public DateTimeOffset? CertificateExpires { get; init; }
 }

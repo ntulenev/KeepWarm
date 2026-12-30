@@ -14,7 +14,7 @@ public sealed record AuditAction
     public AuditAction(string? value)
     {
         Value = value is "create" or "edit" or "pause" or "resume" or "remove" or
-            "import" or "retention" or "maintenance" or "notifications" or "publication"
+            "import" or "retention" or "maintenance" or "notifications" or "publication" or "risks"
             ? value : throw new InvalidFieldException("action", "Unknown audit action.");
     }
 

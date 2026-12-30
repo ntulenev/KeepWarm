@@ -131,6 +131,7 @@ public sealed class Archive : IArchive
             outcome = r.Outcome.Value,
             code = r.Result?.Code?.Value,
             duration_ms = r.Result?.DurationMs,
+            certificate_expires = r.Result?.CertificateExpires,
             retries = r.Result?.Retries ?? 0,
             reason = r.Skip?.Value ?? r.Result?.Error?.Value,
             recovery = r.Recovery,
@@ -347,7 +348,7 @@ public sealed class Archive : IArchive
         }
 
         _ = await reader.NextResultAsync(token);
-        var activity = await ReadActivityAsync(reader, token);
+        var activity = await ReadActivityAsync(reader, token, includeRisks: false);
         return new(activity.Schedules, buckets.ToImmutable());
     }
 
@@ -359,7 +360,7 @@ public sealed class Archive : IArchive
         ArgumentNullException.ThrowIfNull(jobs);
         await using var command = _pool.CreateCommand();
         _ = command.Parameters.AddWithValue("cutoff", cutoff ?? filter.Period.From);
-        command.CommandText = ActivitySql(command, Conditions(command, filter), jobs);
+        command.CommandText = RiskReader.Include(ActivitySql(command, Conditions(command, filter), jobs));
         await using var reader = await command.ExecuteReaderAsync(token);
         return await ReadActivityAsync(reader, token);
     }
@@ -375,7 +376,7 @@ public sealed class Archive : IArchive
             System.Data.IsolationLevel.RepeatableRead, token);
         await using var command = connection.CreateCommand();
         var where = Conditions(command, filter);
-        var activity = ActivitySql(command, where, jobs);
+        var activity = RiskReader.Include(ActivitySql(command, where, jobs));
         _ = command.Parameters.AddWithValue("cutoff", cutoff);
         var stepSeconds = (int)filter.Period.Step.TotalSeconds;
         _ = command.Parameters.AddWithValue("step", stepSeconds);
@@ -471,7 +472,6 @@ public sealed class Archive : IArchive
                 WHERE job_id=j.id AND revision>=coalesce(d.health_revision,1) AND {where}
                 ORDER BY event_time DESC, event_id DESC LIMIT @marks
             ) m ON true
-            ORDER BY m.event_time DESC, m.event_id DESC
             """;
     }
 
@@ -487,10 +487,11 @@ public sealed class Archive : IArchive
     }
 
     private static async Task<JobActivity> ReadActivityAsync(NpgsqlDataReader reader,
-        CancellationToken token)
+        CancellationToken token, bool includeRisks = true)
     {
         var marks = ImmutableArray.CreateBuilder<Run>();
         var schedules = ImmutableDictionary.CreateBuilder<JobId, ScheduleEvidence>();
+        var risks = ImmutableDictionary.CreateBuilder<JobId, RiskEvidence>();
         while (await reader.ReadAsync(token))
         {
             if (reader["event_id"] is Guid)
@@ -499,6 +500,10 @@ public sealed class Archive : IArchive
             }
 
             var job = new JobId((Guid)reader["schedule_id"]);
+            if (includeRisks && reader["risk_revision"] is long)
+            {
+                risks.Add(job, RiskReader.Read(reader));
+            }
             if (!schedules.ContainsKey(job) && reader["slot_id"] is Guid id)
             {
                 schedules.Add(job, new(new(id), Timestamp(reader, "slot_due")!.Value,
@@ -513,7 +518,11 @@ public sealed class Archive : IArchive
             }
         }
 
-        return new(marks.ToImmutable()) { Schedules = schedules.ToImmutable() };
+        return new(marks.ToImmutable())
+        {
+            Schedules = schedules.ToImmutable(),
+            Risks = risks.ToImmutable()
+        };
     }
 
     /// <inheritdoc/>
@@ -626,7 +635,10 @@ public sealed class Archive : IArchive
             new((long)row["revision"]), new((string)row["name"]), new((string)row["description"]),
             new((string)row["method"]), new((string)row["safe_url"]), new((int)row["timeout_seconds"]),
             Timestamp(row, "due"), start, finish,
-            skipped ? null : new(row["code"] as int?, reason, (long)row["duration_ms"], row["retries"] as int? ?? 0),
+            skipped ? null : new(row["code"] as int?, reason, (long)row["duration_ms"], row["retries"] as int? ?? 0)
+            {
+                CertificateExpires = Timestamp(row, "certificate_expires")
+            },
             skipped ? new(reason) : null, (bool)row["recovery"], new((string)row["portal"]))
         {
             InMaintenance = row["in_maintenance"] as bool?

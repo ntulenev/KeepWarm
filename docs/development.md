@@ -57,6 +57,7 @@ Run the checks locally. This project does not use GitHub Actions.
 ## Screenshots and reporting benchmarks
 
 Run `node tests/e2e/screenshots.js` after publishing to refresh the illustrated examples.
+Append image names such as `dashboard job` to refresh only selected files.
 Run `node tests/e2e/reporting.js` for the ten-minute cadence and seven-day window. This uses
 `pg_stat_statements` in a temporary cluster. The production database needs no extension.
 The separate `node tests/e2e/benchmark.js` stress test provisions a disposable six-million-row

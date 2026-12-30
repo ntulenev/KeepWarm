@@ -180,6 +180,19 @@ internal sealed class TestArchive(IRegistry registry) : ITestArchive, IMonitorin
 
     public Task ProbeAsync(CancellationToken token) => Task.CompletedTask;
 
+    public Task<RiskPolicy> RisksAsync(CancellationToken token) => Task.FromResult(_risk);
+
+    public Task SaveRisksAsync(RiskPolicy policy, AuditActor actor, CancellationToken token)
+    {
+        if (policy.Revision != Revision.Next(_risk.Revision))
+        {
+            throw new RejectedException(RejectionCode.Stale);
+        }
+        _risk = policy;
+        return Task.CompletedTask;
+    }
+
+    private RiskPolicy _risk = new(new(1), 30, 7, 3);
     private AlertRule _alerts = new(false, new(3), 0, 0);
     private Retention _policy = new(new(7), DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
 }

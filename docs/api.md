@@ -37,6 +37,12 @@ and a `window` of `1h` (default), `6h`, `24h` or `7d`. For a custom range pass
 `from` and `to` instead. Check `partial` before interpreting a zero. The report
 omits request URLs, payloads and credentials.
 
+Each job can include current [risk evidence](monitoring.md#upcoming-risks) in `risk`.
+The optional `certificate` contains `observed`, `expires`, `days`, `warning`, `critical` and
+`expired`. Latency fields include `latestMs`, `baselineMs`, `slowCount`, `degraded` and
+`possibleColdStart`. A null baseline means insufficient data. These values use the retained
+health period independently of the selected chart dates. Public reports omit them.
+
 Reports with `completeness` include `completeness.monitoring` with `from`, `to`,
 `percentage` and `gaps`. Each gap has inclusive `from`, exclusive `to` and `estimated`.
 The value is null when no part of the range has been tracked. Overlapping gaps set
@@ -128,6 +134,7 @@ the first upcoming UTC start as `start`. A stale version or occurrence returns
 | POST /api/settings/maintenance/skip | Send `portal`, current `revision` and `start` from the saved rule’s first upcoming window |
 | POST /api/settings/notifications/test | Admin session and CSRF only. Select one configured `channel` and set `confirmed` to true |
 | GET or PUT /api/settings/alerts | Read delivery state or set `enabled`, `threshold`, `daily`, `weekly`, `missed` and `resumed` |
+| GET or PUT /api/settings/risks | Administrator session only. PUT with CSRF accepts the current `revision`, `warningDays`, `criticalDays` and `slowChecks`. A stale revision returns 412. |
 | GET or PUT /api/settings/dashboard | Administrator session only. GET returns publication version and job choices. PUT with CSRF accepts `published`, `version` and the complete `jobs` array of `{id,name,portal}` public listings. Omitting `jobs` keeps the approved selection. An empty array clears it while private |
 | POST /api/settings/dashboard/preview | Administrator session and CSRF. Validate the same draft and return the anonymous report without publishing |
 | GET /public, GET /public/data | Anonymous status page and its JSON feed, both return 404 when private |

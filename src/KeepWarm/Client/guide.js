@@ -55,7 +55,7 @@ export function createGuide(doc,root,dialog,readOnly,navigate,tryExample) {
     const names = new Map(Object.entries({
         dashboard:"Dashboard",jobs:"Jobs",history:"Run history",editor:"Job editor",job:"Job details",
         run:"Run details",settings:"Settings",manage:"Manage jobs",report:"Portal report",range:"Custom range",
-        missing:"Details unavailable"
+        incidents:"Incidents and deliveries",missing:"Details unavailable"
     }));
     const pages = ["dashboard","jobs","history"];
     /** @type {Array<import("./topics").Step & {page:string}>} */

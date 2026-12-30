@@ -2,7 +2,7 @@
 
 [KeepWarm](../README.md) / [Documentation](../README.md#documentation)
 
-[First check](#try-a-public-health-check) · [Scheduled checks](#are-the-checks-running) · [Coverage](#monitoring-coverage) · [Failures](#investigate-a-failure) · [Public dashboard](#publish-a-read-only-dashboard)
+[First check](#try-a-public-health-check) · [Scheduled checks](#are-the-checks-running) · [Risks](#upcoming-risks) · [Coverage](#monitoring-coverage) · [Failures](#investigate-a-failure) · [Public dashboard](#publish-a-read-only-dashboard)
 
 ## Meet Pip
 
@@ -12,6 +12,32 @@ highlight the relevant control. The guide follows the current page and moves int
 dialogs. Read-only accounts get reporting and inspection topics.
 
 ![Pip highlighting the request activity chart in KeepWarm](screenshots/pip.png)
+
+### Follow a failed check with Pip
+
+1. On **Dashboard**, select **Find notifications** in Pip’s **Guide topic** menu.
+   Pip highlights **Incidents** above the job list. Open it for **Active incidents**.
+   **View opening** shows the check that crossed the threshold. **Latest failure**
+   opens the most recent failed check for that incident.
+2. Choose **Trace delivery** in Pip’s guide. Under **Notification history** each
+   configured channel has its own result. [See the delivery example](alerts.md#incident-history).
+   Widen the time range and clear filters to find older or host-wide messages.
+3. Close the dialog and choose **Find failures** in Pip’s guide. In **Run history**,
+   set **Any outcome** to **failure** and pick a row. A check appears here even if
+   notifications are disabled or the threshold has not been reached.
+
+[![Pip highlighting Notification history in the Incidents panel](screenshots/pip-deliveries.png)](screenshots/pip-deliveries.png)
+
+With a threshold of three and notifications enabled, the first two consecutive
+failures appear in history. The third opens an incident and triggers a notification.
+More failures keep the same incident open. The next success sends one recovery.
+Both scheduled and manual results count. Skips, cancellations and results during
+maintenance leave the incident streak unchanged.
+
+Administrators can open **Settings** and choose **Set up notifications** or
+**Check delivery** in Pip’s guide. If the switches are unavailable, configure a
+[private channel](alerts.md#notification-channels) and restart. **Queued** and
+**unconfirmed** describe outgoing messages. Use **Run history** for failure counts.
 
 ### Try a public health check
 
@@ -67,6 +93,33 @@ Single and bulk resume show the first due times and peak demand before you confi
 20 simultaneous starts with eight workers free could miss 12 checks on one tick.
 Occupancy and timing can change before dispatch. A preview sends no site requests,
 saves no changes and never adjusts worker settings.
+
+## Upcoming risks
+
+The signed-in dashboard lists enabled jobs that may need attention soon. Select a job to
+see its latest evidence. Changes to the chart range leave this panel on current observations.
+These warnings do not affect uptime, open incidents or send messages.
+
+| Warning | How to interpret it |
+| --- | --- |
+| TLS expiry | The last verified leaf certificate expires within 30 days by default. Renewal becomes urgent at seven days. Job details show the exact UTC expiry and observation time. After a renewal, use **Run now** to check the replacement. |
+| Slower than usual | Three consecutive scheduled successes by default took at least twice the earlier median and at least 250 ms longer. For a 100 ms baseline, the threshold is 350 ms. |
+| Possible cold start | A normal reading was followed by a response at least four times the median and at least one second longer. Network delays or server load can also explain the spike. Check application logs to confirm a restart. |
+
+KeepWarm reads the certificate during an ordinary verified HTTPS connection. HTTP jobs have no
+certificate. A failed handshake cannot update the last verified expiry. If that observation
+ages out of history, the date becomes unknown.
+
+For latency, KeepWarm examines up to 40 recent scheduled slots for the same health
+configuration. It compares the latest checks with the median of up to 20 earlier successes.
+It needs at least five earlier samples. Manual runs do not affect the baseline. Failures,
+skips, cancellations, retries and maintenance break the streak and stay out of the median.
+A sustained slowdown can eventually become the new baseline. Use the job’s absolute
+response-time check for a fixed limit.
+
+Administrators can change **Settings → Upcoming risks** for all portals. Choose a warning
+window of 2–365 days, an urgent window of at least one day and shorter than the warning
+window, and a streak of 2–10 slow checks. Saved changes appear in the change log.
 
 ## Monitoring coverage
 

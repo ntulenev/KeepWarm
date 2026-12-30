@@ -83,6 +83,12 @@ Only the switches and incident threshold are edited in **Settings**.
 
 ## Incident history
 
+Select **Incidents** above the jobs list on the dashboard. **Active incidents** shows
+open problems. **Notification history** shows opening and recovery messages, tests,
+summaries and monitoring notices within the selected range. A failed check is visible
+in **Run history → Any outcome → failure** even when it sends no message.
+[Follow a failed check with Pip](monitoring.md#follow-a-failed-check-with-pip).
+
 ![Opening and recovery runs with webhook and SMTP results](screenshots/incidents.png)
 
 ```mermaid

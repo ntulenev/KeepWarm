@@ -105,4 +105,26 @@ public interface IPortalStore
     /// Storage cancellation.
     /// </param>
     Task SaveSeriesAsync(MaintenanceSeries series, AuditActor actor, CancellationToken token);
+
+    /// <summary>
+    /// Reads the shared certificate and latency thresholds.
+    /// </summary>
+    /// <param name="token">
+    /// Cancellation.
+    /// </param>
+    Task<RiskPolicy> RisksAsync(CancellationToken token);
+
+    /// <summary>
+    /// Saves the next policy revision and the responsible account atomically.
+    /// </summary>
+    /// <param name="policy">
+    /// Validated thresholds.
+    /// </param>
+    /// <param name="actor">
+    /// Responsible account.
+    /// </param>
+    /// <param name="token">
+    /// Cancellation.
+    /// </param>
+    Task SaveRisksAsync(RiskPolicy policy, AuditActor actor, CancellationToken token);
 }

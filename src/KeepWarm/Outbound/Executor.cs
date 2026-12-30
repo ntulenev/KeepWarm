@@ -41,13 +41,14 @@ internal sealed class Executor : IExecutor
         using var timer = new CancellationTokenSource(TimeSpan.FromSeconds(spec.Timeout.Seconds), _clock);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(token, timer.Token);
         var retries = 0;
+        var certificate = new CertificateCapture();
         ResponseStatus? code = null;
         RunError? failure;
         try
         {
             while (true)
             {
-                (code, failure) = await OnceAsync(attempt, cts.Token, token);
+                (code, failure) = await OnceAsync(attempt, certificate, cts.Token, token);
                 if (!checks.CanRetry(spec.Payload.Method, retries, code, failure))
                 {
                     break;
@@ -64,11 +65,14 @@ internal sealed class Executor : IExecutor
         }
 
         var elapsed = (long)_clock.GetElapsedTime(start).TotalMilliseconds;
-        return checks.Complete(code, failure, elapsed, retries);
+        return checks.Complete(code, failure, elapsed, retries) with
+        {
+            CertificateExpires = certificate.Expires
+        };
     }
 
     private async Task<(ResponseStatus? Code, RunError? Failure)> OnceAsync(Attempt attempt,
-        CancellationToken deadline, CancellationToken stoppingToken)
+        CertificateCapture certificate, CancellationToken deadline, CancellationToken stoppingToken)
     {
         var spec = attempt.Job.Spec;
         var checks = spec.Checks;
@@ -85,6 +89,7 @@ internal sealed class Executor : IExecutor
                     System.Text.Encoding.UTF8, spec.Payload.ContentType);
             }
 
+            certificate.Attach(request);
             request.Headers.ConnectionClose = true;
             request.Headers.Add("X-KeepWarm-Run", attempt.Id.Value.ToString());
             using var response = await client.SendAsync(request,
