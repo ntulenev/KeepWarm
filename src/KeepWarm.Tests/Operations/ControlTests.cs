@@ -76,6 +76,8 @@ public sealed class ControlTests
         }
         Assert.Equal(method + " /Cat?x=ABC&z=2 " + text, Assert.Single(received));
         _ = client.DefaultRequestHeaders.Remove("X-Confirmation");
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.DeleteAsync(job)).StatusCode);
+        _ = client.DefaultRequestHeaders.Remove("Idempotency-Key");
         await ChallengeAsync(client, HttpMethod.Delete, job.ToString());
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(job)).StatusCode);
         _ = Assert.Single(received);

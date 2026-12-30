@@ -194,6 +194,26 @@ public sealed record MaintenanceSeries
         return new(Portal, new(checked(Revision.Value + 1)), Zone, Start, Days, Duration, Enabled, Announce, expected);
     }
 
+    /// <summary>
+    /// Checks a proposed replacement against the current calendar.
+    /// </summary>
+    /// <param name="snapshot">
+    /// Current jobs, saved rules and server time.
+    /// </param>
+    public void ValidateReplacement(Snapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var current = snapshot.Series.FirstOrDefault(s => s.Portal == Portal);
+        if (Revision.Value - 1 != (current?.Revision.Value ?? 0))
+        {
+            throw new RejectedException(RejectionCode.Stale);
+        }
+        if ((current == null || Enabled) && !snapshot.Jobs.Any(j => j.Job.Spec.Portal == Portal))
+        {
+            throw new RejectedException(RejectionCode.Missing);
+        }
+    }
+
     private Maintenance? Active(DateTimeOffset instant)
     {
         // Spring clock changes can put two local midnights inside one elapsed day.

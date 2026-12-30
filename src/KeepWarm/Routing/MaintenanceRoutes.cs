@@ -26,8 +26,15 @@ internal static class MaintenanceRoutes
             await settings.MaintainAsync(new(change.Portal), plan, new(http.User.FindFirst("actor")!.Value), token);
             return Results.NoContent();
         });
-        _ = app.MapPost("/api/settings/maintenance/preview", (SeriesChange draft, ISchedules service) =>
-            Results.Ok(MaintenanceView.Describe(draft.Parse(), service.Read().Now)));
+        _ = app.MapPost("/api/settings/maintenance/preview", (HttpContext http, SeriesChange draft,
+            ISchedules service) =>
+        {
+            if (draft.Announce && !http.User.IsInRole("admin"))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+            return Results.Ok(MaintenanceView.Preview(draft.Parse(), service.Read()));
+        });
         _ = app.MapPut("/api/settings/maintenance/series", async (HttpContext http, SeriesChange draft,
             IPortalSettings settings, CancellationToken token) =>
         {

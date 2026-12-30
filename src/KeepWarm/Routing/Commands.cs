@@ -59,7 +59,7 @@ internal static class Commands
         return new(operation, job,
             revision == null ? null : new(revision.Value), draft?.Parse(),
             new(http.User.Identity!.Name!), new(Convert.ToHexString(digest)),
-            action == "run" && key != null ? new IdempotencyKey(key) : null,
+            key != null ? new IdempotencyKey(key) : null,
             confirmation == null ? null : new(confirmation), typedName == null ? null : new(typedName),
             new(http.User.FindFirst("actor")!.Value));
     }
