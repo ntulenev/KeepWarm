@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 using KeepWarm.Models;
 
 using Npgsql;
@@ -33,8 +35,7 @@ internal static class TimelineReader
             (object?)filter.Portal?.Value ?? DBNull.Value);
         _ = query.Parameters.AddWithValue("limit", HistoryFilter.LIMIT);
         await using var row = await query.ExecuteReaderAsync(token);
-        var items = new List<TimelineEntry>();
-        var channels = new List<ChannelResult>();
+        var items = ImmutableArray.CreateBuilder<TimelineEntry>();
         long total = 0, opened = 0, recovered = 0;
         while (await row.ReadAsync(token))
         {
@@ -44,20 +45,21 @@ internal static class TimelineReader
                 total = (long)row["total"];
                 opened = (long)row["openings"];
                 recovered = (long)row["recoveries"];
-                channels = [];
                 items.Add(new(key, (DateTime)row["event_time"], new((string)row["kind"]),
                     row["job_id"] is Guid job ? new JobId(job) : null, row["name"] is string name ? new(name) : null,
                     row["portal"] is string portal ? new PortalName(portal) : null,
                     new((string)row["state"]), row["opening"] is Guid opening ? new RunId(opening) : null,
                     row["failure"] is Guid failure ? new RunId(failure) : null,
-                    row["recovery"] is Guid recovery ? new RunId(recovery) : null, channels));
+                    row["recovery"] is Guid recovery ? new RunId(recovery) : null, []));
             }
 
-            channels.Add(new(new((string)row["channel"]), new((string)row["outcome"]),
-                row["reserved"] as DateTime?, row["completed"] as DateTime?));
+            var channel = new ChannelResult(new((string)row["channel"]), new((string)row["outcome"]),
+                row["reserved"] as DateTime?, row["completed"] as DateTime?);
+            var entry = items[^1];
+            items[^1] = entry with { Channels = entry.Channels.Add(channel) };
         }
 
-        return new(total, opened, recovered, items);
+        return new(total, opened, recovered, items.ToImmutable());
     }
 
     private const string QUERY = """

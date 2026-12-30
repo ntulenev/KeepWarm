@@ -110,6 +110,7 @@ internal interface IResultProbe
     void Authenticate(string login); // expect KW012
     Task<IReadOnlyList<Dictionary<string, int>>> GroupAsync(); // expect KW012
     int Timeout { get; } // expect KW012
+    Task<List<KeepWarm.Models.JobId>> MutableAsync(); // expect KW013
     static object Factory(IServiceProvider provider) =>
         provider.GetRequiredService<KeepWarm.Logic.History>(); // expect KW010
     (long Count, DateTimeOffset Cutoff) Preview(); // expect KW011
@@ -117,7 +118,7 @@ internal interface IResultProbe
     ValueTask<IReadOnlyList<Tuple<int, string>[]>> ReadAsync(); // expect KW011
     Dictionary<string, ValueTuple<int, int>?> Samples { get; } // expect KW011
 }
-'@ @('KW010','KW011','KW012')
+'@ @('KW010','KW011','KW012','KW013')
 Test-RuleProbe 'KeepWarm.Tests' @'
 using KeepWarm.Abstractions.Application;
 using KeepWarm.Models;
@@ -145,12 +146,17 @@ Test-RuleProbe 'KeepWarm.Tests' @'
 namespace KeepWarm.Models;
 
 internal sealed record NestedSnapshot(string JobName, string[] Login); // expect KW012
-internal interface ISecond {} // expect KW006
+internal sealed class Mutation // expect KW006
+{
+    public int Count { get; set; } // expect KW013
+    public JobId[] Ids { get; init; } = []; // expect KW013
+    public System.Collections.Immutable.ImmutableArray<List<JobId>> Groups { get; init; } // expect KW013
+}
 internal sealed class Outer
 {
     private sealed class Inner {} // expect KW006
 }
-'@ @('KW006','KW012')
+'@ @('KW006','KW012','KW013')
 Test-RuleProbe 'KeepWarm.Tests' @'
 using System.Collections.Immutable;
 using KeepWarm.Models;

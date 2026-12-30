@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace KeepWarm.Models;
 
 /// <summary>
@@ -19,4 +21,4 @@ public sealed record Timeline(
     long Total,
     long Opened,
     long Recovered,
-    IReadOnlyList<TimelineEntry> Items);
+    ImmutableArray<TimelineEntry> Items);
