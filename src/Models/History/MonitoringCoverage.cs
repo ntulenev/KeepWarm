@@ -25,7 +25,7 @@ public sealed record MonitoringCoverage
         From = from;
         To = to;
         Gaps = [.. gaps.Where(g => g.From < to && g.To > from).Select(g =>
-            new MonitoringGap(g.From < from ? from : g.From, g.To > to ? to : g.To, g.Estimated))];
+            g.Clip(from, to))];
         var duration = (to - from).Ticks;
         var missing = Gaps.Sum(g => (g.To - g.From).Ticks);
         Percentage = Math.Round(PERCENT * (duration - missing) / duration, PRECISION);

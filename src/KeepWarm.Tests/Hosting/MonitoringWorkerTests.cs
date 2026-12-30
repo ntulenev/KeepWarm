@@ -28,7 +28,7 @@ public sealed class MonitoringWorkerTests
         var monitoring = new Monitoring(store);
         var started = DateTimeOffset.UtcNow.AddMinutes(-2);
         var token = CancellationToken.None;
-        _ = await monitoring.ObserveAsync(started, started, false, token);
+        _ = await monitoring.ObserveAsync(started, started, false, null, token);
         var delivered = new TaskCompletionSource<DeliveryMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
         var sender = new StubSender(DeliveryChannel.Webhook, (message, _) =>
         {

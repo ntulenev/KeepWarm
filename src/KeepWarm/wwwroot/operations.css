@@ -63,7 +63,9 @@ header,.tools,.axis { justify-content:space-between }
 .plot:before,.plot:after { position:absolute; inset:33% 0 auto; content:""; border-top:1px dashed #28364c88; pointer-events:none }
 .plot:after { top:66% }
 .plot button { flex:1; padding:0; border:0; background:none; border-radius:0; z-index:1 }
-.plot button.interrupted {
+.gap-key { display:inline-flex; align-items:center; gap:5px; color:var(--accent) }
+.gap-key:before { content:""; width:12px; height:10px }
+.gap-key:before,.plot button.interrupted {
     background:repeating-linear-gradient(135deg,#ffab5436 0 3px,transparent 3px 7px);
     border-top:3px solid var(--accent);
 }
@@ -71,6 +73,8 @@ header,.tools,.axis { justify-content:space-between }
 .monitoring details { max-width:100%; overflow-wrap:anywhere }
 .monitoring details[open] { flex-basis:100% }
 .monitoring summary { color:var(--accent); cursor:pointer }
+.gap-entry { display:grid; gap:3px; border-left:2px solid var(--accent); padding:4px 12px }
+@media(max-width:700px) { .timeline .line { column-gap:12px } }
 .monitoring details div { font-variant-numeric:tabular-nums; margin-top:4px }
 .plot svg { display:block; height:100%; width:100% }
 .plot button:hover { background:#28364c99 }

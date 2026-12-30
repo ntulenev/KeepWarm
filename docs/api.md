@@ -43,6 +43,11 @@ The value is null when no part of the range has been tracked. Overlapping gaps s
 `partial` even with zero recorded failures. The separate `missing` flag covers metric
 write problems.
 
+Each gap also includes `cause` (`restart`, `unclean`, `heartbeat`, `pending` or `unknown`)
+and `affected`. A null list means no schedule evidence is available. An empty list means no
+known eligible slots. Each entry gives `jobId`, `name`, `portal`, `first` and `count` for the
+overlap. These host-wide estimates never add outcomes to job statistics.
+
 Use `weekly_summary` for counts, rate and latency over the last seven days. It accepts
 `portal`, `jobId`, `from`, `to`, `outcome`, `trigger` and `code`. The `history` tool accepts the
 same filters plus `runId` and `cursor`. A history page returns at most 100 records.

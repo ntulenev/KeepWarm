@@ -18,7 +18,7 @@ pg_restore --list keepwarm.dump
 ```
 
 3. Restore to a new database owned by the application role. Use an isolated environment with
-   outbound access blocked while rehearsing. A restored enabled job will run after its interval.
+   outbound access blocked while rehearsing. A restored enabled job may run immediately.
    A backup may contain unsent alerts. Leave the webhook endpoint unset for the rehearsal.
 
 ```powershell

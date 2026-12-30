@@ -31,6 +31,10 @@ test("An offline window survives restart without inventing failed requests", asy
         expect(warming).toMatchObject({partial:true,slots:{eligible:0,succeeded:0,missed:0},
             completeness:{missing:false,monitoring:{percentage:0,gaps:[{estimated:true}]}}});
         const gap = warming.completeness.monitoring.gaps[0];
+        expect(gap.cause).toBe("unclean");
+        expect(gap.affected).toMatchObject([{name:"Sample",portal:"Shop"}]);
+        expect(gap.affected[0].count).toBeGreaterThanOrEqual(2);
+        expect(JSON.stringify(gap)).not.toContain("fixture.invalid");
         expect(Date.parse(gap.from)).toBe(Date.parse(from));
         expect(Date.parse(gap.to)).toBe(Date.parse(to));
         const dashboard = await get("dashboard"+query);
@@ -54,7 +58,10 @@ test("An offline window survives restart without inventing failed requests", asy
         await expect(page.locator(".monitoring")).toContainText("Monitoring coverage");
         await expect(page.locator(".plot .interrupted").first()).toHaveAccessibleName(/Monitoring gap/);
         await page.locator(".monitoring summary").click();
+        await expect(page.locator(".gap-key")).toHaveText("Monitoring gap");
         await expect(page.locator(".monitoring details")).toContainText("Estimated");
+        await expect(page.locator(".monitoring details")).toContainText("restarted without a recorded shutdown");
+        await expect(page.locator(".monitoring details")).toContainText("Shop / Sample");
         await page.setViewportSize({width:390,height:844});
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
         await app.start();

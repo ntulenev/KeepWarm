@@ -61,8 +61,11 @@ public sealed record MonitoringLog
     /// <param name="stopping">
     /// Whether dispatch is ending cleanly.
     /// </param>
+    /// <param name="schedule">
+    /// Catalogue at recovery, when available.
+    /// </param>
     public MonitoringLog Advance(DateTimeOffset instant, DateTimeOffset cutoff,
-        bool restart, bool stopping)
+        bool restart, bool stopping, Snapshot? schedule = null)
     {
         if (restart && stopping)
         {
@@ -85,7 +88,10 @@ public sealed record MonitoringLog
             var start = Observed > cutoff ? Observed : cutoff;
             if (start < instant)
             {
-                gaps = gaps.Add(new(start, instant, !Stopped));
+                var cause = Stopped ? GapCause.Restart :
+                    restart ? GapCause.Unclean : GapCause.Heartbeat;
+                gaps = gaps.Add(new(start, instant, cause, schedule == null ?
+                    null : GapSchedule.Capture(schedule, start, instant)));
             }
         }
 
@@ -113,7 +119,8 @@ public sealed record MonitoringLog
             return null;
         }
         var pending = to > Observed && (Stopped || (now ?? to) - Observed > Interval * MISSED_INTERVALS);
-        var gaps = pending ? Gaps.Add(new(Observed, to, !Stopped)) : Gaps;
+        var gaps = pending ? Gaps.Add(new(Observed, to,
+            Stopped ? GapCause.Restart : GapCause.Pending)) : Gaps;
         return new(start, to, gaps);
     }
 

@@ -75,7 +75,14 @@ confirm scheduler activity. For example, 30 minutes without monitoring during a 
 hour gives 50% coverage. If all recorded calls passed, service uptime remains 100%.
 
 Orange stripes in **Request activity** mark periods with gaps. Expand the gap count to see
-the times and durations. The public dashboard marks affected hours as incomplete and
+the times, durations and likely cause. A recorded shutdown followed by startup is a restart.
+A startup without a shutdown record gives an estimated interruption. A delayed heartbeat
+can also happen without a restart.
+
+When observation resumes, KeepWarm estimates which jobs were due during the gap. It uses
+the schedules and maintenance windows known at recovery. The estimate follows the selected
+time range. It cannot prove a particular request was missed. Older and still-open gaps may
+lack schedule evidence. The public dashboard marks affected hours as incomplete and
 keeps internal timing details private. A pause or maintenance window applies to jobs,
 while monitoring coverage describes the whole host.
 

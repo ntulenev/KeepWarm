@@ -35,7 +35,7 @@ public sealed class ContinuityTests
         var stop = _start.AddSeconds(20);
         var restart = stop.AddSeconds(30);
         var end = _start.AddSeconds(60);
-        var log = new MonitoringLog(_start, end, false, [new(stop, restart, false)]);
+        var log = new MonitoringLog(_start, end, false, [new(stop, restart, GapCause.Restart)]);
         Assert.Null(log.Measure(_start.AddDays(-1), _start));
         Assert.Empty(log.Measure(_start, stop)!.Gaps);
         Assert.Empty(log.Measure(restart, end)!.Gaps);
@@ -44,11 +44,11 @@ public sealed class ContinuityTests
         Assert.Equal(_start, report.From);
         var overlap = log.Measure(stop.AddSeconds(1), restart.AddSeconds(-1))!;
         Assert.Equal(0, overlap.Percentage);
-        Assert.Equal(new MonitoringGap(overlap.From, overlap.To, false), Assert.Single(overlap.Gaps));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new MonitoringGap(stop, stop, false));
+        Assert.Equal(new MonitoringGap(overlap.From, overlap.To, GapCause.Restart), Assert.Single(overlap.Gaps));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new MonitoringGap(stop, stop, GapCause.Restart));
         _ = Assert.Throws<ArgumentException>(() => new MonitoringLog(end, _start, false, []));
         _ = Assert.Throws<ArgumentException>(() => new MonitoringLog(_start, end, false,
-            [new(stop, restart, false), new(stop, end, true)]));
+            [new(stop, restart, GapCause.Restart), new(stop, end, GapCause.Unclean)]));
     }
 
     [Fact]
@@ -57,19 +57,19 @@ public sealed class ContinuityTests
         var store = new TestMonitoringStore();
         var token = CancellationToken.None;
         var first = new Monitoring(store);
-        Assert.Null(await first.ObserveAsync(_start, _start, false, token));
+        Assert.Null(await first.ObserveAsync(_start, _start, false, null, token));
         var stop = _start.AddSeconds(8);
-        Assert.Null(await first.ObserveAsync(stop, _start, true, token));
+        Assert.Null(await first.ObserveAsync(stop, _start, true, null, token));
         var second = new Monitoring(store);
         var restart = stop.AddSeconds(3);
-        var exact = await second.ObserveAsync(restart, _start, false, token);
-        Assert.Equal(new MonitoringGap(stop, restart, false), exact);
-        Assert.Null(await second.ObserveAsync(restart, _start, false, token));
+        var exact = await second.ObserveAsync(restart, _start, false, null, token);
+        Assert.Equal(new MonitoringGap(stop, restart, GapCause.Restart), exact);
+        Assert.Null(await second.ObserveAsync(restart, _start, false, null, token));
         var third = new Monitoring(store);
         var now = restart.AddMinutes(2);
         var cutoff = now.AddSeconds(-20);
-        var estimate = await third.ObserveAsync(now, cutoff, false, token);
-        Assert.Equal(new MonitoringGap(cutoff, now, true), estimate);
+        var estimate = await third.ObserveAsync(now, cutoff, false, null, token);
+        Assert.Equal(new MonitoringGap(cutoff, now, GapCause.Unclean), estimate);
         Assert.Equal(estimate, Assert.Single(third.Current!.Gaps));
         Assert.False(await store.SaveAsync(second.Current!, token));
         var policy = new Retention(new(7), _start, cutoff);
@@ -102,10 +102,10 @@ public sealed class ContinuityTests
         var first = new Monitoring(store);
         var now = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         var cutoff = now.AddDays(-1);
-        Assert.Null(await first.ObserveAsync(now.AddMinutes(-3), cutoff, false, token));
-        Assert.Null(await first.ObserveAsync(now.AddSeconds(-170), cutoff, false, token));
+        Assert.Null(await first.ObserveAsync(now.AddMinutes(-3), cutoff, false, null, token));
+        Assert.Null(await first.ObserveAsync(now.AddSeconds(-170), cutoff, false, null, token));
         var second = new Monitoring(store);
-        var gap = await second.ObserveAsync(now, cutoff, false, token);
+        var gap = await second.ObserveAsync(now, cutoff, false, null, token);
         Assert.NotNull(gap);
         Assert.True(gap.Estimated);
         Assert.False(await store.SaveAsync(second.Current!, token));

@@ -22,6 +22,27 @@ public sealed record ScheduleInterval
     /// </summary>
     public int Seconds { get; }
 
+    /// <summary>
+    /// Finds the first slot on a saved cadence at or after a boundary.
+    /// </summary>
+    /// <param name="anchor">
+    /// Earliest candidate slot.
+    /// </param>
+    /// <param name="boundary">
+    /// Inclusive lower bound.
+    /// </param>
+    public DateTimeOffset AtOrAfter(DateTimeOffset anchor, DateTimeOffset boundary)
+    {
+        if (anchor >= boundary)
+        {
+            return anchor;
+        }
+
+        var period = TimeSpan.FromSeconds(Seconds).Ticks;
+        var remainder = (boundary - anchor).Ticks % period;
+        return remainder == 0 ? boundary : boundary.AddTicks(period - remainder);
+    }
+
     private const int MIN = 10;
     private const int MAX = 86400;
 }

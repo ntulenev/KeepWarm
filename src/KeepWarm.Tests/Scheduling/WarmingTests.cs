@@ -55,13 +55,13 @@ public sealed class WarmingTests
         Assert.False(projection.GetProperty("partial").GetBoolean());
         var interrupted = Project(status with
         {
-            Monitoring = new(now.AddDays(-2), now, false, [new(filter.Period.From, filter.Period.To, true)])
+            Monitoring = new(now.AddDays(-2), now, false, [new(filter.Period.From, filter.Period.To, GapCause.Heartbeat)])
         });
         Assert.True(interrupted.GetProperty("partial").GetBoolean());
         var coverage = interrupted.GetProperty("completeness").GetProperty("monitoring");
         Assert.Equal(["from", "to", "percentage", "gaps"], coverage.EnumerateObject().Select(p => p.Name));
         var gap = Assert.Single(coverage.GetProperty("gaps").EnumerateArray());
-        Assert.Equal(["from", "to", "estimated"], gap.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["from", "to", "estimated", "cause", "affected"], gap.EnumerateObject().Select(p => p.Name));
         Assert.DoesNotContain("private", interrupted.GetRawText());
         var row = Assert.Single(projection.GetProperty("jobs").EnumerateArray());
         Assert.Equal("overdue", row.GetProperty("state").GetString());

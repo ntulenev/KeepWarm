@@ -53,7 +53,7 @@ internal sealed class MonitoringWorker : BackgroundService
         // Worker has loaded the catalogue and migrated storage before this point.
         var now = _clock.GetUtcNow();
         _startupGap = await _monitoring.ObserveAsync(now, _history.Status.Policy.Cutoff(now),
-            false, cancellationToken);
+            false, _schedules.Read(), cancellationToken);
         await base.StartAsync(cancellationToken);
     }
 
@@ -68,7 +68,7 @@ internal sealed class MonitoringWorker : BackgroundService
             {
                 var state = _schedules.Read();
                 var gap = await _monitoring.ObserveAsync(state.Heartbeat,
-                    _history.Status.Policy.Cutoff(state.Now), false, stoppingToken);
+                    _history.Status.Policy.Cutoff(state.Now), false, state, stoppingToken);
                 await NotifyAsync(gap, stoppingToken);
             }
             catch (Exception) when (!stoppingToken.IsCancellationRequested)
@@ -93,7 +93,7 @@ internal sealed class MonitoringWorker : BackgroundService
             if (SchedulerHealth.Inspect(state).Responsive)
             {
                 _ = await _monitoring.ObserveAsync(state.Now, _history.Status.Policy.Cutoff(state.Now),
-                    true, cancellationToken);
+                    true, state, cancellationToken);
             }
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)

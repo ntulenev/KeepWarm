@@ -41,7 +41,7 @@ public sealed class PublicationTests
         {
             Loss = new(1, false, [new(gap, gap)]),
             Current = new(clock.Now.AddDays(-1), clock.Now, false,
-                [new(gap.AddHours(-2), gap.AddHours(-1), true)])
+                [new(gap.AddHours(-2), gap.AddHours(-1), GapCause.Heartbeat)])
         };
         using var settings = new PortalSettings(registry, archive, Options.Create(new AlertDelivery()));
         using var history = new History(registry, archive, clock, archive);

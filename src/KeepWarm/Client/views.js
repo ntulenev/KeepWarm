@@ -38,12 +38,33 @@ export function createViews(doc, open, history) {
 
         const details = el("details");
         details.append(el("summary",gaps.length === 1 ? "1 monitoring gap" : gaps.length + " monitoring gaps"));
-        details.append(el("small","Striped periods lack scheduler evidence. Service uptime uses recorded checks only."));
+        details.append(el("small","Stripes mark gaps in monitoring. Uptime uses recorded checks only."));
+        const explanation = {
+            restart:"KeepWarm restarted after a clean shutdown.",
+            unclean:"KeepWarm restarted without a recorded shutdown. The gap starts at the last heartbeat.",
+            heartbeat:"The scheduler heartbeat was delayed or could not be saved.",
+            pending:"Waiting for a new scheduler heartbeat.",
+            unknown:"No scheduler heartbeat was recorded during this period."
+        };
         for (const gap of gaps) {
             const seconds = Math.max(1,Math.round((Date.parse(gap.to)-Date.parse(gap.from))/1000));
             const length = seconds >= 60 ? Math.round(seconds/6)/10 + " min" : seconds + " s";
-            details.append(el("div",time(gap.from) + " – " + time(gap.to) + " · " +
-                (gap.estimated ? "Estimated " : "") + length));
+            const entry = el("div","","gap-entry");
+            entry.append(el("strong",time(gap.from) + " – " + time(gap.to) + " · " +
+                (gap.estimated ? "Estimated " : "") + length),el("span",explanation[gap.cause]));
+            const jobs = gap.affected;
+            if (jobs?.length) {
+                entry.append(el("small","Potentially affected at the time of recovery · " +
+                    "These slots do not count as failures."));
+                for (const job of jobs) {
+                    entry.append(el("div",job.portal + " / " + job.name + " · " +
+                        job.count + (job.count === 1 ? " check" : " checks") + " · First due " + time(job.first)));
+                }
+            } else {
+                entry.append(el("small",jobs ? "No checks were due outside known maintenance." :
+                    "Schedule details unavailable for this period."));
+            }
+            details.append(entry);
         }
         line.append(details);
         return line;
@@ -53,7 +74,8 @@ export function createViews(doc, open, history) {
         const area = el("section","","timeline");
         const header = el("div","","line");
         header.append(el("h2","Request activity"),el("span","✓ Success","success"),
-            el("span","× Failed","failure"),el("span","– Skipped","muted"));
+            el("span","× Failed","failure"),el("span","– Skipped","muted"),
+            el("span","Monitoring gap","gap-key"));
         const plot = el("div","","plot");
         const peak = Math.max(1,...state.chart.map(b => b.success + b.failed + b.skipped));
         const gaps = state.completeness.monitoring?.gaps ?? [];

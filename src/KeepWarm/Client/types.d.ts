@@ -23,7 +23,8 @@ export interface Warming {
 }
 export interface Monitoring {
     from:string; to:string; percentage:number;
-    gaps:{from:string;to:string;estimated:boolean}[];
+    gaps:{from:string;to:string;estimated:boolean;cause:"restart"|"unclean"|"heartbeat"|"pending"|"unknown";
+        affected:{jobId:string;name:string;portal:string;first:string;count:number}[]|null}[];
 }
 export interface State {
     emptyCalendars:string[];

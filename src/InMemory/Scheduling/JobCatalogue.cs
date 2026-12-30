@@ -45,7 +45,9 @@ internal sealed class JobCatalogue(int stagger) : IJobCatalogue
         }
         else
         {
-            var created = new Job(value, firstDue.HasValue ? now : Anchor(value, now), firstDue);
+            firstDue ??= value.ResumeAt(now);
+            var anchor = firstDue.HasValue ? now : Anchor(value, now);
+            var created = new Job(value, anchor, firstDue);
             _jobs.Add(id, created);
             _ = _rotation.AddLast(created);
         }
