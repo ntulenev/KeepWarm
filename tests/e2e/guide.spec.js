@@ -28,6 +28,7 @@ test("Pip guides an opt-in paused check, follows the active page and respects pe
         await expect(page.locator("#pip")).toHaveCount(0);
         await login("operator");
         await expect(panel).toBeVisible();
+        await expect(page.locator(".empty")).toContainText("Add an endpoint");
         await expect(panel).toContainText("A little heat for your sleeping apps.");
         await expect.poll(() => panel.locator("img").evaluate(i=>i.naturalWidth)).toBeGreaterThan(0);
         await expect(page.locator("#add")).toHaveClass(/pip-target/);
@@ -63,6 +64,16 @@ test("Pip guides an opt-in paused check, follows the active page and respects pe
         await page.reload();
         await expect(launcher).toBeVisible();
         await expect(panel).toBeHidden();
+        await expect(page.locator(".quiet")).toContainText("All jobs are paused");
+        const help = page.getByRole("button",{name:"About scheduled checks"});
+        await help.focus();
+        await expect(page.getByRole("tooltip")).toContainText("Manual runs");
+        await help.press("Escape");
+        await expect(page.getByRole("tooltip")).toHaveCount(0);
+        await page.getByLabel("Search jobs").fill("absent");
+        await expect(page.locator(".empty")).toContainText("No matching jobs");
+        await page.locator(".empty button").click();
+        await expect(page.locator(".jobrow .job-heading")).toContainText("Trial");
         await launcher.click();
         await topic.selectOption({label:"Check upcoming risks"});
         await expect(page.locator(".risks")).toHaveClass(/pip-target/);

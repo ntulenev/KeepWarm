@@ -9,7 +9,7 @@ import { elements } from "./ui.js";
 /** @param {Document} doc @param {(type:string,id:string)=>void} open
  * @param {(query:Record<string,string>)=>void} history */
 export function createViews(doc, open, history) {
-    const {el,button,badge,field} = elements(doc);
+    const {el,button,badge,field,hint} = elements(doc);
     /** @param {State} state */
     function metrics(state) {
         const {totals:t} = state;
@@ -34,6 +34,9 @@ export function createViews(doc, open, history) {
         const line = el("div","","monitoring");
         const value = gaps.length && percentage === 100 ? ">99.99" : percentage;
         line.append(el("strong","Monitoring coverage · " + value + "%"),
+            hint("coverage-help","monitoring coverage",
+                "Coverage measures how long KeepWarm could verify scheduler activity. " +
+                "Orange stripes mark gaps. A gap alone does not mean your site was down."),
             el("small",time(from) + " – " + time(to)));
         if (!gaps.length) return line;
 
@@ -109,7 +112,8 @@ export function createViews(doc, open, history) {
             plot.append(cell);
         }
         if (!state.totals.success && !state.totals.failed && !state.totals.skipped)
-            plot.append(el("small","No activity in this window","quiet"));
+            plot.append(el("small",state.jobs.length && state.jobs.every(job => !job.enabled)
+                ? "No activity · All jobs are paused" : "No recorded activity in this range","quiet"));
         const axis = el("div","","axis");
         axis.append(el("small",time(state.from)),el("small",time(state.to)));
         area.append(header,plot,axis);

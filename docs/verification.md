@@ -4,6 +4,12 @@
 
 Run the [local release checks](development.md#verification-and-release) from the repository root.
 
+## v1.18.2 release checks
+
+All 269 .NET tests, 17 client tests and 14 browser tests passed. Production coverage
+reached 95.29% of lines and 89.05% of branches. The browser checks covered a fresh
+console, a paused job, filters with no results and keyboard dismissal of metric help.
+
 ## v1.18.1 release checks
 
 The Release build, formatting, Roslyn probes, client type checks and cleanup checks passed.

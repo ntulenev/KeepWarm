@@ -59,6 +59,10 @@ and network restrictions still apply. The guide remembers only the first visit f
 
 ## Are the checks running?
 
+Hover, tap or focus the **?** beside **Scheduled checks**, **Needs attention** or
+**Monitoring coverage** for a short explanation. Press Escape to dismiss it.
+When no runs appear, clear active filters or use **Show last 7 days** in Run history.
+
 **Scheduled checks** shows how many recorded slots ran and how many passed in the
 selected range. Both percentages use the same denominator. Failures, cancellations
 and unexpected skips count against the pass rate. Manual runs, active calls and

@@ -30,5 +30,25 @@ export function elements(doc) {
     function field(box, name, value) {
         box.append(el("dt",name),el("dd",String(value ?? "—")));
     }
-    return {el,button,badge,field};
+    /** @param {string} id @param {string} topic @param {string} explanation */
+    function hint(id,topic,explanation) {
+        const box = el("span","","hint");
+        const tip = el("span",explanation);
+        tip.id = id;
+        tip.role = "tooltip";
+        tip.hidden = true;
+        const show = () => { tip.hidden = false; };
+        const hide = () => { tip.hidden = true; };
+        const trigger = button("?",show);
+        trigger.ariaLabel = "About " + topic;
+        trigger.setAttribute("aria-describedby",id);
+        trigger.onfocus = show;
+        trigger.onblur = hide;
+        trigger.onkeydown = event => { if (event.key === "Escape") hide(); };
+        box.onmouseenter = show;
+        box.onmouseleave = hide;
+        box.append(trigger,tip);
+        return box;
+    }
+    return {el,button,badge,field,hint};
 }
