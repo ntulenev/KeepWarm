@@ -14,10 +14,13 @@ public sealed class Job
     /// <param name="now">
     /// Server time.
     /// </param>
-    public Job(Definition definition, DateTimeOffset now)
+    /// <param name="firstDue">
+    /// Slot chosen before saving an enabled schedule.
+    /// </param>
+    public Job(Definition definition, DateTimeOffset now, DateTimeOffset? firstDue = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        State = new(definition, First(definition.Spec, now), null, null, null, null, 0);
+        State = new(definition, definition.Spec.Enabled ? firstDue ?? First(definition.Spec, now) : null, null, null, null, null, 0);
     }
 
     /// <summary>
@@ -34,7 +37,10 @@ public sealed class Job
     /// <param name="now">
     /// Time of change.
     /// </param>
-    public void Apply(Definition updated, DateTimeOffset now)
+    /// <param name="firstDue">
+    /// First slot reserved for the committed cadence.
+    /// </param>
+    public void Apply(Definition updated, DateTimeOffset now, DateTimeOffset? firstDue = null)
     {
         ArgumentNullException.ThrowIfNull(updated);
         if (updated.Id != State.Job.Id || updated.Revision.Value <= State.Job.Revision.Value)
@@ -53,7 +59,8 @@ public sealed class Job
             State = State with { Latest = null, Success = null, Failure = null, Streak = 0 };
         }
 
-        State = State with { Job = updated, Next = NextDue(State, updated, now) };
+        var next = updated.Spec.Enabled ? firstDue ?? NextDue(State, updated, now) : null;
+        State = State with { Job = updated, Next = next };
     }
 
     /// <summary>

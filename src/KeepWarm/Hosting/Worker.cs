@@ -52,9 +52,16 @@ internal sealed class Worker : BackgroundService
     }
 
     /// <inheritdoc/>
-    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.WhenAll(Enumerable.Range(0, _count)
-            .Select(_ => ConsumeAsync(stoppingToken)).Append(TickAsync(stoppingToken)));
+    protected async override Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        var tasks = Enumerable.Range(0, _count).Select(_ => ConsumeAsync(lifetime.Token))
+            .Append(TickAsync(lifetime.Token)).ToArray();
+        _ = await Task.WhenAny(tasks);
+        // A fault in the timer must not stay hidden behind idle consumers.
+        await lifetime.CancelAsync();
+        await Task.WhenAll(tasks);
+    }
 
     /// <inheritdoc/>
     public override Task StopAsync(CancellationToken cancellationToken)
@@ -68,7 +75,14 @@ internal sealed class Worker : BackgroundService
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1), _clock);
         while (await timer.WaitForNextTickAsync(token))
         {
-            await _scheduler.TickAsync(token);
+            try
+            {
+                await _scheduler.TickAsync(token);
+            }
+            catch (DispatchException error)
+            {
+                _logger.LogError("Schedule rejected during dispatch for {JobId}", error.Job.Value);
+            }
         }
     }
 

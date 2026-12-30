@@ -34,7 +34,7 @@ public sealed class Registry : IRegistry
     }
 
     /// <inheritdoc/>
-    public void Publish(JobId id, Definition? value)
+    public void Publish(JobId id, Definition? value, DateTimeOffset? firstDue = null)
     {
         lock (_gate)
         {
@@ -59,11 +59,11 @@ public sealed class Registry : IRegistry
             }
             else if (_jobs.TryGetValue(id, out var job))
             {
-                job.Apply(value, Anchor(value, now));
+                job.Apply(value, firstDue.HasValue ? now : Anchor(value, now), firstDue);
             }
             else
             {
-                var created = new Job(value, Anchor(value, now));
+                var created = new Job(value, firstDue.HasValue ? now : Anchor(value, now), firstDue);
                 _jobs.Add(id, created);
                 _ = _rotation.AddLast(created);
             }
@@ -110,16 +110,29 @@ public sealed class Registry : IRegistry
 
             _heartbeat = now;
             // Visit each job once. Scheduled starts go behind jobs that missed capacity.
+            DispatchException? failure = null;
             var node = _rotation.First;
             for (var remaining = _rotation.Count; remaining > 0 && node != null; remaining--)
             {
                 var current = node;
                 node = node.Next;
-                if (Enqueue(current.Value, now, false) != null)
+                try
                 {
-                    _rotation.Remove(current);
-                    _rotation.AddLast(current);
+                    if (Enqueue(current.Value, now, false) != null)
+                    {
+                        _rotation.Remove(current);
+                        _rotation.AddLast(current);
+                    }
                 }
+                catch (InvalidFieldException)
+                {
+                    failure ??= new DispatchException(current.Value.State.Job.Id);
+                }
+            }
+
+            if (failure != null)
+            {
+                throw failure;
             }
 
             return null;
