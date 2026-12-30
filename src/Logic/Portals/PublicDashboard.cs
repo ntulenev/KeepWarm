@@ -42,29 +42,26 @@ public sealed class PublicDashboard(IPortalSettings settings, IRegistry registry
                 return null;
             }
 
+            var snapshot = registry.Read();
+            var jobs = Visible(snapshot, policy);
             var now = clock.GetUtcNow();
-            if (ReferenceEquals(policy, _policy) && _cached != null &&
+            // The same policy can only lose jobs through deletion. IDs are never reused.
+            if (ReferenceEquals(policy, _policy) && _cached != null && jobs.Length == _cached.Jobs.Length &&
                 now - _cached.AsOf < _lifetime && now >= _cached.AsOf)
             {
-                return _cached;
+                return ReferenceEquals(policy, settings.Publication) ? _cached : null;
             }
 
-            var snapshot = registry.Read();
-            var status = history.Status;
-            var report = await archive.UptimeAsync(snapshot.Now, status.Policy.Cutoff(snapshot.Now),
-                [.. snapshot.Jobs.Select(job => job.Job.Id)], token);
-            if (!ReferenceEquals(policy, settings.Publication))
+            var report = await BuildAsync(snapshot, policy, jobs, token);
+            if (!ReferenceEquals(policy, settings.Publication) ||
+                jobs.Length != Visible(registry.Read(), policy).Length)
             {
                 return null;
             }
 
-            var buckets = report.Buckets.ToLookup(bucket => bucket.Job);
-            _cached = new(snapshot.Now, [.. snapshot.Jobs
-                .OrderBy(job => job.Job.Spec.Portal.Value, StringComparer.Ordinal)
-                .ThenBy(job => job.Job.Spec.Name.Value, StringComparer.Ordinal)
-                .Select(job => Project(job, snapshot, report, buckets[job.Job.Id], status.WriterHealthy))]);
+            _cached = report;
             _policy = policy;
-            return _cached;
+            return report;
         }
         finally
         {
@@ -72,10 +69,48 @@ public sealed class PublicDashboard(IPortalSettings settings, IRegistry registry
         }
     }
 
-    private static PublishedJob Project(JobView job, Snapshot snapshot, UptimeReport report,
+    /// <inheritdoc/>
+    public Task<PublishedDashboard> PreviewAsync(DashboardPublication publication, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(publication);
+        var snapshot = registry.Read();
+        var jobs = Visible(snapshot, publication);
+        if (jobs.Length != publication.Jobs.Length || settings.Publication.Version != publication.Version)
+        {
+            throw new RejectedException(RejectionCode.Stale);
+        }
+
+        return BuildAsync(snapshot, publication, jobs, token);
+    }
+
+    private static JobView[] Visible(Snapshot snapshot, DashboardPublication policy)
+    {
+        var selected = policy.Jobs.Select(j => j.Job).ToHashSet();
+        return [.. snapshot.Jobs.Where(job => selected.Contains(job.Job.Id))];
+    }
+
+    private async Task<PublishedDashboard> BuildAsync(Snapshot snapshot, DashboardPublication policy,
+        JobView[] jobs, CancellationToken token)
+    {
+        if (jobs.Length == 0)
+        {
+            return new(snapshot.Now, []);
+        }
+
+        var status = history.Status;
+        var report = await archive.UptimeAsync(snapshot.Now, status.Policy.Cutoff(snapshot.Now),
+            [.. jobs.Select(job => job.Job.Id)], token);
+        var buckets = report.Buckets.ToLookup(bucket => bucket.Job);
+        var labels = policy.Jobs.ToDictionary(j => j.Job);
+        return new(snapshot.Now, [.. jobs
+            .Select(job => Project(labels[job.Job.Id], job, snapshot, report, buckets[job.Job.Id], status.WriterHealthy))
+            .OrderBy(job => job.Portal.Value, StringComparer.Ordinal)
+            .ThenBy(job => job.Name.Value, StringComparer.Ordinal)]);
+    }
+
+    private static PublishedJob Project(PublicListing label, JobView job, Snapshot snapshot, UptimeReport report,
         IEnumerable<UptimeBucket> buckets, bool reliable)
     {
-        var spec = job.Job.Spec;
         var health = WarmingStatus.Inspect(job, snapshot,
             report.Schedules.GetValueOrDefault(job.Job.Id), reliable);
         var chart = new Uptime[PublishedDashboard.HOURS];
@@ -86,14 +121,8 @@ public sealed class PublicDashboard(IPortalSettings settings, IRegistry registry
             chart[bucket.Hour] = bucket.Sample;
         }
 
-        var name = ContainsAddress(spec.Name.Value) ? new JobName("Private job") : spec.Name;
-        var portal = ContainsAddress(spec.Portal.Value) ? new PortalName("Private portal") : spec.Portal;
-        return new(name, portal, health.State, total, [.. chart]);
+        return new(label.Name, label.Portal, health.State, total, [.. chart]);
     }
-
-    private static bool ContainsAddress(string label) =>
-        label.Contains("://", StringComparison.Ordinal) ||
-        label.Contains("www.", StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc/>
     public void Dispose() => _refresh.Dispose();

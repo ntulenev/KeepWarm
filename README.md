@@ -70,26 +70,49 @@ saves no changes and never adjusts worker settings.
 
 ## Publish a read-only dashboard
 
-Publishing is **off by default**. As an administrator, open **Settings → Public access**,
-check **Publish dashboard**, then confirm. The sign-in page and Settings will link to
-`/public`. Anyone can open it without credentials. Review job and portal names for private
-information before publishing. This applies to every portal, including paused jobs and new jobs.
+Publishing is **off by default**. Only a signed-in administrator can change it.
 
-![Public service status grouped by portal with 24 hourly uptime blocks for each job](docs/screenshots/public.png)
+1. Open **Settings → Public access → Choose public jobs**. Pick individual jobs or select
+   a portal to include its current jobs. New and imported jobs always start private.
+2. Check each **Public name** and **Public portal**. For example, visitors can see
+   *Product search* while the team keeps its internal job name *Catalog search*.
+   Use distinct names within a public portal and keep private information out of labels.
+3. Choose **Preview dashboard**. Review the services, additions and removals. **Back to
+   selection** leaves the live page unchanged. **Publish now** opens `/public` to anyone.
+4. To revise a live page, preview the new selection and choose **Save changes**. Clear
+   **Publish dashboard** to close both public routes immediately and keep the saved selection.
 
-The page shows current scheduled status and the last 24 hours of uptime. Each block represents
-one hour. Uptime is successful scheduled checks divided by all successful and failed scheduled
-checks for the current target. Manual, skipped and cancelled checks are excluded. A dash means
-there are no completed checks. This percentage describes observed checks.
+[![Choosing public jobs and labels in Settings](docs/screenshots/publication.png)](docs/screenshots/publication.png)
 
-The public feed at `/public/data` omits target URLs, descriptions, request and response data,
-diagnostics and identifiers. Names containing `://` or `www.` get a generic label. The page
-refreshes every 30 seconds. Visitors share a report for up to 15 seconds.
+![Visitor view of the selected services with hourly uptime](docs/screenshots/public.png)
 
-Clear **Publish dashboard** to close both routes immediately. Open pages clear their data on
-the next refresh. The switch survives restarts and changes appear in the configuration log.
-Only an administrator with a browser session can change it. Viewer accounts and API tokens
-cannot publish the dashboard.
+The page shows scheduled status and 24 hours of uptime in hourly blocks. Uptime is
+the share of successful checks among successful and failed scheduled checks for the
+current target. Manual, skipped and cancelled checks are excluded. A dash means no
+completed checks. A selected paused job stays visible as paused.
+
+The public feed at `/public/data` omits internal identifiers, URLs, descriptions, request and
+response data and diagnostics. Address-like labels containing `://` or `www.` get a generic
+suggestion and cannot be saved as public names. Visitors share a report for up to 15 seconds.
+A new selection invalidates cached reports immediately. Open pages refresh every 30 seconds
+and clear their data on the next refresh after publication stops.
+
+**Upgrading from v1.12.x** preserves a published page by approving the jobs visible at upgrade
+once. A private installation starts with no selection. Internal renames never change approved
+labels. Deleting a job also deletes its approval, even if another job later reuses the name.
+The configuration log records who made a change, when, the switch state and the approved count.
+
+```mermaid
+flowchart LR
+    A[Administrator] --> S[Select jobs and public labels]
+    S --> P[Visitor preview]
+    P -->|Confirm| C[Save selection and clear cache]
+    V[Visitor] --> G{Published?}
+    G -->|No| N[404]
+    G -->|Yes| R[Read approved jobs only]
+    C --> R
+    R --> H[Status and 24 hourly uptime blocks]
+```
 
 ## Meet Pip
 
@@ -478,7 +501,8 @@ The command actions are `create`, `edit`, `pause`, `resume`, `run` and `remove`.
 | PUT /api/settings/maintenance | Send `portal` with `durationMinutes` from server time, or `ends` and optional `starts`. Omit both duration and end to clear |
 | POST /api/settings/notifications/test | Admin session and CSRF only. Select one configured `channel` and set `confirmed` to true |
 | GET or PUT /api/settings/alerts | Read delivery state or set `enabled`, `threshold`, `daily`, `weekly` and `missed` |
-| GET or PUT /api/settings/dashboard | Administrator session only. Send `{"published":true}` or `{"published":false}` with CSRF to change publication |
+| GET or PUT /api/settings/dashboard | Administrator session only. GET returns publication version and job choices. PUT with CSRF accepts `published`, `version` and the complete `jobs` array of `{id,name,portal}` public listings. Omitting `jobs` keeps the approved selection. An empty array clears it |
+| POST /api/settings/dashboard/preview | Administrator session and CSRF. Validate the same draft and return the anonymous report without publishing |
 | GET /public, GET /public/data | Anonymous status page and its JSON feed, both return 404 when private |
 | GET /health, GET /ready | Public HTTPS liveness with version and dependency readiness |
 

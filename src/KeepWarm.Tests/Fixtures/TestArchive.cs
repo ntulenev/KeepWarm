@@ -127,21 +127,28 @@ internal sealed class TestArchive(IRegistry registry) : ITestArchive
     public Task WindowAsync(PortalName portal, Maintenance? window, AuditActor actor, CancellationToken token) =>
         Task.CompletedTask;
 
-    public Task<UptimeReport> UptimeAsync(DateTimeOffset until, DateTimeOffset cutoff,
-        IReadOnlyList<JobId> jobs, CancellationToken token) =>
-        Task.FromResult(new UptimeReport([], Buckets));
+    public async Task<UptimeReport> UptimeAsync(DateTimeOffset until, DateTimeOffset cutoff,
+        IReadOnlyList<JobId> jobs, CancellationToken token)
+    {
+        Requested = [.. jobs];
+        await ReadAllowed.WaitAsync(token);
+        return new UptimeReport([], Buckets);
+    }
+
+    internal Task ReadAllowed { get; set; } = Task.CompletedTask;
+    internal ImmutableArray<JobId> Requested { get; private set; } = [];
 
     public ImmutableArray<UptimeBucket> Buckets { get; set; } = [];
 
-    public Task<bool> IsPublishedAsync(CancellationToken token) => Task.FromResult(Published);
+    public Task<DashboardPublication> PublicationAsync(CancellationToken token) => Task.FromResult(Published);
 
-    public Task PublishAsync(bool published, AuditActor actor, CancellationToken token)
+    public Task PublishAsync(DashboardPublication publication, AuditActor actor, CancellationToken token)
     {
-        Published = published;
+        Published = publication;
         return Task.CompletedTask;
     }
 
-    private bool Published { get; set; }
+    private DashboardPublication Published { get; set; } = DashboardPublication.Private;
 
     public Task<AlertRule> AlertsAsync(CancellationToken token) =>
         Task.FromResult(new AlertRule(false, new(3), 0, 0));

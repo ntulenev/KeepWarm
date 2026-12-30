@@ -454,14 +454,17 @@ public sealed class StorageTests
         var settings = new PortalStore(pool);
         var token = CancellationToken.None;
         Assert.Empty(await storage.LoadAsync(token));
-        Assert.False(await settings.IsPublishedAsync(token));
+        Assert.False((await settings.PublicationAsync(token)).Enabled);
         var job = Definition();
         var actor = new AuditActor("admin:alice");
         Assert.True(await storage.CommitAsync(null, job, actor, new("create"), token));
-        await settings.PublishAsync(true, actor, token);
-        await settings.PublishAsync(true, actor, token);
+        var published = new DashboardPublication(true, new(2), [PublicListing.Suggest(job)]);
+        await settings.PublishAsync(published, actor, token);
+        _ = await Assert.ThrowsAsync<RejectedException>(() => settings.PublishAsync(published, actor, token));
         _ = await storage.LoadAsync(token);
-        Assert.True(await new PortalStore(pool).IsPublishedAsync(token));
+        var loaded = await new PortalStore(pool).PublicationAsync(token);
+        Assert.True(loaded.Enabled);
+        Assert.Equal(PublicListing.Suggest(job), Assert.Single(loaded.Jobs));
 
         var archive = new Archive(pool);
         var end = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
@@ -483,8 +486,8 @@ public sealed class StorageTests
         var restricted = await archive.UptimeAsync(end, end.AddMinutes(-5), [job.Id], token);
         Assert.Equal(new UptimeBucket(job.Id, 23, new(0, 1)), Assert.Single(restricted.Buckets));
 
-        await settings.PublishAsync(false, actor, token);
-        Assert.False(await settings.IsPublishedAsync(token));
+        await settings.PublishAsync(new(false, new(3), []), actor, token);
+        Assert.False((await settings.PublicationAsync(token)).Enabled);
         var changes = await storage.ChangesAsync(null, token);
         Assert.Equal(["publication", "publication", "create"], changes.Select(c => c.Action.Value));
         Assert.All(changes, c => Assert.Equal(actor, c.Actor));

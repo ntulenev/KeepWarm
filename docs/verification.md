@@ -1,8 +1,20 @@
 # Release verification
 
 Run the [local release checks](../README.md#verification-and-release) from the repository root.
-Version 1.12.2 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
+Version 1.13.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
 All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
+
+## v1.13.0 release checks
+
+The Release build passed 221 .NET tests including isolated PostgreSQL integration,
+17 client tests and ten Chromium scenarios. Production coverage reached 95.62% of
+lines and 88.72% of branches. Chromium exercised 184 of 217 bundle functions (84.79%).
+
+The checks cover upgrades from both private and published installations, selecting
+two of twenty jobs, renaming and deleting approved jobs, import defaults, stale edits
+and revocation during a report read. The browser test checks the mobile preview,
+public labels, access restrictions, persistence after restart and removal of the
+preview dialog when the administrator returns to the selection.
 
 ## v1.12.2 release checks
 
@@ -197,6 +209,9 @@ production assemblies. The local thresholds are 90% of lines and 85% of branches
 
 | Release | Production lines | Production branches | Skipped tests |
 | --- | ---: | ---: | ---: |
+| v1.13.0 | 4,274 / 4,470 (95.62%) | 2,557 / 2,882 (88.72%) | 0 |
+| v1.12.2 | 4,133 / 4,326 (95.54%) | 2,461 / 2,780 (88.53%) | 0 |
+| v1.12.1 | 4,022 / 4,216 (95.40%) | 2,384 / 2,700 (88.30%) | 0 |
 | v1.12.0 | 4,005 / 4,189 (95.61%) | 2,363 / 2,680 (88.17%) | 0 |
 | v1.11.5 | 3,828 / 4,007 (95.53%) | 2,279 / 2,584 (88.20%) | 0 |
 | v1.11.4 | 3,828 / 4,007 (95.53%) | 2,279 / 2,584 (88.20%) | 0 |
@@ -226,6 +241,19 @@ adapters in the instrumented test process.
 ## Reporting for 10 to 20 sites
 
 One scheduled check per site every ten minutes produces 1,008 events per site in seven days.
+
+For v1.13.0, a cold public report served 40 concurrent reads with **two metric queries
+in total** in each of three cases. We published all 10 sites, all 20 sites, then just 2 of
+20 sites. Every response matched the approved count and the expected 24 hourly blocks
+and uptime. The table shows 40 warm reads per operation on this machine with 10,080
+and 20,160 events respectively.
+
+| v1.13.0 | Metric SELECTs per read | 10 sites, median / p95 (ms) | 20 sites, median / p95 (ms) |
+| --- | ---: | ---: | ---: |
+| Dashboard | 2 | 19.61 / 23.76 | 45.90 / 64.82 |
+| Jobs | 1 | 15.90 / 20.58 | 26.39 / 33.75 |
+| Run history | 1 | 13.30 / 17.70 | 30.97 / 39.85 |
+| MCP weekly summary | 1 | 13.76 / 15.94 | 31.20 / 37.12 |
 
 For v1.12.0, the local benchmark loaded 10,080 and 20,160 events. Each measurement
 covers 40 warm reads while other checks ran. These figures describe this machine

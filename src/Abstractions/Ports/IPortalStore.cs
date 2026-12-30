@@ -63,18 +63,18 @@ public interface IPortalStore
     Task AlertsAsync(AlertPreferences preferences, AuditActor actor, CancellationToken token);
 
     /// <summary>
-    /// Reads the global publication switch.
+    /// Reads the publication switch and approved labels together.
     /// </summary>
     /// <param name="token">
     /// Request cancellation.
     /// </param>
-    Task<bool> IsPublishedAsync(CancellationToken token);
+    Task<DashboardPublication> PublicationAsync(CancellationToken token);
 
     /// <summary>
     /// Persists and audits a change to public access.
     /// </summary>
-    /// <param name="published">
-    /// Whether visitors can see scheduled health.
+    /// <param name="publication">
+    /// Validated publication policy with explicit service labels.
     /// </param>
     /// <param name="actor">
     /// Responsible administrator.
@@ -82,5 +82,5 @@ public interface IPortalStore
     /// <param name="token">
     /// Request cancellation.
     /// </param>
-    Task PublishAsync(bool published, AuditActor actor, CancellationToken token);
+    Task PublishAsync(DashboardPublication publication, AuditActor actor, CancellationToken token);
 }

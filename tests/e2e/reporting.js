@@ -87,7 +87,9 @@ async function exercise(sites) {
             FROM generate_series(0,${slots-1}) n
         ) samples ORDER BY t;
         ANALYZE keepwarm_metrics`);
-    if (!baseline) app.sql("UPDATE keepwarm_settings SET dashboard_published=true");
+    if (!baseline) app.sql(`UPDATE keepwarm_settings SET dashboard_published=true;
+        INSERT INTO keepwarm_dashboard_jobs(job_id,public_name,public_portal)
+        SELECT id,name,portal FROM keepwarm_jobs`);
     await app.start();
     console.log(sites,"sites,",sites*slots,"events");
     const dashboard = () => get("dashboard?window=7d");
@@ -119,6 +121,13 @@ async function exercise(sites) {
     });
     await measure("MCP weekly",weekly);
     if (!baseline) await publicReads(sites);
+    if (!baseline && sites===20) {
+        await app.stopHost();
+        app.sql("DELETE FROM keepwarm_dashboard_jobs WHERE public_name NOT IN ('Site 1','Site 2')");
+        await app.start();
+        console.log("2 of 20 approved");
+        await publicReads(2);
+    }
 }
 
 try {

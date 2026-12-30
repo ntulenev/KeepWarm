@@ -99,7 +99,12 @@ try {
     await page.setViewportSize({width:1440,height:1500});
     await page.getByRole("button",{name:"Settings"}).click();
     await page.getByText("Save alerts").waitFor();
+    await page.locator(".publication summary").waitFor();
     await save("settings");
+    await page.locator(".publication summary").click();
+    await page.getByLabel("Select all in Storefront").check();
+    await page.getByRole("textbox",{name:"Public name",exact:true}).first().fill("Product search");
+    await save("publication");
     await page.setViewportSize({width:1440,height:900});
     await page.keyboard.press("Escape");
     await page.getByRole("link",{name:"Jobs",exact:true}).click();
@@ -117,11 +122,15 @@ try {
             (name='Inventory sync' AND n BETWEEN 360 AND 420 OR name='Checkout' AND n IN (740,750)
             OR name='Order tracking' AND n=1140) AS failed) d WHERE enabled ORDER BY t`);
     const {csrf} = await (await page.request.get(app.url+"/api/session")).json();
+    const policy = await (await page.request.get(app.url+"/api/settings/dashboard")).json();
+    const jobs = policy.jobs.filter(job => job.portal==="Storefront").map(job => ({
+        id:job.id,name:job.name==="Catalog search" ? "Product search" : job.name,portal:job.portal
+    }));
     const publish = await page.request.put(app.url+"/api/settings/dashboard",{
-        headers:{"X-CSRF":csrf},data:{published:true}
+        headers:{"X-CSRF":csrf},data:{published:true,version:policy.version,jobs}
     });
     assert.equal(publish.status(),200);
-    await page.setViewportSize({width:1200,height:960});
+    await page.setViewportSize({width:1200,height:640});
     await page.goto(app.url+"/public");
     await page.locator(".hours").first().waitFor();
     await save("public");

@@ -70,8 +70,8 @@ public interface IPortalSettings
     /// <summary>
     /// Persists and audits a change to public access.
     /// </summary>
-    /// <param name="published">
-    /// Whether visitors can see scheduled health.
+    /// <param name="publication">
+    /// Validated publication policy with explicit service labels.
     /// </param>
     /// <param name="actor">
     /// Responsible administrator.
@@ -79,5 +79,5 @@ public interface IPortalSettings
     /// <param name="token">
     /// Request cancellation.
     /// </param>
-    Task PublishAsync(bool published, AuditActor actor, CancellationToken token);
+    Task PublishAsync(DashboardPublication publication, AuditActor actor, CancellationToken token);
 }

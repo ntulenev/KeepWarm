@@ -216,27 +216,69 @@ public sealed class PortalStore : IPortalBackend
     }
 
     /// <inheritdoc/>
-    public async Task<bool> IsPublishedAsync(CancellationToken token)
+    public async Task<DashboardPublication> PublicationAsync(CancellationToken token)
     {
-        await using var query = _pool.CreateCommand("SELECT dashboard_published FROM keepwarm_settings");
-        return await query.ExecuteScalarAsync(token) is true;
+        await using var query = _pool.CreateCommand("""
+            SELECT dashboard_published,publication_version,job_id,public_name,public_portal
+            FROM keepwarm_settings LEFT JOIN keepwarm_dashboard_jobs ON true
+            """);
+        await using var reader = await query.ExecuteReaderAsync(token);
+        _ = await reader.ReadAsync(token);
+        var enabled = (bool)reader["dashboard_published"];
+        var version = new PublicationVersion((long)reader["publication_version"]);
+        var jobs = ImmutableArray.CreateBuilder<PublicListing>();
+        do
+        {
+            if (reader["job_id"] is Guid id)
+            {
+                jobs.Add(new(new(id), new((string)reader["public_name"]), new((string)reader["public_portal"])));
+            }
+        } while (await reader.ReadAsync(token));
+
+        return new(enabled, version, jobs.ToImmutable());
     }
 
     /// <inheritdoc/>
-    public async Task PublishAsync(bool published, AuditActor actor, CancellationToken token)
+    public async Task PublishAsync(DashboardPublication publication, AuditActor actor, CancellationToken token)
     {
+        ArgumentNullException.ThrowIfNull(publication);
         ArgumentNullException.ThrowIfNull(actor);
-        await using var query = _pool.CreateCommand("""
-            WITH changed AS (
-                UPDATE keepwarm_settings SET dashboard_published=@published
-                WHERE dashboard_published<>@published RETURNING dashboard_published
-            )
+        await using var connection = await _pool.OpenConnectionAsync(token);
+        await using var transaction = await connection.BeginTransactionAsync(token);
+        await using var update = connection.CreateCommand();
+        update.CommandText = """
+            UPDATE keepwarm_settings SET dashboard_published=@enabled,publication_version=@version
+            WHERE publication_version=@version-1
+            """;
+        _ = update.Parameters.AddWithValue("enabled", publication.Enabled);
+        _ = update.Parameters.AddWithValue("version", publication.Version.Value);
+        if (await update.ExecuteNonQueryAsync(token) != 1)
+        {
+            throw new RejectedException(RejectionCode.Stale);
+        }
+
+        await using var save = connection.CreateCommand();
+        save.CommandText = """
+            DELETE FROM keepwarm_dashboard_jobs;
+            INSERT INTO keepwarm_dashboard_jobs(job_id,public_name,public_portal)
+                SELECT * FROM unnest(@ids,@names,@portals);
             INSERT INTO keepwarm_changes(actor,action,detail)
-            SELECT @actor,'publication',concat('published=',dashboard_published) FROM changed
-            """);
-        _ = query.Parameters.AddWithValue("published", published);
-        _ = query.Parameters.AddWithValue("actor", actor.Value);
-        _ = await query.ExecuteNonQueryAsync(token);
+                SELECT @actor,'publication',concat('published=',dashboard_published,
+                    ' jobs=',cardinality(@ids),' version=',publication_version) FROM keepwarm_settings
+            """;
+        _ = save.Parameters.AddWithValue("ids", publication.Jobs.Select(j => j.Job.Value).ToArray());
+        _ = save.Parameters.AddWithValue("names", publication.Jobs.Select(j => j.Name.Value).ToArray());
+        _ = save.Parameters.AddWithValue("portals", publication.Jobs.Select(j => j.Portal.Value).ToArray());
+        _ = save.Parameters.AddWithValue("actor", actor.Value);
+        try
+        {
+            _ = await save.ExecuteNonQueryAsync(token);
+            await transaction.CommitAsync(token);
+        }
+        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        {
+            throw new RejectedException(RejectionCode.Stale);
+        }
     }
 
     private readonly NpgsqlDataSource _pool;
