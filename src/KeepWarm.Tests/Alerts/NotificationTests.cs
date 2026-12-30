@@ -21,17 +21,17 @@ public sealed class NotificationTests
         await using var pool = await LocalDatabase.CreatePoolAsync();
         _ = await new Postgres(pool).LoadAsync(token);
         var store = new PortalStore(pool);
-        await store.AlertsAsync(false, 3, token, daily: true, weekly: true);
+        await store.AlertsAsync(new(false, new(3), Daily: true, Weekly: true), AuditActor.System, token);
         using var host = new Portal();
         using var target = new ChannelFixture();
         var webhook = new WebhookOptions { Endpoint = new Uri("https://hook.example.test/") };
         var channels = new Delivery(target, Options.Create(webhook), Options.Create(new MessagingOptions()), store);
         var clock = new Clock { Now = DateTimeOffset.UtcNow.AddDays(10) };
         using var worker = new Digests(store, host.Services.GetRequiredService<IHistory>(), channels, clock);
-        await worker.SendAsync(false, token);
-        await worker.SendAsync(false, token);
-        await worker.SendAsync(true, token);
-        await worker.SendAsync(true, token);
+        await worker.SendAsync(DigestCadence.Daily, token);
+        await worker.SendAsync(DigestCadence.Daily, token);
+        await worker.SendAsync(DigestCadence.Weekly, token);
+        await worker.SendAsync(DigestCadence.Weekly, token);
         Assert.Collection(target.Requests,
             daily => Assert.Contains("daily", daily.Payload),
             weekly => Assert.Contains("weekly", weekly.Payload));
@@ -48,13 +48,13 @@ public sealed class NotificationTests
         _ = await new Postgres(pool).LoadAsync(token);
         var store = new PortalStore(pool);
         var now = DateTimeOffset.UtcNow;
-        var item = new DeliveryEvent(Guid.NewGuid().ToString(), "opened", now);
-        await store.ReserveAsync(item, ["webhook", "smtp"], token);
-        await store.CompleteAsync(item.Key, "webhook", "accepted", token);
-        await store.CompleteAsync(item.Key, "webhook", "rejected", token);
+        var item = new DeliveryEvent(new(Guid.NewGuid().ToString()), DeliveryKind.Opened, now);
+        await store.ReserveAsync(item, [DeliveryChannel.Webhook, DeliveryChannel.Smtp], token);
+        await store.CompleteAsync(item.Key, DeliveryChannel.Webhook, DeliveryOutcome.Accepted, token);
+        await store.CompleteAsync(item.Key, DeliveryChannel.Webhook, DeliveryOutcome.Rejected, token);
         var restarted = new PortalStore(pool);
         _ = await Assert.ThrowsAsync<Npgsql.PostgresException>(() =>
-            restarted.ReserveAsync(item, ["webhook", "smtp"], token));
+            restarted.ReserveAsync(item, [DeliveryChannel.Webhook, DeliveryChannel.Smtp], token));
         await using var query = pool.DataSource.CreateCommand("""
             SELECT string_agg(channel || '=' || outcome, ',' ORDER BY channel)
             FROM keepwarm_receipts
@@ -104,7 +104,7 @@ public sealed class NotificationTests
         }.Valid());
         var webhook = new WebhookOptions { Endpoint = new Uri("https://hook.example.test/") };
         var channels = new Delivery(target, Options.Create(webhook), Options.Create(messaging), new ReceiptLog());
-        Assert.True(await channels.SendAsync("opening", new { kind = "opened" }, new("test", "opened", DateTimeOffset.UtcNow),
+        Assert.True(await channels.SendAsync("opening", new { kind = "opened" }, new(new("test"), DeliveryKind.Opened, DateTimeOffset.UtcNow),
             CancellationToken.None));
         Assert.Equal(2, target.Requests.Count);
         Assert.All(target.Requests, r => Assert.DoesNotContain(token, r.Payload));
@@ -126,7 +126,7 @@ public sealed class NotificationTests
         using var delivery = new Notifier(services.GetRequiredService<INotificationOutbox>(),
             new Delivery(services.GetRequiredService<IHttpClientFactory>(), Options.Create(options),
                 Options.Create(new MessagingOptions()), new ReceiptLog()), Options.Create(options));
-        var notice = new Notice(new(Guid.NewGuid()), new(Guid.NewGuid()), new("Shop"), "recovered", DateTimeOffset.UtcNow);
+        var notice = new Notice(new(Guid.NewGuid()), new(Guid.NewGuid()), new("Shop"), DeliveryKind.Recovered, DateTimeOffset.UtcNow);
         Assert.True(await delivery.SendAsync(notice, CancellationToken.None));
         var envelope = await received.Task;
         Assert.Contains("recovered", envelope);

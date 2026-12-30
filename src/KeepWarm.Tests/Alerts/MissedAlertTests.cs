@@ -37,7 +37,7 @@ public sealed class MissedAlertTests
         var channels = new Delivery(target, Options.Create(webhook), Options.Create(new MessagingOptions()), settings);
         using var worker = new MissedAlerts(service, history, queue, channels, TimeProvider.System);
         await worker.InspectAsync(token);
-        await settings.AlertsAsync(true, 1, token, missed: true);
+        await settings.AlertsAsync(new(true, new(1), Missed: true), AuditActor.System, token);
         Assert.True((await settings.AlertsAsync(token)).Missed);
         await worker.InspectAsync(token);
 
@@ -46,7 +46,7 @@ public sealed class MissedAlertTests
         {
             var job = new Definition(new(Guid.NewGuid()), new(1), new(new(name), new("Probe"),
                 new("https://example.test/"), new(600), new(10), enabled, new("GET", null, null), new("Shop")));
-            _ = await storage.CommitAsync(null, job, "admin:alice", "create", token);
+            _ = await storage.CommitAsync(null, job, new("admin:alice"), new("create"), token);
             registry.Publish(job.Id, job);
             return job;
         }
@@ -92,8 +92,8 @@ public sealed class MissedAlertTests
         Assert.DoesNotContain(second.Id.Value.ToString(), target.Requests.Last().Payload);
         var filter = new RunQuery(first.Id.Value, null, null, null, null, null, null).Filter(DateTimeOffset.UtcNow);
         var timeline = await archive.TimelineAsync(filter, token);
-        Assert.Equal(2, timeline.Items.Count(e => e.Kind == "missed"));
-        Assert.Equal("open", timeline.Items.Single(e => e.Kind == "opened").State);
+        Assert.Equal(2, timeline.Items.Count(e => e.Kind == DeliveryKind.Missed));
+        Assert.Equal("open", timeline.Items.Single(e => e.Kind == DeliveryKind.Opened).State);
         Assert.Equal(1, timeline.Opened);
     }
 }

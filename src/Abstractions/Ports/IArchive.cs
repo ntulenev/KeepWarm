@@ -41,7 +41,7 @@ public interface IArchive
     /// <param name="actor">
     /// Responsible account or system task.
     /// </param>
-    Task<Retention> ChangeAsync(int days, int expected, DateTimeOffset boundary, CancellationToken token, string actor = "system");
+    Task<Retention> ChangeAsync(RetentionDays days, RetentionDays expected, DateTimeOffset boundary, AuditActor actor, CancellationToken token);
 
     /// <summary>
     /// Estimates the scope of a retention reduction.

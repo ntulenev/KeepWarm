@@ -326,7 +326,8 @@ internal sealed class AgentTools
     [McpServerTool(Name = "changes", ReadOnly = true)]
     [Description("List who changed schedules and operational settings and when, newest first.")]
     public async Task<object> ChangesAsync(long? before = null) =>
-        View.Changes(await _service.ChangesAsync(before, _http.HttpContext!.RequestAborted));
+        View.Changes(await _service.ChangesAsync(before is { } cursor ? new(cursor) : null,
+            _http.HttpContext!.RequestAborted));
 
     /// <summary>
     /// Validates and executes one command for an agent.

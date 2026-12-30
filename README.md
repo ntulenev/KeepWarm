@@ -174,6 +174,9 @@ existing password invisibly (12 or more characters). Never put a secret in comma
 
 Edit the ignored `src/KeepWarm/appsettings.json` before starting the host.
 
+- Use 1 to 100 characters for admin logins and agent names. Avoid control characters,
+  colons and leading or trailing whitespace. Passwords and tokens are limited to 1,024
+  characters. The CLI requires at least 12 characters for new passwords.
 - Under `Access.Admins`, add one property per login with the Identity v3 password hash as its value.
 - Under `Access.Tokens`, add one property per agent name with the **token hash** as its value.
   Keep the raw bearer token in the agent's secret store. Leave this object empty to disable agent access.

@@ -60,7 +60,7 @@ public sealed record RunQuery(
         var period = runId != null ? new Period(DateTimeOffset.UnixEpoch, now, TimeSpan.FromDays(1))
             : From != null ? Period.Custom(From.Value, until) : Period.Select(window, until);
         DateTimeOffset? before = null;
-        Guid? tie = null;
+        RunId? tie = null;
         if (Cursor != null)
         {
             if (Cursor.Split('.') is not [var instant, var id] ||
@@ -70,7 +70,7 @@ public sealed record RunQuery(
                 throw new InvalidFieldException("cursor", "Invalid history cursor.");
             }
             before = new DateTimeOffset(ticks, TimeSpan.Zero);
-            tie = key;
+            tie = new(key);
         }
         return new(period, JobId is { } job ? new JobId(job) : null,
             runId is { } run ? new RunId(run) : null, Outcome, Trigger, Code, before, tie, PortalName.Filter(Portal));
@@ -106,7 +106,7 @@ public sealed record RunQuery(
         var items = page.Take(pageSize).Select(r => View.Event(r, !live.Contains(r.JobId)));
         var cursor = page.Count > pageSize ? $"{last!.Time.UtcTicks}.{last.Id.Value}" : null;
         return summary == null
-            ? new { snapshot.Instance, filter.Period.From, filter.Period.To, items, cursor }
-            : new { snapshot.Instance, filter.Period.From, filter.Period.To, items, cursor, summary };
+            ? new { instance = snapshot.Instance.Value, filter.Period.From, filter.Period.To, items, cursor }
+            : new { instance = snapshot.Instance.Value, filter.Period.From, filter.Period.To, items, cursor, summary };
     }
 }

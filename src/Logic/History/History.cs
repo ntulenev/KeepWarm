@@ -149,7 +149,7 @@ public sealed class History : IHistory, IMetricPipeline, IDisposable
     }
 
     /// <inheritdoc/>
-    public async Task<(long Count, DateTimeOffset Cutoff)> PreviewAsync(int days,
+    public async Task<(long Count, DateTimeOffset Cutoff)> PreviewAsync(RetentionDays days,
         CancellationToken token)
     {
         var cutoff = _policy.Boundary(days, _clock.GetUtcNow());
@@ -157,10 +157,12 @@ public sealed class History : IHistory, IMetricPipeline, IDisposable
     }
 
     /// <inheritdoc/>
-    public async Task<Retention> SetAsync(int days, int expected, bool confirmed,
-        CancellationToken token, string actor = "system")
+    public async Task<Retention> SetAsync(RetentionDays days, RetentionDays expected, bool confirmed,
+        AuditActor actor, CancellationToken token)
     {
-        Retention.Validate(days);
+        ArgumentNullException.ThrowIfNull(days);
+        ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(actor);
         await _changes.WaitAsync(token);
         try
         {
@@ -169,12 +171,12 @@ public sealed class History : IHistory, IMetricPipeline, IDisposable
                 throw new RejectedException("stale");
             }
 
-            if (days < expected && !confirmed)
+            if (days.Value < expected.Value && !confirmed)
             {
                 throw new RejectedException("confirm_retention");
             }
 
-            _policy = await _archive.ChangeAsync(days, expected, _policy.Boundary(days, _clock.GetUtcNow()), token, actor);
+            _policy = await _archive.ChangeAsync(days, expected, _policy.Boundary(days, _clock.GetUtcNow()), actor, token);
             _registry.Configure(_policy);
             return _policy;
         }
@@ -311,7 +313,7 @@ public sealed class History : IHistory, IMetricPipeline, IDisposable
     private readonly IRegistry _registry;
     private readonly IArchive _archive;
     private readonly TimeProvider _clock;
-    private volatile Retention _policy = new(Retention.WEEK, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
+    private volatile Retention _policy = new(new(Retention.WEEK), DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
     private DateTimeOffset? _oldest;
     private int _disposed;
     private int _inFlight;

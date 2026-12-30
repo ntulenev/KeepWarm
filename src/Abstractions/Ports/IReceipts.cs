@@ -19,7 +19,7 @@ public interface IReceipts
     /// <param name="token">
     /// Operation cancellation.
     /// </param>
-    Task ReserveAsync(DeliveryEvent item, string[] channels, CancellationToken token);
+    Task ReserveAsync(DeliveryEvent item, IReadOnlyList<DeliveryChannel> channels, CancellationToken token);
 
     /// <summary>
     /// Finalizes one channel independently of its siblings.
@@ -36,5 +36,5 @@ public interface IReceipts
     /// <param name="token">
     /// Operation cancellation.
     /// </param>
-    Task CompleteAsync(string key, string channel, string outcome, CancellationToken token);
+    Task CompleteAsync(DeliveryKey key, DeliveryChannel channel, DeliveryOutcome outcome, CancellationToken token);
 }

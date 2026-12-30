@@ -52,31 +52,31 @@ public sealed class CompositionTests
         var end = clock.Now.AddHours(1);
         await settings.InitializeAsync(token);
         Assert.False(settings.Configured);
-        var rejected = await Assert.ThrowsAsync<RejectedException>(() => settings.AlertsAsync(true, 3, token));
+        var rejected = await Assert.ThrowsAsync<RejectedException>(() => settings.AlertsAsync(new(true, new(3)), AuditActor.System, token));
         Assert.Equal("webhook_missing", rejected.Code);
-        _ = await Assert.ThrowsAsync<InvalidFieldException>(() => settings.AlertsAsync(false, 0, token));
-        await settings.AlertsAsync(false, 3, token);
+        _ = await Assert.ThrowsAsync<InvalidFieldException>(() => settings.AlertsAsync(new(false, new(0)), AuditActor.System, token));
+        await settings.AlertsAsync(new(false, new(3)), AuditActor.System, token);
         Assert.False((await settings.AlertsAsync(token)).Enabled);
-        _ = await Assert.ThrowsAsync<RejectedException>(() => settings.MaintainAsync(default, null, end, token));
+        _ = await Assert.ThrowsAsync<RejectedException>(() => settings.MaintainAsync(default, new(null, end), AuditActor.System, token));
         var job = new Definition(new(Guid.NewGuid()), new(1),
             new(new("Fixture"), new("Test schedule"), new("https://example.test"),
                 new(600), new(10), true, new("GET", null, null)));
         registry.Publish(job.Id, job);
         _ = await Assert.ThrowsAsync<InvalidFieldException>(() =>
-            settings.MaintainAsync(default, end, end, token));
+            settings.MaintainAsync(default, new(end, end), AuditActor.System, token));
         clock.Advance(63);
-        await settings.MaintainAsync(default, null, null, token, durationMinutes: 1);
+        await settings.MaintainAsync(default, new(null, null, 1), AuditActor.System, token);
         var relative = Assert.Single(registry.Read().Windows);
         Assert.Equal(clock.Now, relative.Starts);
         Assert.Equal(clock.Now.AddMinutes(1), relative.Ends);
         _ = await Assert.ThrowsAsync<InvalidFieldException>(() =>
-            settings.MaintainAsync(default, null, end, token, durationMinutes: 2));
+            settings.MaintainAsync(default, new(null, end, 2), AuditActor.System, token));
         _ = await Assert.ThrowsAsync<InvalidFieldException>(() =>
-            settings.MaintainAsync(default, null, null, token, durationMinutes: 0));
+            settings.MaintainAsync(default, new(null, null, 0), AuditActor.System, token));
         Assert.Equal(relative, Assert.Single(registry.Read().Windows));
-        await settings.MaintainAsync(default, null, end, token);
+        await settings.MaintainAsync(default, new(null, end), AuditActor.System, token);
         Assert.Equal(end, Assert.Single(registry.Read().Windows).Ends);
-        await settings.MaintainAsync(default, null, null, token);
+        await settings.MaintainAsync(default, new(null, null), AuditActor.System, token);
         Assert.Empty(registry.Read().Windows);
     }
 }

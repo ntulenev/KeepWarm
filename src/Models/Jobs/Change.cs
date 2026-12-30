@@ -34,13 +34,13 @@ namespace KeepWarm.Models;
 /// Non-secret principal for the change log.
 /// </param>
 public sealed record Change(
-    string Action,
+    ScheduleAction Action,
     JobId? Id,
     Revision? Expected,
     JobSpec? Draft,
-    string Actor,
-    string Fingerprint,
-    string? Key,
-    string? Confirmation,
+    CommandOwner Actor,
+    DraftFingerprint Fingerprint,
+    IdempotencyKey? Key,
+    ConfirmationToken? Confirmation,
     string? TypedName,
-    string ActorLabel);
+    AuditActor ActorLabel);

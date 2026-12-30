@@ -26,7 +26,7 @@ namespace KeepWarm.Models;
 /// </param>
 public sealed record AlertRule(
     bool Enabled,
-    int Threshold,
+    FailureThreshold Threshold,
     long Pending,
     long Failed,
     bool Daily = false,

@@ -24,12 +24,12 @@ internal sealed class Approvals
     internal Receipt? Previous(Change change, DateTimeOffset now)
     {
         Prune(now);
-        if (change.Action != "run")
+        if (change.Action.Value != "run")
         {
             return null;
         }
 
-        if (string.IsNullOrWhiteSpace(change.Key) || change.Key.Length > MAX_KEY)
+        if (change.Key == null)
         {
             throw new InvalidFieldException("idempotencyKey", "Supply a unique Idempotency-Key.");
         }
@@ -68,7 +68,7 @@ internal sealed class Approvals
                 throw new RejectedException("invalid_confirmation");
             }
 
-            if (change.Action != "remove" && spec.Payload.Method == "DELETE"
+            if (change.Action.Value != "remove" && spec.Payload.Method == "DELETE"
                 && change.TypedName != spec.Name.Value)
             {
                 throw new InvalidFieldException("typedName", "Type the exact job name.");
@@ -82,8 +82,8 @@ internal sealed class Approvals
         }
 
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(KEY_BYTES));
-        _tokens.Add(token, (now + _challengeLife, Minimal(change)));
-        throw new ConfirmationException(token, change.Action, spec);
+        _tokens.Add(new(token), (now + _challengeLife, Minimal(change)));
+        throw new ConfirmationException(token, change.Action.Value, spec);
     }
 
     /// <summary>
@@ -137,12 +137,11 @@ internal sealed class Approvals
         }
     }
 
-    private const int MAX_KEY = 128;
     private const int CAPACITY = 4096;
     private const int KEY_BYTES = 32;
     private static readonly TimeSpan _challengeLife = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan _retryLife = TimeSpan.FromMinutes(5);
-    private readonly Dictionary<string, (DateTimeOffset End, Change Change)> _tokens = [];
-    private readonly Dictionary<(string, string),
+    private readonly Dictionary<ConfirmationToken, (DateTimeOffset End, Change Change)> _tokens = [];
+    private readonly Dictionary<(CommandOwner, IdempotencyKey),
         (DateTimeOffset End, Change Change, Receipt Receipt)> _runs = [];
 }

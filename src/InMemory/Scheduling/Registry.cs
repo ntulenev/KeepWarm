@@ -30,7 +30,7 @@ public sealed class Registry : IRegistry
         _start = _heartbeat = _coverage = clock.GetUtcNow();
         _queue = Channel.CreateBounded<Attempt>(_limits.Workers);
         _pending = Channel.CreateBounded<Run>(_limits.History);
-        _policy = new(1, _start, DateTimeOffset.UnixEpoch);
+        _policy = new(new(1), _start, DateTimeOffset.UnixEpoch);
     }
 
     /// <inheritdoc/>
@@ -289,7 +289,7 @@ public sealed class Registry : IRegistry
     private readonly Dictionary<PortalName, Maintenance> _windows = [];
     private Retention _policy;
     private long _dropped;
-    private readonly Guid _instance = Guid.NewGuid();
+    private readonly InstanceId _instance = new(Guid.NewGuid());
     private readonly DateTimeOffset _start;
     private readonly TimeProvider _clock;
     private readonly Limits _limits;

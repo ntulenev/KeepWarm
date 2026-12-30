@@ -38,7 +38,7 @@ public sealed record HistoryFilter(
     string? Trigger,
     int? Code,
     DateTimeOffset? Before,
-    Guid? Tie,
+    RunId? Tie,
     PortalName? Portal = null)
 {
     /// <summary>

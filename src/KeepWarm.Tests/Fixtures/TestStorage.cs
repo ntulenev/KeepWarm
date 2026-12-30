@@ -11,12 +11,12 @@ internal sealed class TestStorage : IStorage
         Task.FromResult<IReadOnlyList<Definition>>([]);
 
     public Task<bool> CommitAsync(Definition? before, Definition? after,
-        string actor, string action,
+        AuditActor actor, AuditAction action,
         CancellationToken token) => Write.WaitAsync(token);
 
-    public Task<IReadOnlyList<AuditEntry>> ChangesAsync(long? before, CancellationToken token) =>
+    public Task<IReadOnlyList<AuditEntry>> ChangesAsync(AuditSequence? before, CancellationToken token) =>
         Task.FromResult<IReadOnlyList<AuditEntry>>([]);
 
-    public Task<bool> ImportAsync(IReadOnlyList<Definition> jobs, string actor, CancellationToken token) =>
+    public Task<bool> ImportAsync(IReadOnlyList<Definition> jobs, AuditActor actor, CancellationToken token) =>
         Write.WaitAsync(token);
 }

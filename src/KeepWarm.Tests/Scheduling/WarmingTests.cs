@@ -31,13 +31,13 @@ public sealed class WarmingTests
         var spec = new JobSpec(new("Probe"), new("Test"), new("https://example.test/?q=private"),
             new(600), new(10), true, new("POST", "private", "text/plain"), new("Shop"));
         var job = new Job(new(new(Guid.NewGuid()), new(1), spec), now).State;
-        var snapshot = new Snapshot(Guid.NewGuid(), now, now, now, now, [job], [], []);
+        var snapshot = new Snapshot(new(Guid.NewGuid()), now, now, now, now, [job], [], []);
         var filter = new RunQuery(null, null, now.AddDays(-1), null, null, null, null).Filter(now);
         var evidence = new ScheduleEvidence(new(Guid.NewGuid()), now, "skipped", "busy",
             now.AddHours(-2), now.AddHours(-3), 2);
         var activity = new JobActivity([]);
         activity = activity with { Schedules = activity.Schedules.Add(job.Job.Id, evidence) };
-        var policy = new Retention(7, now.AddDays(-3), DateTimeOffset.UnixEpoch);
+        var policy = new Retention(new(7), now.AddDays(-3), DateTimeOffset.UnixEpoch);
         var status = new HistoryStatus(policy, 0, 0, false, now, 0, false, 0);
         JsonElement Project(HistoryStatus writer)
         {
@@ -57,7 +57,7 @@ public sealed class WarmingTests
         Assert.Equal(1, projection.GetProperty("portals")[0].GetProperty("attention").GetInt32());
         Assert.True(Project(status with { Pending = 1 }).GetProperty("partial").GetBoolean());
         Assert.True(Project(status with { WriteFailed = true }).GetProperty("partial").GetBoolean());
-        Assert.True(Project(status with { Policy = new(1, policy.Coverage, policy.Floor) }).GetProperty("partial").GetBoolean());
+        Assert.True(Project(status with { Policy = new(new(1), policy.Coverage, policy.Floor) }).GetProperty("partial").GetBoolean());
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public sealed class WarmingTests
         var spec = new JobSpec(new("Probe"), new("Test"), new("https://example.test/"),
             new(600), new(10), true, new("GET", null, null), new("Shop"));
         var job = new Job(new(new(Guid.NewGuid()), new(1), spec), now).State;
-        var snapshot = new Snapshot(Guid.NewGuid(), now, now, now, now, [job], [], []);
+        var snapshot = new Snapshot(new(Guid.NewGuid()), now, now, now, now, [job], [], []);
         var success = new ScheduleEvidence(new(Guid.NewGuid()), now, "success", null, now, now, 0);
         WarmingStatus Read(ScheduleEvidence? evidence)
         {

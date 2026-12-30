@@ -2,6 +2,8 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 
+using KeepWarm.Models;
+
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
 
@@ -61,9 +63,9 @@ internal static class Credentials
         else if (args is ["password"] or ["hash-password"])
         {
             var password = args[0] == "password" ? Generate() : readPassword();
-            if (password.Length < MIN_LENGTH)
+            if (password.Length < MIN_LENGTH || !AdminPassword.IsValid(password))
             {
-                errors.WriteLine($"Use at least {MIN_LENGTH} characters.");
+                errors.WriteLine($"Use {MIN_LENGTH} to {AdminPassword.LIMIT} characters with nonblank content.");
                 return 1;
             }
             if (args[0] == "password")

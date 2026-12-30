@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
 
@@ -19,7 +21,8 @@ public sealed class MissedAlertsStore(IDatabasePool pool) : IMissedAlertsStore
     }
 
     /// <inheritdoc/>
-    public async Task<Guid[]> ClaimAsync(DeliveryEvent item, PortalName portal, Guid[] events, CancellationToken token)
+    public async Task<ImmutableArray<JobId>> ClaimAsync(DeliveryEvent item, PortalName portal,
+        IReadOnlyList<RunId> events, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(item);
         await using var query = pool.DataSource.CreateCommand("""
@@ -40,10 +43,12 @@ public sealed class MissedAlertsStore(IDatabasePool pool) : IMissedAlertsStore
             SELECT @key,@time,@portal,array_agg(id ORDER BY id) FROM claimed HAVING count(*)>0
             RETURNING job_ids
             """);
-        _ = query.Parameters.AddWithValue("events", events);
-        _ = query.Parameters.AddWithValue("key", item.Key);
+        ArgumentNullException.ThrowIfNull(events);
+        _ = query.Parameters.AddWithValue("events", events.Select(id => id.Value).ToArray());
+        _ = query.Parameters.AddWithValue("key", item.Key.Value);
         _ = query.Parameters.AddWithValue("time", item.Time);
         _ = query.Parameters.AddWithValue("portal", portal.Value);
-        return await query.ExecuteScalarAsync(token) as Guid[] ?? [];
+        var claimed = await query.ExecuteScalarAsync(token) as Guid[] ?? [];
+        return [.. claimed.Select(id => new JobId(id))];
     }
 }

@@ -52,7 +52,7 @@ public interface ISchedules
     /// <returns>
     /// Newest first.
     /// </returns>
-    Task<IReadOnlyList<AuditEntry>> ChangesAsync(long? before, CancellationToken token);
+    Task<IReadOnlyList<AuditEntry>> ChangesAsync(AuditSequence? before, CancellationToken token);
 
     /// <summary>
     /// Creates a validated set of paused schedules as one operation.
@@ -69,5 +69,5 @@ public interface ISchedules
     /// <returns>
     /// Completion after persistence and publication.
     /// </returns>
-    Task ImportAsync(IReadOnlyList<JobSpec> jobs, string actor, CancellationToken token);
+    Task ImportAsync(IReadOnlyList<JobSpec> jobs, AuditActor actor, CancellationToken token);
 }

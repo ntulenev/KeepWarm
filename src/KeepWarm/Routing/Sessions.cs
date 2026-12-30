@@ -106,23 +106,24 @@ internal static class Sessions
             var header = request.Headers.Authorization.ToString();
             const string prefix = "Bearer ";
             if (header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-                && access.Agent(header[prefix.Length..]) is { } agent)
+                && ApiToken.IsValid(header[prefix.Length..])
+                && access.Agent(new(header[prefix.Length..])) is { } agent)
             {
-                identity = actor = "agent:" + agent;
-                foreach (var grant in new[] { "run", "manage" })
+                identity = actor = AuditActor.ForAgent(agent).Value;
+                foreach (var grant in new[] { AgentGrant.Run, AgentGrant.Manage })
                 {
                     if (access.Allows(agent, grant))
                     {
-                        claims.Add(new Claim(ClaimTypes.Role, grant));
+                        claims.Add(new Claim(ClaimTypes.Role, grant.Value));
                     }
                 }
             }
         }
         else if (!mcp && request.Cookies[COOKIE] is { } id &&
-            cache.TryGetValue(id, out string? user) && user != null)
+            cache.TryGetValue(id, out AdminLogin? user) && user != null)
         {
             identity = "session:" + id;
-            actor = "admin:" + user;
+            actor = AuditActor.ForAdmin(user).Value;
             claims.Add(new Claim(ClaimTypes.Role, access.IsReadOnly(user) ? "viewer" : "admin"));
         }
 
@@ -184,20 +185,28 @@ internal static class Sessions
     private static IResult SignIn(HttpContext http, Login input, IAccess access,
         IMemoryCache cache)
     {
-        if (!access.Verify(input.LoginName, input.Password))
+        if (!AdminLogin.IsValid(input.LoginName) || !AdminPassword.IsValid(input.Password))
         {
-            return Errors.Problem(http, StatusCodes.Status401Unauthorized,
-                "invalid_login", "Incorrect login or password.");
+            return InvalidLogin(http);
+        }
+
+        var login = new AdminLogin(input.LoginName);
+        if (!access.Verify(login, new(input.Password)))
+        {
+            return InvalidLogin(http);
         }
 
         Revoke(http, cache);
         var id = Credentials.Generate();
-        _ = cache.Set(id, input.LoginName, _lifetime);
+        _ = cache.Set(id, login, _lifetime);
         var cookie = Cookie();
         cookie.MaxAge = _lifetime;
         http.Response.Cookies.Append(COOKIE, id, cookie);
         return Results.NoContent();
     }
+
+    private static IResult InvalidLogin(HttpContext http) =>
+        Errors.Problem(http, StatusCodes.Status401Unauthorized, "invalid_login", "Incorrect login or password.");
 
     private static void Revoke(HttpContext http, IMemoryCache cache)
     {

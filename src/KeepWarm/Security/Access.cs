@@ -1,6 +1,8 @@
+using System.Collections.Frozen;
 using System.Security.Cryptography;
 
 using KeepWarm.Abstractions.Application;
+using KeepWarm.Models;
 
 using Microsoft.Extensions.Options;
 
@@ -22,28 +24,36 @@ internal sealed class Access : IAccess
     /// </param>
     public Access(IOptions<AccessOptions> options, TimeProvider clock)
     {
-        _settings = options.Value;
+        var settings = options.Value;
         _clock = clock;
+        _admins = settings.Admins.ToFrozenDictionary(p => new AdminLogin(p.Key), p => p.Value);
+        _readers = settings.ReadOnlyAdmins.Select(name => new AdminLogin(name))
+            .ToFrozenSet();
+        _tokens = settings.Tokens.ToFrozenDictionary(p => new AgentName(p.Key),
+            p => Convert.FromHexString(p.Value));
+        _expires = settings.Expires.ToFrozenDictionary(p => new AgentName(p.Key), p => p.Value);
+        _permissions = settings.Permissions.ToFrozenDictionary(p => new AgentName(p.Key),
+            p => p.Value.Select(v => new AgentGrant(v)).ToFrozenSet());
     }
 
     /// <inheritdoc/>
-    public bool Verify(string? login, string? password)
+    public bool Verify(AdminLogin login, AdminPassword password)
     {
-        var known = _settings.Admins.TryGetValue(login ?? "", out var hash);
-        return Credentials.Matches(hash ?? _settings.Admins.First().Value, password ?? "")
-            && known;
+        ArgumentNullException.ThrowIfNull(password);
+        var known = _admins.TryGetValue(login, out var hash);
+        return Credentials.Matches(hash ?? _admins.First().Value, password.Reveal()) && known;
     }
 
     /// <inheritdoc/>
-    public string? Agent(string token)
+    public AgentName? Agent(ApiToken token)
     {
-        var digest = Convert.FromHexString(Credentials.Digest(token));
-        foreach (var pair in _settings.Tokens)
+        ArgumentNullException.ThrowIfNull(token);
+        var digest = Convert.FromHexString(Credentials.Digest(token.Reveal()));
+        foreach (var pair in _tokens)
         {
-            if (CryptographicOperations.FixedTimeEquals(
-                digest, Convert.FromHexString(pair.Value)))
+            if (CryptographicOperations.FixedTimeEquals(digest, pair.Value))
             {
-                return _settings.Expires.TryGetValue(pair.Key, out var expiry) &&
+                return _expires.TryGetValue(pair.Key, out var expiry) &&
                     _clock.GetUtcNow() >= expiry ? null : pair.Key;
             }
         }
@@ -52,13 +62,20 @@ internal sealed class Access : IAccess
     }
 
     /// <inheritdoc/>
-    public bool Allows(string name, string permission) =>
-        _settings.Permissions.TryGetValue(name, out var grants) && grants.Contains(permission);
+    public bool Allows(AgentName name, AgentGrant permission) =>
+        _permissions.TryGetValue(name, out var grants) && grants.Contains(permission);
 
     /// <inheritdoc/>
-    public bool IsReadOnly(string login) =>
-        _settings.ReadOnlyAdmins.Contains(login, StringComparer.OrdinalIgnoreCase);
+    public bool IsReadOnly(AdminLogin login)
+    {
+        ArgumentNullException.ThrowIfNull(login);
+        return _readers.Any(reader => reader.Value.Equals(login.Value, StringComparison.OrdinalIgnoreCase));
+    }
 
     private readonly TimeProvider _clock;
-    private readonly AccessOptions _settings;
+    private readonly FrozenDictionary<AdminLogin, string> _admins;
+    private readonly FrozenSet<AdminLogin> _readers;
+    private readonly FrozenDictionary<AgentName, byte[]> _tokens;
+    private readonly FrozenDictionary<AgentName, DateTimeOffset> _expires;
+    private readonly FrozenDictionary<AgentName, FrozenSet<AgentGrant>> _permissions;
 }

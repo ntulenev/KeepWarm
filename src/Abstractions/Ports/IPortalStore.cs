@@ -35,7 +35,7 @@ public interface IPortalStore
     /// <param name="actor">
     /// Responsible account or system task.
     /// </param>
-    Task WindowAsync(PortalName portal, Maintenance? window, CancellationToken token, string actor = "system");
+    Task WindowAsync(PortalName portal, Maintenance? window, AuditActor actor, CancellationToken token);
 
     /// <summary>
     /// Reads alert configuration and counts.
@@ -51,27 +51,14 @@ public interface IPortalStore
     /// <summary>
     /// Changes the alert policy.
     /// </summary>
-    /// <param name="enabled">
-    /// Enable alerts.
-    /// </param>
-    /// <param name="threshold">
-    /// Incident threshold.
-    /// </param>
-    /// <param name="token">
-    /// Cancellation.
-    /// </param>
-    /// <param name="daily">
-    /// Optional daily digest toggle.
-    /// </param>
-    /// <param name="weekly">
-    /// Optional weekly digest toggle.
+    /// <param name="preferences">
+    /// Validated switches and threshold.
     /// </param>
     /// <param name="actor">
     /// Responsible account or system task.
     /// </param>
-    /// <param name="missed">
-    /// Optional notification for consecutive missed slots.
+    /// <param name="token">
+    /// Request cancellation.
     /// </param>
-    Task AlertsAsync(bool enabled, int threshold, CancellationToken token,
-        bool? daily = null, bool? weekly = null, string actor = "system", bool? missed = null);
+    Task AlertsAsync(AlertPreferences preferences, AuditActor actor, CancellationToken token);
 }

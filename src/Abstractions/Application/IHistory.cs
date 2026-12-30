@@ -26,7 +26,7 @@ public interface IHistory
     /// <returns>
     /// Estimated affected rows and UTC boundary.
     /// </returns>
-    Task<(long Count, DateTimeOffset Cutoff)> PreviewAsync(int days, CancellationToken token);
+    Task<(long Count, DateTimeOffset Cutoff)> PreviewAsync(RetentionDays days, CancellationToken token);
 
     /// <summary>
     /// Changes the retention period.
@@ -49,7 +49,7 @@ public interface IHistory
     /// <param name="actor">
     /// Responsible account or system task.
     /// </param>
-    Task<Retention> SetAsync(int days, int expected, bool confirmed, CancellationToken token, string actor = "system");
+    Task<Retention> SetAsync(RetentionDays days, RetentionDays expected, bool confirmed, AuditActor actor, CancellationToken token);
 
     /// <summary>
     /// Loads history, enforcing the global retention boundary.

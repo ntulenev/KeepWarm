@@ -1,8 +1,16 @@
 # Release verification
 
 Run the [local release checks](../README.md#verification-and-release) from the repository root.
-Version 1.9.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
+Version 1.10.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
 All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
+
+## v1.10.0 release checks
+
+The Release run passed 169 .NET tests including isolated PostgreSQL integration,
+17 Node tests and nine Chromium scenarios. Chromium ran 152 of 180 (84.44%)
+reported functions in the published bundle. The contract checks cover credential
+redaction, invalid and oversized inputs, permission snapshots, retry keys and typed
+identifiers. The browser and REST tests verify that missing job revisions still return HTTP 428.
 
 ## v1.9.0 release checks
 
@@ -124,6 +132,7 @@ production assemblies. The local thresholds are 90% of lines and 85% of branches
 
 | Release | Production lines | Production branches | Skipped tests |
 | --- | ---: | ---: | ---: |
+| v1.10.0 | 3,549 / 3,732 (95.10%) | 2,026 / 2,261 (89.61%) | 0 |
 | v1.9.0 | 3,330 / 3,489 (95.44%) | 1,783 / 1,992 (89.51%) | 0 |
 | v1.8.2 | 3,099 / 3,246 (95.47%) | 1,740 / 1,946 (89.41%) | 0 |
 | v1.8.1 | 3,085 / 3,226 (95.63%) | 1,728 / 1,926 (89.72%) | 0 |

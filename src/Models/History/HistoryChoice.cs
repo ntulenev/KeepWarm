@@ -13,6 +13,6 @@ namespace KeepWarm.Models;
 /// Portal recorded at the time of the run.
 /// </param>
 public sealed record HistoryChoice(
-    Guid Id,
-    string Name,
-    string Portal);
+    JobId Id,
+    JobName Name,
+    PortalName Portal);

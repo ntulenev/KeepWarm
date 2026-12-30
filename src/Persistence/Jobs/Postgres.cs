@@ -64,7 +64,7 @@ public sealed class Postgres : IStorage
 
     /// <inheritdoc/>
     public async Task<bool> CommitAsync(Definition? before, Definition? after,
-        string actor, string action,
+        AuditActor actor, AuditAction action,
         CancellationToken token)
     {
         await using var command = _pool.CreateCommand();
@@ -72,7 +72,7 @@ public sealed class Postgres : IStorage
     }
 
     /// <inheritdoc/>
-    public async Task<bool> ImportAsync(IReadOnlyList<Definition> jobs, string actor, CancellationToken token)
+    public async Task<bool> ImportAsync(IReadOnlyList<Definition> jobs, AuditActor actor, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(jobs);
         await using var connection = await _pool.OpenConnectionAsync(token);
@@ -80,7 +80,7 @@ public sealed class Postgres : IStorage
         foreach (var job in jobs)
         {
             await using var command = connection.CreateCommand();
-            if (job.Spec.Enabled || !await CommitAsync(command, null, job, actor, "import", token))
+            if (job.Spec.Enabled || !await CommitAsync(command, null, job, actor, new("import"), token))
             {
                 return false;
             }
@@ -91,8 +91,10 @@ public sealed class Postgres : IStorage
     }
 
     private static async Task<bool> CommitAsync(NpgsqlCommand command, Definition? before, Definition? after,
-        string actor, string action, CancellationToken token)
+        AuditActor actor, AuditAction action, CancellationToken token)
     {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(action);
         _ = command.Parameters.AddWithValue("id", (before ?? after ?? throw new ArgumentNullException(nameof(after))).Id.Value);
         if (before != null)
         {
@@ -131,8 +133,8 @@ public sealed class Postgres : IStorage
             _ = command.Parameters.AddWithValue("enabled", after.Spec.Enabled);
         }
         var mutation = after == null ? DELETE : before == null ? INSERT : UPDATE;
-        _ = command.Parameters.AddWithValue("actor", actor);
-        _ = command.Parameters.AddWithValue("action", action);
+        _ = command.Parameters.AddWithValue("actor", actor.Value);
+        _ = command.Parameters.AddWithValue("action", action.Value);
         command.CommandText = $"""
             WITH changed AS ({mutation} RETURNING id,revision)
             INSERT INTO keepwarm_changes(actor,action,job_id,revision)
@@ -147,7 +149,7 @@ public sealed class Postgres : IStorage
     }
 
     /// <inheritdoc/>
-    public async Task<IReadOnlyList<AuditEntry>> ChangesAsync(long? before,
+    public async Task<IReadOnlyList<AuditEntry>> ChangesAsync(AuditSequence? before,
         CancellationToken token)
     {
         await using var query = _pool.CreateCommand("""
@@ -156,14 +158,15 @@ public sealed class Postgres : IStorage
                 AND changed>=greatest(history_floor, now()-metrics_retention_days*interval '24 hours')
             ORDER BY sequence DESC LIMIT 100
             """);
-        _ = query.Parameters.AddWithValue("before", before ?? long.MaxValue);
+        _ = query.Parameters.AddWithValue("before", before?.Value ?? long.MaxValue);
         await using var reader = await query.ExecuteReaderAsync(token);
         var changes = new List<AuditEntry>();
         while (await reader.ReadAsync(token))
         {
-            changes.Add(new((long)reader["sequence"], new((DateTime)reader["changed"]),
-                (string)reader["actor"], (string)reader["action"], reader["job_id"] is Guid id ? new JobId(id) : null,
-                reader["revision"] as long?, reader["detail"] as string));
+            changes.Add(new(new((long)reader["sequence"]), new((DateTime)reader["changed"]),
+                new((string)reader["actor"]), new((string)reader["action"]),
+                reader["job_id"] is Guid id ? new JobId(id) : null,
+                reader["revision"] is long version ? new Revision(version) : null, reader["detail"] as string));
         }
 
         return changes;

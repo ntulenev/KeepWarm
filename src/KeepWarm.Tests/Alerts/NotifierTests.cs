@@ -1,6 +1,7 @@
 using System.Net;
 
 using KeepWarm.Hosting;
+using KeepWarm.Models;
 using KeepWarm.Outbound;
 
 using Microsoft.Extensions.Options;
@@ -83,8 +84,8 @@ public sealed class NotifierTests
         var receipts = new ReceiptLog();
         var delivery = new Delivery(target, Options.Create(Hook()), Options.Create(new MessagingOptions()), receipts);
         Assert.False(await delivery.SendAsync("test", new { },
-            new("test", "test", DateTimeOffset.UtcNow), CancellationToken.None));
-        Assert.Equal("unknown", receipts.Outcomes["webhook"]);
+            new(new("test"), DeliveryKind.Test, DateTimeOffset.UtcNow), CancellationToken.None));
+        Assert.Equal("unknown", receipts.Outcomes[DeliveryChannel.Webhook].Value);
     }
 
     [Fact]
@@ -100,11 +101,11 @@ public sealed class NotifierTests
         });
         var telegram = new MessagingOptions { ChatId = "fixture", TelegramToken = Guid.NewGuid().ToString("N") };
         var receipts = new ReceiptLog();
-        var message = new Models.DeliveryEvent("test", "opened", DateTimeOffset.UtcNow);
+        var message = new DeliveryEvent(new("test"), DeliveryKind.Opened, DateTimeOffset.UtcNow);
         var channels = new Delivery(target, Options.Create(Hook()), Options.Create(telegram), receipts);
         Assert.False(await channels.SendAsync("opening", new { }, message, CancellationToken.None));
-        Assert.Equal("rejected", receipts.Outcomes["webhook"]);
-        Assert.Equal("accepted", receipts.Outcomes["telegram"]);
+        Assert.Equal("rejected", receipts.Outcomes[DeliveryChannel.Webhook].Value);
+        Assert.Equal("accepted", receipts.Outcomes[DeliveryChannel.Telegram].Value);
         Assert.Equal(["hook.example.test", "api.telegram.org"], attempts);
         var disabled = new Delivery(target, Options.Create(new WebhookOptions()), Options.Create(new MessagingOptions()), receipts);
         Assert.False(await disabled.SendAsync("opening", new { }, message, CancellationToken.None));

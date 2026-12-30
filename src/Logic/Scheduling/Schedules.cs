@@ -104,7 +104,7 @@ public sealed class Schedules : ISchedules, IDisposable
                 throw new RejectedException("limit");
             }
 
-            if (change.Action == "remove" && prior != null)
+            if (change.Action.Value == "remove" && prior != null)
             {
                 if (prior.Spec.Enabled || view!.Active != null)
                 {
@@ -115,7 +115,7 @@ public sealed class Schedules : ISchedules, IDisposable
                 await SaveAsync(change, prior, null, token);
                 return new(null, null);
             }
-            var spec = change.Action switch
+            var spec = change.Action.Value switch
             {
                 "create" or "edit" when change.Draft != null => change.Draft,
                 "run" when prior != null => prior.Spec,
@@ -125,17 +125,17 @@ public sealed class Schedules : ISchedules, IDisposable
                     prior.Spec with { Enabled = true },
                 _ => throw new RejectedException("conflict")
             };
-            if (change.Action != "pause")
+            if (change.Action.Value != "pause")
             {
                 Validate(jobs, change.Id, spec);
             }
 
-            if (spec.Payload.Method != "GET" && (spec.Enabled || change.Action == "run"))
+            if (spec.Payload.Method != "GET" && (spec.Enabled || change.Action.Value == "run"))
             {
                 _approvals.Require(change, spec, now);
             }
 
-            if (change.Action == "run")
+            if (change.Action.Value == "run")
             {
                 var claim = _registry.Dispatch(prior!.Id)
                     ?? throw new RejectedException("busy");
@@ -167,11 +167,11 @@ public sealed class Schedules : ISchedules, IDisposable
     }
 
     /// <inheritdoc/>
-    public Task<IReadOnlyList<AuditEntry>> ChangesAsync(long? before, CancellationToken token) =>
+    public Task<IReadOnlyList<AuditEntry>> ChangesAsync(AuditSequence? before, CancellationToken token) =>
         _storage.ChangesAsync(before, token);
 
     /// <inheritdoc/>
-    public async Task ImportAsync(IReadOnlyList<JobSpec> jobs, string actor, CancellationToken token)
+    public async Task ImportAsync(IReadOnlyList<JobSpec> jobs, AuditActor actor, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(jobs);
         var specs = jobs.ToArray();
@@ -245,7 +245,7 @@ public sealed class Schedules : ISchedules, IDisposable
         try
         {
             if (!await _storage.CommitAsync(prior, next, change.ActorLabel,
-                change.Action, token))
+                new(change.Action.Value), token))
             {
                 throw new RejectedException("conflict");
             }

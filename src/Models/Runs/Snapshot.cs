@@ -30,7 +30,7 @@ namespace KeepWarm.Models;
 /// Portal maintenance windows.
 /// </param>
 public sealed record Snapshot(
-    Guid Instance,
+    InstanceId Instance,
     DateTimeOffset Started,
     DateTimeOffset Now,
     DateTimeOffset Heartbeat,

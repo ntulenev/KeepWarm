@@ -45,45 +45,21 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
     }
 
     /// <inheritdoc/>
-    public async Task MaintainAsync(PortalName portal, DateTimeOffset? starts,
-        DateTimeOffset? ends, CancellationToken token, string actor = "system",
-        int? durationMinutes = null)
+    public async Task MaintainAsync(PortalName portal, MaintenancePlan plan, AuditActor actor, CancellationToken token)
     {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(actor);
         await _changes.WaitAsync(token);
         try
         {
             var snapshot = _registry.Read();
-            if (durationMinutes is { } minutes)
+            var window = plan.Resolve(portal, snapshot.Now);
+            if (window != null && !snapshot.Jobs.Any(j => j.Job.Spec.Portal == portal))
             {
-                if (minutes < 1 || starts != null || ends != null ||
-                    minutes > (DateTimeOffset.MaxValue - snapshot.Now).TotalMinutes)
-                {
-                    throw new InvalidFieldException("durationMinutes",
-                        "Use a positive duration without explicit times.");
-                }
-
-                ends = snapshot.Now.AddMinutes(minutes);
+                throw new RejectedException("missing");
             }
 
-            Maintenance? window = null;
-            if (ends is { } end)
-            {
-                if (!snapshot.Jobs.Any(j => j.Job.Spec.Portal == portal))
-                {
-                    throw new RejectedException("missing");
-                }
-
-                var start = starts ?? snapshot.Now;
-                if (end <= start || end <= snapshot.Now)
-                {
-                    throw new InvalidFieldException("ends",
-                        "Choose a future end after the start.");
-                }
-
-                window = new(portal, start, end);
-            }
-
-            await _store.WindowAsync(portal, window, token, actor);
+            await _store.WindowAsync(portal, window, actor, token);
             _registry.SetWindow(portal, window);
         }
         finally
@@ -96,21 +72,17 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
     public Task<AlertRule> AlertsAsync(CancellationToken token) => _store.AlertsAsync(token);
 
     /// <inheritdoc/>
-    public Task AlertsAsync(bool enabled, int threshold, CancellationToken token,
-        bool? daily = null, bool? weekly = null, string actor = "system", bool? missed = null)
+    public Task AlertsAsync(AlertPreferences preferences, AuditActor actor, CancellationToken token)
     {
-        if ((enabled || daily == true || weekly == true || missed == true) && !Configured)
+        ArgumentNullException.ThrowIfNull(preferences);
+        ArgumentNullException.ThrowIfNull(actor);
+        if (!Configured && (preferences.Enabled || preferences.Daily == true ||
+            preferences.Weekly == true || preferences.Missed == true))
         {
             throw new RejectedException("webhook_missing");
         }
 
-        const int maxThreshold = 100;
-        if (threshold is < 1 or > maxThreshold)
-        {
-            throw new InvalidFieldException("threshold", "Choose 1 to 100 consecutive failures.");
-        }
-
-        return _store.AlertsAsync(enabled, threshold, token, daily, weekly, actor, missed);
+        return _store.AlertsAsync(preferences, actor, token);
     }
 
     /// <inheritdoc/>

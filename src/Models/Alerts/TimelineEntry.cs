@@ -37,14 +37,14 @@ namespace KeepWarm.Models;
 /// Safe delivery results.
 /// </param>
 public sealed record TimelineEntry(
-    string Key,
+    DeliveryKey Key,
     DateTimeOffset Time,
-    string Kind,
-    Guid? JobId,
+    DeliveryKind Kind,
+    JobId? JobId,
     string? Name,
-    string? Portal,
+    PortalName? Portal,
     string State,
-    Guid? Opening,
-    Guid? Failure,
-    Guid? Recovery,
+    RunId? Opening,
+    RunId? Failure,
+    RunId? Recovery,
     IReadOnlyList<ChannelResult> Channels);

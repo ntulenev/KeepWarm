@@ -25,10 +25,10 @@ namespace KeepWarm.Models;
 /// Redacted configuration change description.
 /// </param>
 public sealed record AuditEntry(
-    long Sequence,
+    AuditSequence Sequence,
     DateTimeOffset Changed,
-    string Actor,
-    string Action,
+    AuditActor Actor,
+    AuditAction Action,
     JobId? JobId,
-    long? Revision,
+    Revision? Revision,
     string? Detail = null);

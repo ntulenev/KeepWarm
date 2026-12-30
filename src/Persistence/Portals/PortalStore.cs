@@ -40,7 +40,7 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox, IReceipts
     }
 
     /// <inheritdoc/>
-    public async Task WindowAsync(PortalName portal, Maintenance? window, CancellationToken token, string actor = "system")
+    public async Task WindowAsync(PortalName portal, Maintenance? window, AuditActor actor, CancellationToken token)
     {
         await using var query = _pool.CreateCommand();
         _ = query.Parameters.AddWithValue("portal", portal.Value);
@@ -58,7 +58,8 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox, IReceipts
             ;
             INSERT INTO keepwarm_changes(actor, action, detail) VALUES (@actor, 'maintenance', @detail)
             """;
-        _ = query.Parameters.AddWithValue("actor", actor);
+        ArgumentNullException.ThrowIfNull(actor);
+        _ = query.Parameters.AddWithValue("actor", actor.Value);
         _ = query.Parameters.AddWithValue("detail", window == null ? portal.Value + " cleared" :
             $"{portal.Value} {window.Starts:u} to {window.Ends:u}");
         _ = await query.ExecuteNonQueryAsync(token);
@@ -79,15 +80,14 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox, IReceipts
             """);
         await using var reader = await query.ExecuteReaderAsync(token);
         _ = await reader.ReadAsync(token);
-        return new((bool)reader["alerts_enabled"], (int)reader["failure_threshold"],
+        return new((bool)reader["alerts_enabled"], new((int)reader["failure_threshold"]),
             (long)reader["pending"], (long)reader["failed"],
             reader["daily_since"] is DateTime, reader["weekly_since"] is DateTime,
             (bool)reader["notify_missed"]);
     }
 
     /// <inheritdoc/>
-    public async Task AlertsAsync(bool enabled, int threshold, CancellationToken token,
-        bool? daily = null, bool? weekly = null, string actor = "system", bool? missed = null)
+    public async Task AlertsAsync(AlertPreferences preferences, AuditActor actor, CancellationToken token)
     {
         await using var query = _pool.CreateCommand("""
             UPDATE keepwarm_settings SET alerts_enabled=@enabled, failure_threshold=@threshold,
@@ -103,12 +103,14 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox, IReceipts
                 ', daily=',daily_since IS NOT NULL,', weekly=',weekly_since IS NOT NULL,
                 ', missed=',notify_missed) FROM keepwarm_settings
             """);
-        _ = query.Parameters.AddWithValue("actor", actor);
-        _ = query.Parameters.AddWithValue("enabled", enabled);
-        _ = query.Parameters.AddWithValue("threshold", threshold);
-        _ = query.Parameters.AddWithValue("daily", NpgsqlTypes.NpgsqlDbType.Boolean, (object?)daily ?? DBNull.Value);
-        _ = query.Parameters.AddWithValue("missed", NpgsqlTypes.NpgsqlDbType.Boolean, (object?)missed ?? DBNull.Value);
-        _ = query.Parameters.AddWithValue("weekly", NpgsqlTypes.NpgsqlDbType.Boolean, (object?)weekly ?? DBNull.Value);
+        ArgumentNullException.ThrowIfNull(preferences);
+        ArgumentNullException.ThrowIfNull(actor);
+        _ = query.Parameters.AddWithValue("actor", actor.Value);
+        _ = query.Parameters.AddWithValue("enabled", preferences.Enabled);
+        _ = query.Parameters.AddWithValue("threshold", preferences.Threshold.Value);
+        _ = query.Parameters.AddWithValue("daily", NpgsqlTypes.NpgsqlDbType.Boolean, (object?)preferences.Daily ?? DBNull.Value);
+        _ = query.Parameters.AddWithValue("missed", NpgsqlTypes.NpgsqlDbType.Boolean, (object?)preferences.Missed ?? DBNull.Value);
+        _ = query.Parameters.AddWithValue("weekly", NpgsqlTypes.NpgsqlDbType.Boolean, (object?)preferences.Weekly ?? DBNull.Value);
         _ = await query.ExecuteNonQueryAsync(token);
     }
 
@@ -139,7 +141,7 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox, IReceipts
 
         return new(new((Guid)reader["event_id"]), new((Guid)reader["job_id"]),
             new((string)reader["portal"]),
-            (string)reader["kind"], new DateTimeOffset((DateTime)reader["event_time"]));
+            new((string)reader["kind"]), new DateTimeOffset((DateTime)reader["event_time"]));
     }
 
     /// <inheritdoc/>
@@ -153,8 +155,9 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox, IReceipts
     }
 
     /// <inheritdoc/>
-    public async Task<bool> ReserveAsync(bool weekly, DateTimeOffset until, CancellationToken token)
+    public async Task<bool> ReserveAsync(DigestCadence cadence, DateTimeOffset until, CancellationToken token)
     {
+        ArgumentNullException.ThrowIfNull(cadence);
         await using var query = _pool.CreateCommand("""
             INSERT INTO keepwarm_digests(cadence,last_end)
                 SELECT @cadence,@end FROM keepwarm_settings
@@ -162,49 +165,54 @@ public sealed class PortalStore : IPortalStore, INotificationOutbox, IReceipts
             ON CONFLICT(cadence) DO UPDATE SET last_end=excluded.last_end, delivered=NULL
                 WHERE keepwarm_digests.last_end < excluded.last_end
             """);
-        _ = query.Parameters.AddWithValue("cadence", weekly ? "weekly" : "daily");
-        _ = query.Parameters.AddWithValue("weekly", weekly);
+        _ = query.Parameters.AddWithValue("cadence", cadence.Value);
+        _ = query.Parameters.AddWithValue("weekly", cadence == DigestCadence.Weekly);
         _ = query.Parameters.AddWithValue("end", until);
         return await query.ExecuteNonQueryAsync(token) == 1;
     }
 
     /// <inheritdoc/>
-    public async Task RecordAsync(bool weekly, DateTimeOffset until, bool success, CancellationToken token)
+    public async Task RecordAsync(DigestCadence cadence, DateTimeOffset until, bool success, CancellationToken token)
     {
+        ArgumentNullException.ThrowIfNull(cadence);
         await using var query = _pool.CreateCommand("""
             UPDATE keepwarm_digests SET delivered=@success WHERE cadence=@cadence AND last_end=@end
             """);
-        _ = query.Parameters.AddWithValue("cadence", weekly ? "weekly" : "daily");
+        _ = query.Parameters.AddWithValue("cadence", cadence.Value);
         _ = query.Parameters.AddWithValue("end", until);
         _ = query.Parameters.AddWithValue("success", success);
         _ = await query.ExecuteNonQueryAsync(token);
     }
 
     /// <inheritdoc/>
-    public async Task ReserveAsync(DeliveryEvent item, string[] channels, CancellationToken token)
+    public async Task ReserveAsync(DeliveryEvent item, IReadOnlyList<DeliveryChannel> channels, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(item);
         await using var query = _pool.CreateCommand("""
             INSERT INTO keepwarm_receipts(delivery_key,kind,event_time,channel)
             SELECT @key,@kind,@time,unnest(@channels)
             """);
-        _ = query.Parameters.AddWithValue("key", item.Key);
-        _ = query.Parameters.AddWithValue("kind", item.Kind);
+        _ = query.Parameters.AddWithValue("key", item.Key.Value);
+        _ = query.Parameters.AddWithValue("kind", item.Kind.Value);
         _ = query.Parameters.AddWithValue("time", item.Time);
-        _ = query.Parameters.AddWithValue("channels", channels);
+        ArgumentNullException.ThrowIfNull(channels);
+        _ = query.Parameters.AddWithValue("channels", channels.Select(c => c.Value).ToArray());
         _ = await query.ExecuteNonQueryAsync(token);
     }
 
     /// <inheritdoc/>
-    public async Task CompleteAsync(string key, string channel, string outcome, CancellationToken token)
+    public async Task CompleteAsync(DeliveryKey key, DeliveryChannel channel, DeliveryOutcome outcome, CancellationToken token)
     {
         await using var query = _pool.CreateCommand("""
             UPDATE keepwarm_receipts SET outcome=@outcome, completed=now()
             WHERE delivery_key=@key AND channel=@channel AND completed IS NULL
             """);
-        _ = query.Parameters.AddWithValue("key", key);
-        _ = query.Parameters.AddWithValue("channel", channel);
-        _ = query.Parameters.AddWithValue("outcome", outcome);
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(channel);
+        ArgumentNullException.ThrowIfNull(outcome);
+        _ = query.Parameters.AddWithValue("key", key.Value);
+        _ = query.Parameters.AddWithValue("channel", channel.Value);
+        _ = query.Parameters.AddWithValue("outcome", outcome.Value);
         _ = await query.ExecuteNonQueryAsync(token);
     }
 

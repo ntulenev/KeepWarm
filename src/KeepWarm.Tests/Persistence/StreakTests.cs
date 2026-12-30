@@ -44,7 +44,7 @@ public sealed class StreakTests
         var spec = new JobSpec(new("Probe"), new("Test"), new("https://example.test/"),
             new(600), new(5), false, new("GET", null, null));
         var definition = new Definition(new(Guid.NewGuid()), new(1), spec);
-        _ = await storage.CommitAsync(null, definition, "test", "create", token);
+        _ = await storage.CommitAsync(null, definition, AuditActor.System, new("create"), token);
         var now = DateTimeOffset.FromUnixTimeSeconds(1800000000);
         Run Sample(int days, bool ok = false)
         {
