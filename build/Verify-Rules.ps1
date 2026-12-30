@@ -19,14 +19,14 @@ function Test-RuleProbe([string]$Project, [string]$Code, [string[]]$Rules) {
         foreach ($rule in $Rules) {
             if (!($lines -match "error $rule")) { throw "Missing $rule in $lines" }
         }
-        if ($Rules -contains 'KW001') {
-            $number = 0
-            $leaf = [regex]::Escape([IO.Path]::GetFileName($probe))
-            foreach ($line in ($Code -split "\n")) {
-                $number++
-                if ($line -match '// expect KW001' -and
-                    !($lines -match "$leaf\($number,\d+\): error KW001")) {
-                    throw "Missing KW001 at line $number in $Project. $lines"
+        $number = 0
+        $leaf = [regex]::Escape([IO.Path]::GetFileName($probe))
+        foreach ($line in ($Code -split "\n")) {
+            $number++
+            if ($line -match '// expect (KW[0-9]+)') {
+                $expected = $Matches[1]
+                if ($Rules -contains $expected -and !($lines -match "$leaf\($number,\d+\): error $expected")) {
+                    throw "Missing $expected at line $number in $Project. $lines"
                 }
             }
         }
@@ -37,7 +37,7 @@ $missing = @'
 internal sealed class Probe // expect KW001
 {
     internal Probe() {} // expect KW001
-    public static int Value => 1;
+    public static int Value => 1; // expect KW001
     public static void Act() {} // expect KW001
     /// <summary>Inline property.</summary>
     internal static int Index => 0;
@@ -90,10 +90,21 @@ internal sealed class Probe : System.IDisposable
     /// </param>
     public static int Read(int value) => value;
 
+    private static (int Value, bool Valid) Inspect(int value) => (value, true);
+
     /// <inheritdoc/>
     public void Dispose() {}
 }
 '@ @()
+Test-RuleProbe 'KeepWarm.Tests' @'
+internal interface IResultProbe
+{
+    (long Count, DateTimeOffset Cutoff) Preview(); // expect KW011
+    Task<(int Code, bool Passed)> CheckAsync(); // expect KW011
+    ValueTask<IReadOnlyList<Tuple<int, string>[]>> ReadAsync(); // expect KW011
+    Dictionary<string, ValueTuple<int, int>?> Samples { get; } // expect KW011
+}
+'@ @('KW011')
 Test-RuleProbe 'KeepWarm.Tests' 'interface IFirst {} interface ISecond {}' @('KW006')
 Test-RuleProbe 'KeepWarm.Tests' 'class Outer { private class Inner {} }' @('KW006')
 Test-RuleProbe 'KeepWarm' @'
@@ -106,6 +117,7 @@ namespace KeepWarm.Transport;
 internal sealed class Probe
 {
     public JobId DomainValue { get; }
+    public Task<(int, int)> ReadAsync() => throw new NotImplementedException(); // expect KW011
     private const int LIMIT = 9;
     internal Probe(ILogger<Probe>? logger, IConfiguration config, Access service)
     {
@@ -118,7 +130,7 @@ internal sealed class Probe
     }
     private sealed class Nested {}
 }
-'@ @('KW001','KW002','KW003','KW004','KW005','KW006','KW007','KW008','KW009','KW010')
+'@ @('KW001','KW002','KW003','KW004','KW005','KW006','KW007','KW008','KW009','KW010','KW011')
 
 Test-RuleProbe 'KeepWarm.Tests' @'
 using KeepWarm.Abstractions.Application;

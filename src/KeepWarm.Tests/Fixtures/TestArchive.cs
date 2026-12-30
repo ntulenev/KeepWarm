@@ -12,7 +12,8 @@ internal sealed class TestArchive(IRegistry registry) : IArchive, IPortalStore, 
     public Task<Retention> ChangeAsync(RetentionDays days, RetentionDays expected, DateTimeOffset boundary,
         AuditActor actor, CancellationToken token) => Task.FromResult(_policy = new Retention(days, _policy.Coverage, boundary));
 
-    public Task<long> CountAsync(DateTimeOffset before, CancellationToken token) => Task.FromResult(0L);
+    public Task<long> CountAsync(DateTimeOffset before, CancellationToken token) =>
+        Task.FromResult(Retained.LongCount(run => run.Time < before));
 
     internal ImmutableArray<Run> Retained { get; set; } = [];
 

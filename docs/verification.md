@@ -1,8 +1,23 @@
 # Release verification
 
 Run the [local release checks](../README.md#verification-and-release) from the repository root.
-Version 1.11.0 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
+Version 1.11.1 was exercised on Windows with .NET 10, PostgreSQL 15, PowerShell 7, Node.js and Chromium.
 All test credentials were generated locally. Fixtures use disposable databases and mock destinations.
+
+## v1.11.1 release checks
+
+The Release run passed 175 .NET tests including isolated PostgreSQL integration,
+17 Node tests and ten Chromium scenarios. Chromium ran 156 of 187 (83.42%)
+reported functions in the published bundle.
+
+The retention preview now returns a named `RetentionPreview` from `IHistory`. Its count is
+nonnegative and its cutoff uses UTC. The tests check that an event exactly at the boundary
+is retained, the preview leaves the existing policy in place and the HTTP response keeps
+the same three fields (`expected`, `count` and `cutoff`).
+
+Build rule `KW011` checks public method and property results for tuple types, including
+nested results in tasks, collections and arrays. Private helper methods may use tuples.
+Both the .NET CLI and Visual Studio MSBuild rejected an intentional public tuple return.
 
 ## v1.11.0 release checks
 
@@ -145,6 +160,7 @@ production assemblies. The local thresholds are 90% of lines and 85% of branches
 
 | Release | Production lines | Production branches | Skipped tests |
 | --- | ---: | ---: | ---: |
+| v1.11.1 | 3,721 / 3,903 (95.34%) | 2,095 / 2,335 (89.72%) | 0 |
 | v1.11.0 | 3,713 / 3,895 (95.33%) | 2,095 / 2,335 (89.72%) | 0 |
 | v1.10.0 | 3,549 / 3,732 (95.10%) | 2,026 / 2,261 (89.61%) | 0 |
 | v1.9.0 | 3,330 / 3,489 (95.44%) | 1,783 / 1,992 (89.51%) | 0 |

@@ -27,6 +27,39 @@ public sealed class TimingTests
     }
 
     [Fact]
+    public void RetentionPreviewRequiresANonnegativeCountAndNormalizesTheCutoff()
+    {
+        var cutoff = DateTimeOffset.UnixEpoch.ToOffset(TimeSpan.FromHours(2));
+        var preview = new RetentionPreview(long.MaxValue, cutoff);
+        Assert.Equal(long.MaxValue, preview.Count);
+        Assert.Equal(DateTimeOffset.UnixEpoch, preview.Cutoff);
+        Assert.Equal(TimeSpan.Zero, preview.Cutoff.Offset);
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new RetentionPreview(-1, cutoff));
+    }
+
+    [Fact]
+    public async Task PreviewCountsOnlyEarlierEventsWithoutApplyingThePolicyAsync()
+    {
+        var clock = new Clock { Now = DateTimeOffset.UnixEpoch.AddDays(10) };
+        var store = Create(clock);
+        var job = Add(store);
+        var cutoff = clock.Now.AddDays(-2);
+        var archive = new TestArchive(store)
+        {
+            Retained =
+            [
+                Run.Create(job, new(Guid.NewGuid()), cutoff.AddTicks(-1), null, "capacity"),
+                Run.Create(job, new(Guid.NewGuid()), cutoff, null, "capacity")
+            ]
+        };
+        using var history = new Logic.History(store, archive, clock);
+        await history.InitializeAsync(CancellationToken.None);
+        var preview = await history.PreviewAsync(new(2), CancellationToken.None);
+        Assert.Equal(new RetentionPreview(1, cutoff), preview);
+        Assert.Equal(7, history.Status.Policy.Days.Value);
+    }
+
+    [Fact]
     public async Task HistoryPolicyRequiresCurrentValueAndReductionConfirmationAsync()
     {
         var clock = new Clock { Now = DateTimeOffset.UnixEpoch.AddDays(10) };
@@ -34,15 +67,16 @@ public sealed class TimingTests
         using var history = new Logic.History(store, new TestArchive(store), clock);
         await history.InitializeAsync(CancellationToken.None);
         var cancellation = CancellationToken.None;
-        var (Count, Cutoff) = await history.PreviewAsync(new(2), cancellation);
-        Assert.Equal(clock.Now.AddDays(-2), Cutoff);
+        var preview = await history.PreviewAsync(new(2), cancellation);
+        Assert.Equal(0, preview.Count);
+        Assert.Equal(clock.Now.AddDays(-2), preview.Cutoff);
         var error = await Assert.ThrowsAsync<RejectedException>(() =>
             history.SetAsync(new(2), new(7), false, AuditActor.System, cancellation));
         Assert.Equal("confirm_retention", error.Code);
         _ = await history.SetAsync(new(2), new(7), true, AuditActor.System, cancellation);
         _ = await Assert.ThrowsAsync<RejectedException>(() => history.SetAsync(new(1), new(7), true, AuditActor.System, cancellation));
         var increased = await history.SetAsync(new(30), new(2), false, AuditActor.System, cancellation);
-        Assert.Equal(Cutoff, increased.Cutoff(clock.Now));
+        Assert.Equal(preview.Cutoff, increased.Cutoff(clock.Now));
     }
 
     [Fact]
