@@ -27,6 +27,11 @@ public sealed record DashboardPublication
             throw new InvalidFieldException("jobs", "Select each job once and reload stale settings.");
         }
 
+        if (enabled && jobs.Length == 0)
+        {
+            throw new InvalidFieldException("jobs", "Choose at least one job or turn off publishing.");
+        }
+
         var groups = jobs.GroupBy(j => j.Portal.Value, StringComparer.OrdinalIgnoreCase);
         if (groups.Any(g => g.DistinctBy(j => j.Name.Value, StringComparer.OrdinalIgnoreCase).Count() != g.Count()))
         {
@@ -36,6 +41,24 @@ public sealed record DashboardPublication
         Enabled = enabled;
         Version = version;
         Jobs = [.. jobs.OrderBy(j => j.Job.Value)];
+    }
+
+    /// <summary>
+    /// Checks that at least one approved service still exists.
+    /// </summary>
+    /// <param name="snapshot">
+    /// Current schedules.
+    /// </param>
+    public bool VisibleIn(Snapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (!Enabled)
+        {
+            return false;
+        }
+
+        var live = snapshot.Jobs.Select(j => j.Job.Id).ToHashSet();
+        return Jobs.Any(j => live.Contains(j.Job));
     }
 
     /// <summary>

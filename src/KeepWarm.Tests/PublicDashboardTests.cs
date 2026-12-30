@@ -130,9 +130,28 @@ public sealed class PublicDashboardTests
         await AccessTests.BootstrapAsync(admin);
         Assert.False((await admin.GetFromJsonAsync<JsonElement>(control)).GetProperty("published").GetBoolean());
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(control, new { })).StatusCode);
-        _ = (await admin.PutAsJsonAsync(control, enable)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(control, enable)).StatusCode);
+        var created = await admin.PostAsJsonAsync("/api/jobs", new
+        {
+            name = "Check",
+            description = "Synthetic probe",
+            url = "http://127.0.0.1/health",
+            method = "GET",
+            enabled = false,
+            intervalSeconds = 600,
+            timeoutSeconds = 5
+        });
+        _ = created.EnsureSuccessStatusCode();
+        var job = Assert.Single(host.Services.GetRequiredService<ISchedules>().Read().Jobs).Job;
+        var selection = new
+        {
+            published = true,
+            version = 1,
+            jobs = new[] { new { id = job.Id.Value, name = "Service", portal = "Public" } }
+        };
+        _ = (await admin.PutAsJsonAsync(control, selection)).EnsureSuccessStatusCode();
         _ = (await visitor.GetAsync("/public")).EnsureSuccessStatusCode();
-        Assert.Empty((await visitor.GetFromJsonAsync<JsonElement>("/public/data"))
+        _ = Assert.Single((await visitor.GetFromJsonAsync<JsonElement>("/public/data"))
             .GetProperty("jobs").EnumerateArray());
         Assert.Equal(HttpStatusCode.Unauthorized, (await visitor.GetAsync("/api/dashboard")).StatusCode);
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await visitor.PostAsync("/public/data", null)).StatusCode);

@@ -61,7 +61,7 @@ public sealed record PublicationChange(bool? Published, long? Version = null, Li
         var selected = current.Jobs.ToDictionary(j => j.Job);
         return new
         {
-            published = current.Enabled,
+            published = current.VisibleIn(snapshot),
             version = current.Version.Value,
             jobs = snapshot.Jobs.Select(j => j.Job).OrderBy(j => j.Spec.Portal.Value, StringComparer.Ordinal)
                 .ThenBy(j => j.Spec.Name.Value, StringComparer.Ordinal).Select(j =>
@@ -93,6 +93,7 @@ public sealed record PublicationChange(bool? Published, long? Version = null, Li
         return new
         {
             report.AsOf,
+            incompleteHours = report.IncompleteHours,
             jobs = report.Jobs.Select(job => new
             {
                 name = job.Name.Value,

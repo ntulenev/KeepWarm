@@ -83,6 +83,7 @@ export function publicationControl(doc,request) {
     function update() {
         for (const check of refreshChecks) check();
         const selected = selection();
+        preview.disabled = selected.length === 0;
         const previous = new Set(saved.jobs.filter(j => j.selected && saved.published).map(j => j.id));
         const added = selected.filter(j => !previous.has(j.id)).length;
         summary.textContent = "Choose public jobs · " + selected.length + " of " + jobs.length;
@@ -164,7 +165,8 @@ export function publicationControl(doc,request) {
     }
     /** @param {boolean} value */
     function busy(value) {
-        toggle.disabled = preview.disabled = apply.disabled = value;
+        toggle.disabled = apply.disabled = value;
+        preview.disabled = value || selection().length === 0;
         summary.inert = value;
         list.inert = value;
     }

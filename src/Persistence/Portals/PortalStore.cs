@@ -235,7 +235,7 @@ public sealed class PortalStore : IPortalBackend
             }
         } while (await reader.ReadAsync(token));
 
-        return new(enabled, version, jobs.ToImmutable());
+        return new(enabled && jobs.Count > 0, version, jobs.ToImmutable());
     }
 
     /// <inheritdoc/>

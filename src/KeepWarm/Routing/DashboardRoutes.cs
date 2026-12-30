@@ -32,8 +32,8 @@ internal static class DashboardRoutes
             return Results.Ok(PublicationChange.Options(settings.Publication, schedules.Read()));
         });
 
-        _ = app.MapGet("/public", (IPortalSettings settings) =>
-            settings.Publication.Enabled ? Results.Content(PAGE, "text/html") : Results.NotFound());
+        _ = app.MapGet("/public", (IPortalSettings settings, ISchedules schedules) =>
+            settings.Publication.VisibleIn(schedules.Read()) ? Results.Content(PAGE, "text/html") : Results.NotFound());
         _ = app.MapGet("/public/data", async (IPublicDashboard dashboard, CancellationToken token) =>
         {
             var report = await dashboard.ReadAsync(token);

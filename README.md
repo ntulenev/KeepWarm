@@ -91,6 +91,10 @@ the share of successful checks among successful and failed scheduled checks for 
 current target. Manual, skipped and cancelled checks are excluded. A dash means no
 completed checks. A selected paused job stays visible as paused.
 
+Striped hours and an asterisk mark incomplete coverage. Uptime still measures recorded
+checks. A gap in shared history can affect any service, so every row shows the warning.
+Select at least one live job to publish. Removing the last approved job closes the page.
+
 The public feed at `/public/data` omits internal identifiers, URLs, descriptions, request and
 response data and diagnostics. Address-like labels containing `://` or `www.` get a generic
 suggestion and cannot be saved as public names. Visitors share a report for up to 15 seconds.
@@ -501,7 +505,7 @@ The command actions are `create`, `edit`, `pause`, `resume`, `run` and `remove`.
 | PUT /api/settings/maintenance | Send `portal` with `durationMinutes` from server time, or `ends` and optional `starts`. Omit both duration and end to clear |
 | POST /api/settings/notifications/test | Admin session and CSRF only. Select one configured `channel` and set `confirmed` to true |
 | GET or PUT /api/settings/alerts | Read delivery state or set `enabled`, `threshold`, `daily`, `weekly` and `missed` |
-| GET or PUT /api/settings/dashboard | Administrator session only. GET returns publication version and job choices. PUT with CSRF accepts `published`, `version` and the complete `jobs` array of `{id,name,portal}` public listings. Omitting `jobs` keeps the approved selection. An empty array clears it |
+| GET or PUT /api/settings/dashboard | Administrator session only. GET returns publication version and job choices. PUT with CSRF accepts `published`, `version` and the complete `jobs` array of `{id,name,portal}` public listings. Omitting `jobs` keeps the approved selection. An empty array clears it while private |
 | POST /api/settings/dashboard/preview | Administrator session and CSRF. Validate the same draft and return the anonymous report without publishing |
 | GET /public, GET /public/data | Anonymous status page and its JSON feed, both return 404 when private |
 | GET /health, GET /ready | Public HTTPS liveness with version and dependency readiness |

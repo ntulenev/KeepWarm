@@ -53,3 +53,8 @@
     .condition { font-size:12px }
     .key { font-size:12px; gap:6px 12px }
 }
+.coverage-note { color:var(--text); margin:0 0 16px }
+.hours .incomplete,.key .incomplete::before {
+    background:repeating-linear-gradient(135deg,var(--muted) 0 2px,transparent 2px 5px);
+    outline:1px solid var(--edge);
+}

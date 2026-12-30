@@ -36,32 +36,34 @@ public sealed class PublicDashboard(IPortalSettings settings, IRegistry registry
         await _refresh.WaitAsync(token);
         try
         {
-            var policy = settings.Publication;
-            if (!policy.Enabled)
+            // A live edit invalidates the old projection. Rebuild once before asking
+            // the client to retry. Only a genuinely private page returns no report.
+            const int attempts = 2;
+            for (var attempt = 0; attempt < attempts; attempt++)
             {
-                return null;
+                var policy = settings.Publication;
+                var snapshot = registry.Read();
+                if (!policy.VisibleIn(snapshot))
+                {
+                    return null;
+                }
+
+                var jobs = Visible(snapshot, policy);
+                var now = clock.GetUtcNow();
+                var report = ReferenceEquals(policy, _policy) && _cached != null &&
+                    jobs.Length == _cached.Jobs.Length && now >= _cached.AsOf && now - _cached.AsOf < _lifetime
+                    ? _cached : await BuildAsync(snapshot, policy, jobs, token);
+                if (ReferenceEquals(policy, settings.Publication) &&
+                    jobs.Length == Visible(registry.Read(), policy).Length)
+                {
+                    _cached = report;
+                    _policy = policy;
+                    return report;
+                }
             }
 
-            var snapshot = registry.Read();
-            var jobs = Visible(snapshot, policy);
-            var now = clock.GetUtcNow();
-            // The same policy can only lose jobs through deletion. IDs are never reused.
-            if (ReferenceEquals(policy, _policy) && _cached != null && jobs.Length == _cached.Jobs.Length &&
-                now - _cached.AsOf < _lifetime && now >= _cached.AsOf)
-            {
-                return ReferenceEquals(policy, settings.Publication) ? _cached : null;
-            }
-
-            var report = await BuildAsync(snapshot, policy, jobs, token);
-            if (!ReferenceEquals(policy, settings.Publication) ||
-                jobs.Length != Visible(registry.Read(), policy).Length)
-            {
-                return null;
-            }
-
-            _cached = report;
-            _policy = policy;
-            return report;
+            return settings.Publication.VisibleIn(registry.Read())
+                ? throw new RejectedException(RejectionCode.Stale) : null;
         }
         finally
         {
@@ -92,11 +94,6 @@ public sealed class PublicDashboard(IPortalSettings settings, IRegistry registry
     private async Task<PublishedDashboard> BuildAsync(Snapshot snapshot, DashboardPublication policy,
         JobView[] jobs, CancellationToken token)
     {
-        if (jobs.Length == 0)
-        {
-            return new(snapshot.Now, []);
-        }
-
         var status = history.Status;
         var report = await archive.UptimeAsync(snapshot.Now, status.Policy.Cutoff(snapshot.Now),
             [.. jobs.Select(job => job.Job.Id)], token);
@@ -105,7 +102,16 @@ public sealed class PublicDashboard(IPortalSettings settings, IRegistry registry
         return new(snapshot.Now, [.. jobs
             .Select(job => Project(labels[job.Job.Id], job, snapshot, report, buckets[job.Job.Id], status.WriterHealthy))
             .OrderBy(job => job.Portal.Value, StringComparer.Ordinal)
-            .ThenBy(job => job.Name.Value, StringComparer.Ordinal)]);
+            .ThenBy(job => job.Name.Value, StringComparer.Ordinal)],
+            [.. Enumerable.Range(-PublishedDashboard.HOURS, PublishedDashboard.HOURS)
+                .Select(offset => Incomplete(status, snapshot.Now, offset))]);
+    }
+
+    private static bool Incomplete(HistoryStatus status, DateTimeOffset now, int offset)
+    {
+        var start = now.AddHours(offset);
+        var coverage = status.Coverage(now, start, start.AddHours(1));
+        return coverage.Limited || coverage.Missing || (offset == -1 && coverage.Delayed);
     }
 
     private static PublishedJob Project(PublicListing label, JobView job, Snapshot snapshot, UptimeReport report,
