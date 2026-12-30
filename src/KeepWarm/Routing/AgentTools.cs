@@ -26,7 +26,7 @@ internal sealed class AgentTools
     /// <param name="history">
     /// Durable run queries.
     /// </param>
-    public AgentTools(IHttpContextAccessor http, ISchedules service, IHistory history)
+    public AgentTools(IHttpContextAccessor http, ISchedules service, IHistoryReader history)
     {
         _history = history;
         _http = http;
@@ -55,7 +55,7 @@ internal sealed class AgentTools
     [Description("Inspect scheduled attempts, successes, misses and current reasons. Manual runs excluded.")]
     public Task<object> WarmingAsync(Guid? jobId = null, string? portal = null,
         DateTimeOffset? from = null, DateTimeOffset? to = null, string? window = null) =>
-        Jobs.SummaryAsync(_service.Read(), _history,
+        ReportResponses.SummaryAsync(_service.Read(), _history,
             new(jobId, from, to, null, null, null, null, portal), window,
             _http.HttpContext!.RequestAborted, warmingOnly: true);
 
@@ -78,7 +78,7 @@ internal sealed class AgentTools
         var state = _service.Read();
         if (jobId == null)
         {
-            return await Jobs.SummaryAsync(state, _history,
+            return await ReportResponses.SummaryAsync(state, _history,
                 new(null, null, null, null, null, null, null, portal), null,
                 _http.HttpContext!.RequestAborted);
         }
@@ -311,7 +311,7 @@ internal sealed class AgentTools
     [Description("Inspect the latest 100 alerts, provider outcomes and run IDs. Defaults to seven days.")]
     public Task<object> TimelineAsync(Guid? jobId = null, string? portal = null,
         DateTimeOffset? from = null, DateTimeOffset? to = null, string? window = null) =>
-        Jobs.TimelineAsync(_service.Read(), _history,
+        ReportResponses.TimelineAsync(_service.Read(), _history,
             new(jobId, from, to, null, null, null, null, portal), window, _http.HttpContext!.RequestAborted);
 
     /// <summary>
@@ -388,7 +388,7 @@ internal sealed class AgentTools
         {
             return new { code = "invalid_field", error.Field, error.Message };
         }
-        catch (RejectedException error) { return new { error.Code }; }
+        catch (RejectedException error) { return new { code = error.Code.Value }; }
     }
 
     /// <summary>
@@ -417,7 +417,7 @@ internal sealed class AgentTools
         _ => "Inspect the run details and host logs."
     };
 
-    private readonly IHistory _history;
+    private readonly IHistoryReader _history;
     private readonly IHttpContextAccessor _http;
     private readonly ISchedules _service;
 }

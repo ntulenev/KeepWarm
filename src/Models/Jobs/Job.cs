@@ -39,7 +39,7 @@ public sealed class Job
         ArgumentNullException.ThrowIfNull(updated);
         if (updated.Id != State.Job.Id || updated.Revision.Value <= State.Job.Revision.Value)
         {
-            throw new RejectedException("stale");
+            throw new RejectedException(RejectionCode.Stale);
         }
 
         if (updated.ContinuesHealth(State.Job))

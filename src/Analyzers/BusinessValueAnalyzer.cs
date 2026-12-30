@@ -84,6 +84,13 @@ public sealed class BusinessValueAnalyzer : DiagnosticAnalyzer
             return false;
         }
 
+        if (named.Name is "Dictionary" or "IDictionary" or "IReadOnlyDictionary" or
+            "ImmutableDictionary" or "IImmutableDictionary" or "FrozenDictionary" &&
+            named.TypeArguments.Length != 0 && Primitive(named.TypeArguments[0], true))
+        {
+            return true;
+        }
+
         return named.SpecialType is SpecialType.System_String or SpecialType.System_Object
             or SpecialType.System_Decimal or SpecialType.System_Double
             or SpecialType.System_Single or SpecialType.System_Char ||
@@ -99,7 +106,7 @@ public sealed class BusinessValueAnalyzer : DiagnosticAnalyzer
             or "JOBID" or "RUNID" or "JOBNAME" or "NAME" or "DESCRIPTION" or "METHOD"
             or "URL" or "TIMEOUT" or "REVISION" or "OUTCOME" or "ATTEMPTOUTCOME"
             or "SKIP" or "TRIGGER" or "CHANNEL" or "ERROR" or "STATE" or "REASON"
-            or "ATTEMPTREASON";
+            or "ATTEMPTREASON" or "CODE" or "EXPECTEDCODE" or "TYPEDNAME";
 
     private static readonly DiagnosticDescriptor _business = new(
         "KW012", "Typed business values",

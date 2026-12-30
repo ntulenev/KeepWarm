@@ -19,4 +19,15 @@ public sealed record ChannelResult(
     RecordedChannel Channel,
     RecordedOutcome Outcome,
     DateTimeOffset? Attempted,
-    DateTimeOffset? Completed);
+    DateTimeOffset? Completed)
+{
+    /// <summary>
+    /// Delivery channel or historical aggregate.
+    /// </summary>
+    public RecordedChannel Channel { get; } = Channel ?? throw new ArgumentNullException(nameof(Channel));
+
+    /// <summary>
+    /// Redacted result of the attempt.
+    /// </summary>
+    public RecordedOutcome Outcome { get; } = Outcome ?? throw new ArgumentNullException(nameof(Outcome));
+}

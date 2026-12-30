@@ -22,9 +22,21 @@ The worker alone uses `IScheduler` for initialization and ticks. Command handler
 `ISchedules` for catalogue reads and mutations. Both share the same registry. The command
 service owns its mutation semaphore and is disposed once by the host.
 The host owns one database connection pool shared by the job, history and portal adapters.
-The application exposes history queries separately from the background writer and cleanup
-operations. Portal configuration and notification delivery have separate interfaces.
-HTTP handlers depend on application contracts. Only the delivery worker needs webhook credentials.
+Read-only queries use `IHistoryReader`. Retention administration uses `IHistory`, and the
+writer and cleanup workers use `IMetricPipeline`. The three interfaces share one buffer
+and one retention policy. The report service resolves visible jobs and comparable
+revisions once. REST and MCP use the same projections for coverage and timeline entries.
+
+`Change` checks the action, target, revision, draft and retry key together before
+the service takes its lock. Only create commands can omit a target. Approvals retain
+a command identity with the draft fingerprint. They discard the submitted payload,
+confirmation token and typed name from that identity. The service rechecks the live
+revision and state before writing.
+
+The host captures immutable scheduling limits and a private copy of each network rule.
+The HTTP executor owns the retry budget and deadline. `ResponseInspector` checks
+the status and reads a bounded response stream. Injected `TimeProvider` instances
+drive scheduling, polling, timeout and shutdown timers.
 
 `InMemory` owns a locked catalogue, a bounded work channel, immutable redacted records
 and retained health summaries. Claims reserve capacity before enqueueing. Execution
@@ -56,6 +68,9 @@ backups require access controls appropriate for the deployment.
 ## Metrics, retention and recovery
 
 Attempts use completion time and skipped slots use due time. UTC intervals are half-open.
+A chart period has a positive, whole-second bucket width and at most 168 buckets.
+A direct event lookup requires an event ID and can span the full retained history.
+A period clipped entirely by retention becomes an empty interval at its original end.
 A bounded channel decouples completion from PostgreSQL. The writer retries a batch of up to
 128 records under its original event IDs. Duplicate IDs have no effect. Every dashboard
 request aggregates matching events in a repeatable-read transaction. The server fills empty
@@ -86,6 +101,11 @@ after maintenance changes. Older writers without a captured value use the stored
 Deletion cascades to the notification. The notifier
 reserves each send in the database. Webhooks and Telegram use the restricted HTTP client.
 Email uses the configured STARTTLS relay. All enabled channels must acknowledge delivery.
+Workers create a `DeliveryMessage` for one transition, missed-check episode, digest or
+diagnostic. The coordinator reserves all configured channels before dispatching to the
+webhook, Telegram and SMTP senders. Each sender receives the same event identity.
+A timeout leaves the outcome unknown. Caller cancellation propagates to the worker.
+
 Daily and weekly summaries have separate period reservations that survive restarts. Unconfirmed delivery needs operator investigation.
 The single-host worker does not retry an ambiguous webhook.
 

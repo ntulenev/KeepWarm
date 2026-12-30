@@ -45,7 +45,11 @@ public sealed class WarmingTests
                 new(0, 0, 0)), JsonSerializerOptions.Web);
         }
 
+        var payload = View.Warming(snapshot, filter, activity, status, new(0, 0, 0));
+        _ = Assert.IsType<CoverageResponse>(payload.GetType().GetProperty("completeness")!.GetValue(payload));
         var projection = Project(status);
+        Assert.Equal(["start", "limited", "pending", "missing", "delayed", "partial"],
+            projection.GetProperty("completeness").EnumerateObject().Select(p => p.Name));
         Assert.DoesNotContain("private", projection.GetRawText());
         Assert.DoesNotContain("example.test", projection.GetRawText());
         Assert.False(projection.GetProperty("partial").GetBoolean());

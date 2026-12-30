@@ -22,15 +22,15 @@ public static class View
         var spec = error.Spec;
         return new
         {
-            token = error.Challenge,
-            error.Action,
+            token = error.Challenge.Reveal(),
+            action = error.Action.Value,
             portal = spec.Portal.Value,
             name = spec.Name.Value,
             method = spec.Payload.Method.Value,
             url = spec.Target.Safe,
             description = spec.Description.Value,
             intervalSeconds = spec.Interval.Seconds,
-            typed = error.Action != "remove" && spec.Payload.Method.Value == "DELETE"
+            typed = error.Action.Value != "remove" && spec.Payload.Method.Value == "DELETE"
         };
     }
 
@@ -58,7 +58,7 @@ public static class View
             method = spec.Payload.Method.Value,
             spec.Payload.Body,
             spec.Payload.ContentType,
-            spec.Checks.ExpectedCode,
+            expectedCode = spec.Checks.ExpectedCode?.Value,
             spec.Checks.Contains,
             spec.Checks.JsonPath,
             spec.Checks.JsonValue,

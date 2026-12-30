@@ -29,19 +29,14 @@ internal sealed class Approvals
             return null;
         }
 
-        if (change.Key == null)
-        {
-            throw new InvalidFieldException("idempotencyKey", "Supply a unique Idempotency-Key.");
-        }
-
-        if (!_runs.TryGetValue((change.Actor, change.Key), out var entry))
+        if (!_runs.TryGetValue((change.Actor, change.Key!), out var entry))
         {
             return null;
         }
 
         if (!Same(change, entry.Change))
         {
-            throw new RejectedException("key_reused");
+            throw new RejectedException(RejectionCode.KeyReused);
         }
 
         return entry.Receipt;
@@ -65,11 +60,11 @@ internal sealed class Approvals
         {
             if (!_tokens.Remove(answer, out var item) || !Same(change, item.Change))
             {
-                throw new RejectedException("invalid_confirmation");
+                throw new RejectedException(RejectionCode.InvalidConfirmation);
             }
 
             if (change.Action.Value != "remove" && spec.Payload.Method.Value == "DELETE"
-                && change.TypedName != spec.Name.Value)
+                && change.TypedName?.Matches(spec.Name) != true)
             {
                 throw new InvalidFieldException("typedName", "Type the exact job name.");
             }
@@ -81,9 +76,9 @@ internal sealed class Approvals
             _ = _tokens.Remove(_tokens.Keys.First());
         }
 
-        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(KEY_BYTES));
-        _tokens.Add(new(token), (now + _challengeLife, Minimal(change)));
-        throw new ConfirmationException(token, change.Action.Value, spec);
+        var token = new ConfirmationToken(Convert.ToHexString(RandomNumberGenerator.GetBytes(KEY_BYTES)));
+        _tokens.Add(token, (now + _challengeLife, Minimal(change)));
+        throw new ConfirmationException(token, change.Action, spec);
     }
 
     /// <summary>
@@ -113,10 +108,11 @@ internal sealed class Approvals
         return receipt;
     }
 
-    private static Change Minimal(Change change) =>
-        change with { Draft = null, Confirmation = null, TypedName = null };
+    private static CommandIdentity Minimal(Change change) =>
+        new(change.Action, change.Id, change.Expected, change.Actor,
+            change.Fingerprint, change.Key, change.ActorLabel);
 
-    private static bool Same(Change change, Change prior) => Minimal(change) == prior;
+    private static bool Same(Change change, CommandIdentity prior) => Minimal(change) == prior;
 
     private void Prune(DateTimeOffset now)
     {
@@ -141,7 +137,7 @@ internal sealed class Approvals
     private const int KEY_BYTES = 32;
     private static readonly TimeSpan _challengeLife = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan _retryLife = TimeSpan.FromMinutes(5);
-    private readonly Dictionary<ConfirmationToken, (DateTimeOffset End, Change Change)> _tokens = [];
+    private readonly Dictionary<ConfirmationToken, (DateTimeOffset End, CommandIdentity Change)> _tokens = [];
     private readonly Dictionary<(CommandOwner, IdempotencyKey),
-        (DateTimeOffset End, Change Change, Receipt Receipt)> _runs = [];
+        (DateTimeOffset End, CommandIdentity Change, Receipt Receipt)> _runs = [];
 }

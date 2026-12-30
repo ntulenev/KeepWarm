@@ -20,7 +20,7 @@ public sealed class NotifierTests
         var receipts = new ReceiptLog();
         using var target = new StubTransport((_, _) =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent)));
-        var delivery = new Delivery(target, Options.Create(Hook()),
+        var delivery = TestDelivery.Create(target, Options.Create(Hook()),
             Options.Create(new MessagingOptions()), receipts, clock);
         var outcome = await delivery.TestAsync(DeliveryChannel.Webhook, CancellationToken.None);
         Assert.Equal(DeliveryOutcome.Accepted, outcome);
@@ -97,9 +97,8 @@ public sealed class NotifierTests
     {
         using var target = new StubTransport((_, _) => throw new TaskCanceledException());
         var receipts = new ReceiptLog();
-        var delivery = new Delivery(target, Options.Create(Hook()), Options.Create(new MessagingOptions()), receipts, TimeProvider.System);
-        Assert.False(await delivery.SendAsync("test", new { },
-            new(new("test"), DeliveryKind.Test, DateTimeOffset.UtcNow), CancellationToken.None));
+        var delivery = TestDelivery.Create(target, Options.Create(Hook()), Options.Create(new MessagingOptions()), receipts, TimeProvider.System);
+        Assert.False(await delivery.SendAsync(DeliveryMessage.Test(DateTimeOffset.UtcNow), CancellationToken.None));
         Assert.Equal("unknown", receipts.Outcomes[DeliveryChannel.Webhook].Value);
     }
 
@@ -116,21 +115,21 @@ public sealed class NotifierTests
         });
         var telegram = new MessagingOptions { ChatId = "fixture", TelegramToken = Guid.NewGuid().ToString("N") };
         var receipts = new ReceiptLog();
-        var message = new DeliveryEvent(new("test"), DeliveryKind.Opened, DateTimeOffset.UtcNow);
-        var channels = new Delivery(target, Options.Create(Hook()), Options.Create(telegram), receipts, TimeProvider.System);
-        Assert.False(await channels.SendAsync("opening", new { }, message, CancellationToken.None));
+        var message = DeliveryMessage.Test(DateTimeOffset.UtcNow);
+        var channels = TestDelivery.Create(target, Options.Create(Hook()), Options.Create(telegram), receipts, TimeProvider.System);
+        Assert.False(await channels.SendAsync(message, CancellationToken.None));
         Assert.Equal("rejected", receipts.Outcomes[DeliveryChannel.Webhook].Value);
         Assert.Equal("accepted", receipts.Outcomes[DeliveryChannel.Telegram].Value);
         Assert.Equal(["hook.example.test", "api.telegram.org"], attempts);
-        var disabled = new Delivery(target, Options.Create(new WebhookOptions()), Options.Create(new MessagingOptions()), receipts, TimeProvider.System);
-        Assert.False(await disabled.SendAsync("opening", new { }, message, CancellationToken.None));
+        var disabled = TestDelivery.Create(target, Options.Create(new WebhookOptions()), Options.Create(new MessagingOptions()), receipts, TimeProvider.System);
+        Assert.False(await disabled.SendAsync(message, CancellationToken.None));
         Assert.Equal(2, attempts.Count);
     }
 
     private static Notifier CreateWorker(NoticeQueue queue, StubTransport target)
     {
         var hook = Options.Create(Hook());
-        var channels = new Delivery(target, hook, Options.Create(new MessagingOptions()), new ReceiptLog(), TimeProvider.System);
+        var channels = TestDelivery.Create(target, hook, Options.Create(new MessagingOptions()), new ReceiptLog(), TimeProvider.System);
         return new Notifier(queue, channels, hook, TimeProvider.System);
     }
 

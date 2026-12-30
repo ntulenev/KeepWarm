@@ -7,4 +7,11 @@ namespace KeepWarm.Models;
 /// Event identifier.
 /// </param>
 public readonly record struct RunId(
-    Guid Value);
+    Guid Value)
+{
+    /// <summary>
+    /// Validated identifier value.
+    /// </summary>
+    public Guid Value { get; } = Value != Guid.Empty ? Value :
+        throw new InvalidFieldException("runId", "Choose a valid event.");
+}

@@ -7,4 +7,11 @@ namespace KeepWarm.Models;
 /// Stable job identifier.
 /// </param>
 public readonly record struct JobId(
-    Guid Value);
+    Guid Value)
+{
+    /// <summary>
+    /// Validated identifier value.
+    /// </summary>
+    public Guid Value { get; } = Value != Guid.Empty ? Value :
+        throw new InvalidFieldException("jobId", "Choose a valid job.");
+}

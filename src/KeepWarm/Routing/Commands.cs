@@ -45,11 +45,8 @@ internal static class Commands
         Draft? draft, string? key, string? confirmation, string? typedName)
     {
         var operation = new ScheduleAction(action);
-        if (action == "create" != (id == null)
-            || (action is "create" or "edit") != (draft != null))
-        {
-            throw new InvalidFieldException("action", "Check action, id and draft.");
-        }
+        JobId? job = id is { } value ? new(value) : null;
+        Change.ValidateShape(operation, job, draft != null);
 
         if (draft != null && Uri.TryCreate(draft.Url, UriKind.Absolute, out var address)
             && address.IdnHost.TrimEnd('.').Equals(http.Request.Host.Host.TrimEnd('.'),
@@ -59,11 +56,11 @@ internal static class Commands
         }
 
         var digest = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(draft));
-        return new(operation, id == null ? null : new(id.Value),
+        return new(operation, job,
             revision == null ? null : new(revision.Value), draft?.Parse(),
             new(http.User.Identity!.Name!), new(Convert.ToHexString(digest)),
             action == "run" && key != null ? new IdempotencyKey(key) : null,
-            confirmation == null ? null : new(confirmation), typedName,
+            confirmation == null ? null : new(confirmation), typedName == null ? null : new(typedName),
             new(http.User.FindFirst("actor")!.Value));
     }
 }

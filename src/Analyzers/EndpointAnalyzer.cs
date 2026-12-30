@@ -135,7 +135,8 @@ public sealed class EndpointAnalyzer : DiagnosticAnalyzer
         }
 
         var ns = method.ContainingNamespace.ToDisplayString();
-        if ((IsContract(ns) || ns == "KeepWarm.Routing") &&
+        if ((IsContract(ns) || ns == "KeepWarm.Routing" ||
+            context.Compilation.AssemblyName == "KeepWarm") &&
             PayloadHasModel(result, context.CancellationToken))
         {
             ReportResponse(context, result);

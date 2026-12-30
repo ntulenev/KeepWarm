@@ -57,7 +57,7 @@ public sealed record RunQuery(
     public HistoryFilter Filter(DateTimeOffset now, string? window = null, Guid? runId = null)
     {
         var until = To?.ToUniversalTime() ?? now;
-        var period = runId != null ? new Period(DateTimeOffset.UnixEpoch, now, TimeSpan.FromDays(1))
+        var period = runId != null ? Period.Lookup(now)
             : From != null ? Period.Custom(From.Value, until) : Period.Select(window, until);
         DateTimeOffset? before = null;
         RunId? tie = null;

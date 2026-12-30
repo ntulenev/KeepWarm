@@ -25,31 +25,36 @@ public sealed class DispatchTests
         var preview = schedules.Preview([job.Id], null);
         Assert.Equal(clock.Now.AddSeconds(600), Assert.Single(preview.Starts));
         Assert.False(Assert.Single(schedules.Read().Jobs).Job.Spec.Enabled);
-        var resume = new Change(new("resume"), job.Id, job.Revision, null,
-            new("agent:operator"), new(new string('F', 64)),
-            null, null, null, AuditActor.System);
+        Change Existing(string action, int revision = 1, JobId? target = null)
+        {
+            return new(new(action), target ?? job.Id, new(revision), null,
+                new("agent:operator"), new(new string('F', 64)), null, null, null, AuditActor.System);
+        }
+
+        var resume = Existing("resume");
         async Task RejectAsync(Change change, string code)
         {
             var error = await Assert.ThrowsAsync<RejectedException>(() =>
                 schedules.ExecuteAsync(change, CancellationToken.None));
-            Assert.Equal(code, error.Code);
+            Assert.Equal(code, error.Code.Value);
         }
 
-        await RejectAsync(resume with { Action = new("pause") }, "conflict");
-        await RejectAsync(resume with { Id = new JobId(Guid.NewGuid()) }, "missing");
-        await RejectAsync(resume with { Action = new("create"), Draft = draft, Id = null, Expected = null }, "limit");
+        await RejectAsync(Existing("pause"), "conflict");
+        await RejectAsync(Existing("resume", target: new(Guid.NewGuid())), "missing");
+        await RejectAsync(new(new("create"), null, null, draft, resume.Actor, resume.Fingerprint,
+            null, null, null, AuditActor.System), "limit");
         _ = await Assert.ThrowsAsync<RejectedException>(() =>
             schedules.ImportAsync([draft], AuditActor.System, CancellationToken.None));
         _ = await Assert.ThrowsAsync<RejectedException>(() =>
             schedules.ImportAsync([], AuditActor.System, CancellationToken.None));
         _ = await schedules.ExecuteAsync(resume, CancellationToken.None);
         await RejectAsync(resume, "stale");
-        var enabled = resume with { Expected = new Revision(2) };
+        var enabled = Existing("resume", 2);
         await RejectAsync(enabled, "conflict");
-        await RejectAsync(enabled with { Action = new("remove") }, "pause_and_wait");
+        await RejectAsync(Existing("remove", 2), "pause_and_wait");
         Assert.NotNull(registry.Dispatch(job.Id));
-        _ = await schedules.ExecuteAsync(enabled with { Action = new("pause") }, CancellationToken.None);
-        await RejectAsync(enabled with { Action = new("remove"), Expected = new Revision(3) }, "pause_and_wait");
+        _ = await schedules.ExecuteAsync(Existing("pause", 2), CancellationToken.None);
+        await RejectAsync(Existing("remove", 3), "pause_and_wait");
     }
 
     [Theory]

@@ -27,6 +27,30 @@ namespace KeepWarm.Models;
 public sealed record ScheduleEvidence(RunId Id, DateTimeOffset Due, RunOutcome Outcome,
     EvidenceReason? Reason, DateTimeOffset? Attempt, DateTimeOffset? Success, int Missed)
 {
+    private static int Nonnegative(int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        return count;
+    }
+
+    /// <summary>
+    /// Count of consecutive missed slots.
+    /// </summary>
+    public int Missed
+    {
+        get;
+        init => field = Nonnegative(value);
+    } = Nonnegative(Missed);
+
+    /// <summary>
+    /// Status recorded for the slot.
+    /// </summary>
+    public RunOutcome Outcome
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(value));
+    } = Outcome ?? throw new ArgumentNullException(nameof(Outcome));
+
     /// <summary>
     /// Revision owning the last observed slot.
     /// </summary>

@@ -14,8 +14,13 @@ public sealed record ConfirmationToken
     public ConfirmationToken(string? value)
     {
         Value = value is { Length: SIZE } && value.All(Uri.IsHexDigit)
-            ? value : throw new RejectedException("invalid_confirmation");
+            ? value : throw new RejectedException(RejectionCode.InvalidConfirmation);
     }
+
+    /// <summary>
+    /// Reveals the one-time token to the requesting transport.
+    /// </summary>
+    public string Reveal() => Value;
 
     /// <inheritdoc/>
     public override string ToString() => "[redacted]";

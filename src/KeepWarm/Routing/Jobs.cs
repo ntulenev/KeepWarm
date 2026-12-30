@@ -30,21 +30,21 @@ internal static class Jobs
         });
         _ = app.MapGet("/api/changes", async (long? before, ISchedules service,
             CancellationToken token) => Results.Ok(View.Changes(await service.ChangesAsync(before is { } cursor ? new(cursor) : null, token))));
-        _ = app.MapGet("/api/dashboard", async (ISchedules service, IHistory history,
+        _ = app.MapGet("/api/dashboard", async (ISchedules service, IHistoryReader history,
             [AsParameters] RunQuery query, string? window, bool? comparable, CancellationToken token) =>
-            Results.Ok(await SummaryAsync(service.Read(), history, query, window, token,
+            Results.Ok(await ReportResponses.SummaryAsync(service.Read(), history, query, window, token,
                 comparable: comparable == true)));
-        _ = app.MapGet("/api/incidents", async (ISchedules service, IHistory history,
+        _ = app.MapGet("/api/incidents", async (ISchedules service, IHistoryReader history,
             Guid? jobId, string? portal, DateTimeOffset? from, DateTimeOffset? to,
             string? window, CancellationToken token) =>
-            Results.Ok(await TimelineAsync(service.Read(), history,
+            Results.Ok(await ReportResponses.TimelineAsync(service.Read(), history,
                 new(jobId, from, to, null, null, null, null, portal), window, token)));
-        _ = app.MapGet("/api/warming", async (ISchedules service, IHistory history,
+        _ = app.MapGet("/api/warming", async (ISchedules service, IHistoryReader history,
             Guid? jobId, string? portal, DateTimeOffset? from, DateTimeOffset? to,
             string? window, CancellationToken token) =>
-            Results.Ok(await SummaryAsync(service.Read(), history,
+            Results.Ok(await ReportResponses.SummaryAsync(service.Read(), history,
                 new(jobId, from, to, null, null, null, null, portal), window, token, warmingOnly: true)));
-        _ = app.MapGet("/api/catalogue", async (ISchedules service, IHistory history,
+        _ = app.MapGet("/api/catalogue", async (ISchedules service, IHistoryReader history,
             [AsParameters] RunQuery query, string? window, CancellationToken token) =>
         {
             var snapshot = service.Read();
@@ -53,7 +53,7 @@ internal static class Jobs
             var activity = await history.ActivityAsync(filter, ids, token);
             return Results.Ok(View.Catalogue(snapshot, filter, activity, history.Status));
         });
-        _ = app.MapGet("/api/portals", async (ISchedules service, IHistory history,
+        _ = app.MapGet("/api/portals", async (ISchedules service, IHistoryReader history,
             [AsParameters] RunQuery query, string? window, CancellationToken token) =>
         {
             var filter = query.Filter(service.Read().Now, window);
@@ -69,7 +69,7 @@ internal static class Jobs
                 p.Value.P95
             }));
         });
-        _ = app.MapGet("/api/runs.csv", (ISchedules service, IHistory history,
+        _ = app.MapGet("/api/runs.csv", (ISchedules service, IHistoryReader history,
             [AsParameters] RunQuery query, string? window, CancellationToken token) =>
         {
             var now = service.Read().Now;
@@ -97,7 +97,7 @@ internal static class Jobs
                 }
             }, "text/csv; charset=utf-8", "keepwarm-history.csv");
         });
-        _ = app.MapGet("/api/runs", async (ISchedules service, IHistory history,
+        _ = app.MapGet("/api/runs", async (ISchedules service, IHistoryReader history,
             [AsParameters] RunQuery query, string? window, bool? includeSummary, CancellationToken token) =>
         {
             var snapshot = service.Read();
@@ -112,7 +112,7 @@ internal static class Jobs
             return Results.Ok(RunQuery.Page(snapshot, filter, await history.PageAsync(filter, token)));
         });
         _ = app.MapGet("/api/runs/{id:guid}", async (Guid id, ISchedules service,
-            IHistory history, CancellationToken token) =>
+            IHistoryReader history, CancellationToken token) =>
         {
             var snapshot = service.Read();
             var filter = new RunQuery(null, null, null, null, null, null, null)
@@ -121,7 +121,7 @@ internal static class Jobs
                 ?? snapshot.Runs.FirstOrDefault(r => r.Id.Value == id &&
                     r.Time >= history.Status.Policy.Cutoff(snapshot.Now))
                 ?? (await history.PageAsync(filter, token)).FirstOrDefault()
-                ?? throw new RejectedException("missing");
+                ?? throw new RejectedException(RejectionCode.Missing);
             return Results.Ok(View.Event(run, !snapshot.Jobs.Any(j => j.Job.Id == run.JobId)));
         });
         _ = app.MapGet("/api/settings/alerts", async (IPortalSettings settings, IChannelDiagnostics delivery,
@@ -212,7 +212,7 @@ internal static class Jobs
         _ = app.MapGet("/api/jobs/{id:guid}", (Guid id, HttpContext http, ISchedules service) =>
         {
             var job = service.Read().Jobs.FirstOrDefault(j => j.Job.Id.Value == id)
-                ?? throw new RejectedException("missing");
+                ?? throw new RejectedException(RejectionCode.Missing);
             http.Response.Headers.ETag = $"\"{job.Job.Revision.Value}\"";
             return Results.Ok(View.Edit(job));
         });
@@ -230,106 +230,6 @@ internal static class Jobs
         _ = app.MapPost("/api/jobs/{id:guid}/resume",
             (Guid id, HttpContext http, ISchedules service) =>
                 ApplyAsync(http, service, "resume", id, null));
-    }
-
-    /// <summary>
-    /// Reads a consistent dashboard for both transports.
-    /// </summary>
-    /// <param name="snapshot">
-    /// Current jobs.
-    /// </param>
-    /// <param name="history">
-    /// Retained observations.
-    /// </param>
-    /// <param name="query">
-    /// Requested filters.
-    /// </param>
-    /// <param name="window">
-    /// Optional preset.
-    /// </param>
-    /// <param name="token">
-    /// Request cancellation.
-    /// </param>
-    /// <param name="warmingOnly">
-    /// Return only scheduled health and counts for readers and agents.
-    /// </param>
-    /// <param name="comparable">
-    /// Limit a job detail report to revisions with identical health criteria.
-    /// </param>
-    /// <returns>
-    /// Aggregates and recent results.
-    /// </returns>
-    internal static async Task<object> SummaryAsync(Snapshot snapshot, IHistory history,
-        RunQuery query, string? window, CancellationToken token, bool warmingOnly = false,
-        bool comparable = false)
-    {
-        var filter = query.Filter(snapshot.Now, window);
-        var ids = filter.VisibleJobs(snapshot).Select(j => j.Job.Id).ToArray();
-        if (comparable)
-        {
-            if (filter.Job == null || ids.Length != 1)
-            {
-                throw new InvalidFieldException("jobId", "Choose a current job.");
-            }
-
-            filter = filter with { MinRevision = filter.VisibleJobs(snapshot).Single().Job.HealthSince };
-        }
-
-        var report = await history.ReportAsync(filter, ids, token);
-        return warmingOnly
-            ? View.Warming(snapshot, filter, report.Activity, history.Status, report.Summary.Schedule)
-            : View.Dashboard(snapshot, filter, report, history.Status);
-    }
-
-    /// <summary>
-    /// Shares the same bounded, redacted timeline between REST and MCP.
-    /// </summary>
-    /// <param name="snapshot">
-    /// Current schedules.
-    /// </param>
-    /// <param name="history">
-    /// Retained event queries.
-    /// </param>
-    /// <param name="query">
-    /// Optional range, job and portal.
-    /// </param>
-    /// <param name="window">
-    /// Optional time preset, defaulting to seven days.
-    /// </param>
-    /// <param name="token">
-    /// Request cancellation.
-    /// </param>
-    internal static async Task<object> TimelineAsync(Snapshot snapshot, IHistory history,
-        RunQuery query, string? window, CancellationToken token)
-    {
-        var filter = query.Filter(snapshot.Now, window ?? "7d");
-        var report = await history.TimelineAsync(filter, token);
-        var completeness = history.Status.Coverage(snapshot.Now, filter.Period.From);
-        return new
-        {
-            filter.Period.From,
-            filter.Period.To,
-            completeness = CoverageResponse.From(completeness),
-            completeness.Partial,
-            report.Opened,
-            report.Recovered,
-            report.Total,
-            truncated = report.Total > report.Items.Length,
-            items = report.Items.Select(item => new
-            {
-                key = item.Key.Value,
-                item.Time,
-                kind = item.Kind.Value,
-                jobId = item.JobId?.Value,
-                name = item.Name?.Value,
-                portal = item.Portal?.Value,
-                state = item.State.Value,
-                opening = item.Opening?.Value,
-                failure = item.Failure?.Value,
-                recovery = item.Recovery?.Value,
-                channels = item.Channels.Select(ChannelResponse.From)
-            })
-        };
     }
 
     private static async Task<IResult> ApplyAsync(HttpContext http, ISchedules service,

@@ -57,7 +57,7 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
             var window = plan.Resolve(portal, snapshot.Now);
             if (window != null && !snapshot.Jobs.Any(j => j.Job.Spec.Portal == portal))
             {
-                throw new RejectedException("missing");
+                throw new RejectedException(RejectionCode.Missing);
             }
 
             await _store.WindowAsync(portal, window, actor, token);
@@ -80,7 +80,7 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
         if (!Configured && (preferences.Enabled || preferences.Daily == true ||
             preferences.Weekly == true || preferences.Missed == true))
         {
-            throw new RejectedException("webhook_missing");
+            throw new RejectedException(RejectionCode.WebhookMissing);
         }
 
         return _store.AlertsAsync(preferences, actor, token);

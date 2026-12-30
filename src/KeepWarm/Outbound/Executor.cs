@@ -1,5 +1,4 @@
 using System.Net.Sockets;
-using System.Text.Json;
 
 using KeepWarm.Abstractions.Ports;
 using KeepWarm.Models;
@@ -101,31 +100,12 @@ internal sealed class Executor : IExecutor
             using var response = await client.SendAsync(request,
                 HttpCompletionOption.ResponseHeadersRead, deadline);
             code = (int)response.StatusCode;
-            using var body = await response.Content.ReadAsStreamAsync(deadline);
-            const int chunk = 16 * 1024;
-            using var capture = checks.Contains != null || checks.JsonPath != null ? new MemoryStream() : null;
-            var buffer = new byte[chunk];
-            long total = 0;
-            while (await body.ReadAsync(buffer, deadline) is var read && read > 0)
+            if (!ResponseStatus.IsValid(code.Value))
             {
-                total += read;
-                if (total <= _cap)
-                {
-                    capture?.Write(buffer, 0, read);
-                    continue;
-                }
+                return (null, RunError.TRANSPORT);
+            }
 
-                failure = RunError.OVERSIZE;
-                break;
-            }
-            if (checks.ExpectedCode is { } expected ? code != expected : !response.IsSuccessStatusCode)
-            {
-                failure ??= RunError.HTTP;
-            }
-            else if (failure == null && capture != null && !Matches(capture, checks))
-            {
-                failure = RunError.CONTENT;
-            }
+            failure = await ResponseInspector.InspectAsync(response, checks, _cap, deadline);
         }
         catch (OperationCanceledException) { throw; }
         catch (HttpRequestException ex)
@@ -152,47 +132,6 @@ internal sealed class Executor : IExecutor
             failure = RunError.TRANSPORT;
         }
         return (code, failure);
-    }
-
-    private static bool Matches(MemoryStream stream, ResponseChecks checks)
-    {
-        var data = stream.GetBuffer().AsMemory(0, checked((int)stream.Length));
-        if (checks.Contains != null && !System.Text.Encoding.UTF8.GetString(data.Span)
-            .Contains(checks.Contains, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (checks.JsonPath == null)
-        {
-            return true;
-        }
-
-        try
-        {
-            using var document = JsonDocument.Parse(data);
-            var value = document.RootElement;
-            foreach (var part in checks.JsonPath.Split('.'))
-            {
-                if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty(part, out value))
-                {
-                    return false;
-                }
-            }
-
-            return value.ValueKind switch
-            {
-                JsonValueKind.String => value.GetString() == checks.JsonValue,
-                JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null
-                    => value.GetRawText() == checks.JsonValue,
-                JsonValueKind.Undefined or JsonValueKind.Object or JsonValueKind.Array => false,
-                _ => false
-            };
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
     }
 
     /// <summary>

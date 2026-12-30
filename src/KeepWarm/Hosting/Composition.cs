@@ -68,6 +68,9 @@ internal static class Composition
         _ = services.AddOptions<MessagingOptions>().BindConfiguration("Messaging")
             .Validate(x => x.Valid(), "Check Telegram and SMTP channel configuration.").ValidateOnStart();
         _ = services.AddSingleton<IReceipts>(sp => sp.GetRequiredService<IPortalBackend>());
+        _ = services.AddSingleton<IChannelSender, WebhookSender>();
+        _ = services.AddSingleton<IChannelSender, TelegramSender>();
+        _ = services.AddSingleton<IChannelSender, SmtpSender>();
         _ = services.AddSingleton<IDelivery, Delivery>();
         _ = services.AddSingleton<IChannelDiagnostics>(sp => sp.GetRequiredService<IDelivery>());
         _ = services.AddSingleton(sp =>
@@ -95,6 +98,7 @@ internal static class Composition
         _ = services.AddSingleton<IArchive, Archive>();
         _ = services.AddSingleton<IHistoryBackend, History>();
         _ = services.AddSingleton<IHistory>(sp => sp.GetRequiredService<IHistoryBackend>());
+        _ = services.AddSingleton<IHistoryReader>(sp => sp.GetRequiredService<IHistoryBackend>());
         _ = services.AddSingleton<IMetricPipeline>(sp => sp.GetRequiredService<IHistoryBackend>());
         _ = services.AddHostedService<MetricWriter>();
         _ = services.AddHostedService<HistoryCleanup>();
@@ -171,14 +175,14 @@ internal static class Composition
             }
             catch (RejectedException error)
             {
-                var status = error.Code switch
+                var status = error.Code.Value switch
                 {
                     "revision_required" => StatusCodes.Status428PreconditionRequired,
                     "stale" => StatusCodes.Status412PreconditionFailed,
                     "missing" => StatusCodes.Status404NotFound,
                     _ => StatusCodes.Status409Conflict
                 };
-                await Errors.Problem(http, status, error.Code,
+                await Errors.Problem(http, status, error.Code.Value,
                     "Job or run unavailable. Check its state and revision.")
                     .ExecuteAsync(http);
             }

@@ -22,5 +22,8 @@ public sealed record JobName
     /// </summary>
     public string Value { get; }
 
-    private const int LIMIT = 100;
+    /// <summary>
+    /// Maximum length of a stored name and its exact confirmation.
+    /// </summary>
+    internal const int LIMIT = 100;
 }

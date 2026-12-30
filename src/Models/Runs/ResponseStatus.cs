@@ -13,9 +13,17 @@ public sealed record ResponseStatus
     /// </param>
     public ResponseStatus(int value)
     {
-        Value = value is >= MINIMUM and <= MAXIMUM ? value :
+        Value = IsValid(value) ? value :
             throw new InvalidFieldException("code", "Enter an HTTP status from 100 to 599.");
     }
+
+    /// <summary>
+    /// Checks the status range before recording an external response.
+    /// </summary>
+    /// <param name="value">
+    /// HTTP status received from the transport.
+    /// </param>
+    public static bool IsValid(int value) => value is >= MINIMUM and <= MAXIMUM;
 
     /// <summary>
     /// Validated status.

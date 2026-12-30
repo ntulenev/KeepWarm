@@ -43,6 +43,62 @@ public sealed class ContractTests
     }
 
     [Fact]
+    public void FollowStoredValuesThroughEveryApplicationAndRepositoryContract()
+    {
+        var seen = new HashSet<Type>();
+        var contracts = typeof(IAccess).Assembly.GetTypes().Where(t => t.IsInterface);
+        foreach (var method in contracts.SelectMany(t => t.GetMethods()))
+        {
+            Visit(method.ReturnType);
+            foreach (var parameter in method.GetParameters())
+            {
+                Visit(parameter.ParameterType);
+            }
+        }
+
+        Assert.Contains(typeof(Run), seen);
+        Assert.Contains(typeof(ChannelResult), seen);
+        Assert.Contains(typeof(ScheduleEvidence), seen);
+
+        void Visit(Type type)
+        {
+            if (!seen.Add(type))
+            {
+                return;
+            }
+
+            if (type.GetElementType() is { } element)
+            {
+                Visit(element);
+            }
+
+            foreach (var argument in type.GetGenericArguments())
+            {
+                Visit(argument);
+            }
+
+            if (type.Assembly != typeof(JobName).Assembly)
+            {
+                return;
+            }
+
+            foreach (var property in type.GetProperties().Where(p => p.GetMethod?.IsStatic == false))
+            {
+                var value = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+                if (property.Name is "Login" or "Password" or "Name" or "Description" or "Portal" or
+                    "JobId" or "Revision" or "Error" or "Skip" or "Trigger" or "Method" or "Url" or
+                    "Timeout" or "Outcome" or "Reason" or "Channel" or "Code" or "ExpectedCode")
+                {
+                    Assert.True(value.Assembly == typeof(JobName).Assembly,
+                        $"{type.Name}.{property.Name} lost its domain type and exposes {value.Name}");
+                }
+
+                Visit(value);
+            }
+        }
+    }
+
+    [Fact]
     public void AccountNamesAreValidatedBeforeLookupAndAtStartup()
     {
         var atLimit = new string('a', 100);

@@ -66,6 +66,30 @@ public sealed record Run(
     PortalName Portal = default)
 {
     /// <summary>
+    /// Only a committed job revision can appear in history.
+    /// </summary>
+    public Revision Revision { get; } = Revision.Value > 0 ? Revision :
+        throw new InvalidFieldException("revision", "Use a committed revision.");
+
+    /// <summary>
+    /// The event must have an identity before being retained.
+    /// </summary>
+    public RunId Id
+    {
+        get;
+        init => field = RequireId(value);
+    } = RequireId(Id);
+
+    /// <summary>
+    /// The job identity remains available after removal.
+    /// </summary>
+    public JobId JobId { get; } = JobId.Value != Guid.Empty ? JobId :
+        throw new InvalidFieldException("jobId", "Choose a valid job.");
+
+    private static RunId RequireId(RunId id) => id.Value != Guid.Empty ? id :
+        throw new InvalidFieldException("runId", "Choose a valid event.");
+
+    /// <summary>
     /// Job name at dispatch.
     /// </summary>
     public JobName Name

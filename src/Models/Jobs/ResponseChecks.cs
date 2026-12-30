@@ -29,7 +29,8 @@ public sealed record ResponseChecks
     public ResponseChecks(int? expectedCode = null, string? contains = null, string? jsonPath = null,
         string? jsonValue = null, int? slowMs = null, int retries = 0)
     {
-        if (expectedCode is < MIN_CODE or > MAX_CODE || slowMs is < 1 or > MAX_MS ||
+        if ((expectedCode.HasValue && !ResponseStatus.IsValid(expectedCode.Value)) ||
+            slowMs is < 1 or > MAX_MS ||
             retries is < 0 or > MAX_RETRIES)
         {
             throw new InvalidFieldException("checks", "Check status, response time and retry limits.");
@@ -43,7 +44,7 @@ public sealed record ResponseChecks
             throw new InvalidFieldException("checks", "Enter short text or a complete JSON path and value.");
         }
 
-        ExpectedCode = expectedCode;
+        ExpectedCode = expectedCode is { } status ? new(status) : null;
         Contains = contains;
         JsonPath = jsonPath;
         JsonValue = jsonValue;
@@ -54,7 +55,7 @@ public sealed record ResponseChecks
     /// <summary>
     /// Exact accepted status or the standard 2xx range.
     /// </summary>
-    public int? ExpectedCode { get; }
+    public ResponseStatus? ExpectedCode { get; }
 
     /// <summary>
     /// Literal text required in a UTF-8 response.
@@ -81,8 +82,6 @@ public sealed record ResponseChecks
     /// </summary>
     public int Retries { get; }
 
-    private const int MIN_CODE = 100;
-    private const int MAX_CODE = 599;
     private const int MAX_MS = 120000;
     /// <summary>
     /// Maximum additional attempts per scheduled slot.

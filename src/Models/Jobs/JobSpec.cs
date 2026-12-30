@@ -42,6 +42,51 @@ public sealed record JobSpec(
     ResponseChecks? Checks = null)
 {
     /// <summary>
+    /// Validated schedule name.
+    /// </summary>
+    public JobName Name
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(value));
+    } = Name ?? throw new ArgumentNullException(nameof(Name));
+
+    /// <summary>
+    /// Reason for keeping the application warm.
+    /// </summary>
+    public Purpose Description
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(value));
+    } = Description ?? throw new ArgumentNullException(nameof(Description));
+
+    /// <summary>
+    /// Approved HTTP destination.
+    /// </summary>
+    public RequestTarget Target
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(value));
+    } = Target ?? throw new ArgumentNullException(nameof(Target));
+
+    /// <summary>
+    /// Delay between scheduled calls.
+    /// </summary>
+    public ScheduleInterval Interval
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(value));
+    } = Interval ?? throw new ArgumentNullException(nameof(Interval));
+
+    /// <summary>
+    /// Time allowed for a request.
+    /// </summary>
+    public RequestTimeout Timeout
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(value));
+    } = Timeout ?? throw new ArgumentNullException(nameof(Timeout));
+
+    /// <summary>
     /// Immutable HTTP request validated together with its retry policy.
     /// </summary>
     public Payload Payload { get; } = Payload
