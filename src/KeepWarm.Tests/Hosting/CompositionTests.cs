@@ -31,8 +31,8 @@ public sealed class CompositionTests
         Assert.Same(registry, services.GetRequiredService<IPortalRegistry>());
         Assert.Same(registry, services.GetRequiredService<IHistoryBuffer>());
         Assert.Same(registry, services.GetRequiredService<IRegistryView>());
-        Assert.Same(registry, services.GetRequiredService<IPendingMetrics>());
-        _ = Assert.Single(services.GetServices<IHistoryDrain>());
+        Assert.Empty(services.GetServices<IPendingMetrics>());
+        _ = Assert.Single(typeof(History).GetConstructors());
         var scheduler = Assert.Single(services.GetServices<IScheduler>());
         Assert.Same(scheduler, services.GetRequiredService<IScheduler>());
         var commands = Assert.Single(services.GetServices<ISchedules>());
@@ -49,6 +49,55 @@ public sealed class CompositionTests
             second.ServiceProvider.GetRequiredService<IDatabasePool>());
         Assert.NotSame(first.ServiceProvider.GetRequiredService<IExecutor>(),
             second.ServiceProvider.GetRequiredService<IExecutor>());
+    }
+
+    [Fact]
+    public void HistoryValidatesDependenciesBeforeCreatingItsWriter()
+    {
+        var clock = new Clock();
+        var registry = new Registry(clock, Options.Create(new Limits()));
+        var archive = new TestArchive(registry);
+        _ = Assert.Throws<ArgumentNullException>("registry",
+            () => new History(null!, archive, clock));
+        _ = Assert.Throws<ArgumentNullException>("archive",
+            () => new History(registry, null!, clock));
+        _ = Assert.Throws<ArgumentNullException>("clock",
+            () => new History(registry, archive, null!));
+    }
+
+    [Fact]
+    public async Task HistoryPipelineWritesFromTheSameBufferAsReportsAsync()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration["Database:ConnectionString"] = "Host=unused";
+        Composition.Register(builder);
+        _ = builder.Services.AddSingleton<ITestArchive, TestArchive>();
+        _ = builder.Services.AddSingleton<IArchive>(sp =>
+            sp.GetRequiredService<ITestArchive>());
+        await using var app = builder.Build();
+        var services = app.Services;
+        var pipeline = services.GetRequiredService<IMetricPipeline>();
+        var reader = services.GetRequiredService<IHistoryReader>();
+        var schedules = services.GetRequiredService<IScheduleRegistry>();
+        var workers = services.GetRequiredService<IWorkerDispatch>();
+        var archive = services.GetRequiredService<ITestArchive>();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await pipeline.InitializeAsync(deadline.Token);
+
+        var job = new Definition(new(Guid.NewGuid()), new(1),
+            new(new("Fixture"), new("Test schedule"), new("https://example.test/"),
+                new(600), new(10), true, new("GET", null, null)));
+        schedules.Publish(job.Id, job);
+        Assert.NotNull(schedules.Dispatch(job.Id));
+        var attempt = await workers.TakeAsync(deadline.Token);
+        workers.Finish(attempt, new(200, null, 2));
+        Assert.Equal(1, reader.Status.Pending);
+
+        var writing = pipeline.DrainAsync(deadline.Token);
+        await deadline.CancelAsync();
+        await writing;
+        Assert.Equal(attempt.Id, Assert.Single(archive.Writes));
+        Assert.Equal(0, reader.Status.Pending);
     }
 
     [Fact]

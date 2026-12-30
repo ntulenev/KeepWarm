@@ -5,7 +5,7 @@ namespace KeepWarm.Logic;
 /// <summary>
 /// Owns the single consumer, its write checkpoint and retry state.
 /// </summary>
-public interface IHistoryDrain
+internal interface IHistoryDrain
 {
     /// <summary>
     /// Restores loss evidence before the first write.

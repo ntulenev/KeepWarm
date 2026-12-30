@@ -198,7 +198,16 @@ the bounded writer channel and loss checkpoints. The portal calendar owns mainte
 These components live inside one registry and have no independent lifetime. Only the narrow
 ports used by the scheduler, workers, history, dashboard and portal settings enter host DI.
 
-The history drain owns batching, retries, shutdown flushing and recovery. History coordinates
-retention, cleanup and reporting. Runs retain a redacted request snapshot. The flat draft
+The host exposes one history service through `IHistory`, `IHistoryReader` and
+`IMetricPipeline`. Workers request the pipeline. Each `History` instance creates its own
+internal drain using the same buffer, archive and clock as its reports. The drain owns
+batching, retries, shutdown flushing and recovery. This keeps the queue consumer and
+its recovery checkpoints together.
+
+Shared application and infrastructure contracts belong in `Abstractions`. Keep interfaces
+used only by a component and its collaborators internal to their project. Check which
+layer calls the operations before exposing a new contract through host DI.
+
+Runs retain a redacted request snapshot. The flat draft
 is the wire contract shared by REST, imports and agent tools. Parsing splits it into a job
 definition, request payload and response policy before it reaches scheduling.

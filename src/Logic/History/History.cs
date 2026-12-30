@@ -23,7 +23,10 @@ public sealed class History : IHistoryBackend, IDisposable
     /// Shared server clock.
     /// </param>
     public History(IHistoryBuffer registry, IArchive archive, TimeProvider clock)
-        : this(registry, archive, clock, new HistoryDrain(registry, archive, clock))
+        : this(registry ?? throw new ArgumentNullException(nameof(registry)),
+            archive ?? throw new ArgumentNullException(nameof(archive)),
+            clock ?? throw new ArgumentNullException(nameof(clock)),
+            new HistoryDrain(registry, archive, clock))
     {
     }
 
@@ -42,7 +45,8 @@ public sealed class History : IHistoryBackend, IDisposable
     /// <param name="drain">
     /// Batch persistence and recovery.
     /// </param>
-    public History(IHistoryBuffer registry, IArchive archive, TimeProvider clock, IHistoryDrain drain)
+    internal History(IHistoryBuffer registry, IArchive archive, TimeProvider clock,
+        IHistoryDrain drain)
     {
         _drain = drain;
         _registry = registry;
