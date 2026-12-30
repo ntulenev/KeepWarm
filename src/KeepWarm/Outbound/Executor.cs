@@ -41,16 +41,14 @@ internal sealed class Executor : IExecutor
         using var timer = new CancellationTokenSource(TimeSpan.FromSeconds(spec.Timeout.Seconds), _clock);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(token, timer.Token);
         var retries = 0;
-        int? code = null;
-        string? failure;
+        ResponseStatus? code = null;
+        RunError? failure;
         try
         {
             while (true)
             {
                 (code, failure) = await OnceAsync(attempt, cts.Token, token);
-                if (spec.Payload.Method.Value != "GET" || retries >= checks.Retries ||
-                    !(failure is RunError.CONNECTION or RunError.DNS ||
-                      (failure == RunError.HTTP && Transient(code))))
+                if (!checks.CanRetry(spec.Payload.Method, retries, code, failure))
                 {
                     break;
                 }
@@ -61,30 +59,21 @@ internal sealed class Executor : IExecutor
         }
         catch (OperationCanceledException)
         {
-            failure = token.IsCancellationRequested
-                ? RunError.CANCELLED : RunError.TIMEOUT;
+            failure = new(token.IsCancellationRequested
+                ? RunError.CANCELLED : RunError.TIMEOUT);
         }
 
         var elapsed = (long)_clock.GetElapsedTime(start).TotalMilliseconds;
-        if (failure == null && elapsed > checks.SlowMs)
-        {
-            failure = RunError.SLOW;
-        }
-
-        return new(code, failure, elapsed, retries);
+        return checks.Complete(code, failure, elapsed, retries);
     }
 
-    private static bool Transient(int? code) => code is
-        StatusCodes.Status408RequestTimeout or StatusCodes.Status502BadGateway or
-        StatusCodes.Status503ServiceUnavailable or StatusCodes.Status504GatewayTimeout;
-
-    private async Task<(int? Code, string? Failure)> OnceAsync(Attempt attempt,
+    private async Task<(ResponseStatus? Code, RunError? Failure)> OnceAsync(Attempt attempt,
         CancellationToken deadline, CancellationToken stoppingToken)
     {
         var spec = attempt.Job.Spec;
         var checks = spec.Checks;
-        int? code = null;
-        string? failure = null;
+        ResponseStatus? code = null;
+        string failure;
         try
         {
             using var client = _clients.CreateClient(CLIENT);
@@ -100,13 +89,12 @@ internal sealed class Executor : IExecutor
             request.Headers.Add("X-KeepWarm-Run", attempt.Id.Value.ToString());
             using var response = await client.SendAsync(request,
                 HttpCompletionOption.ResponseHeadersRead, deadline);
-            code = (int)response.StatusCode;
-            if (!ResponseStatus.IsValid(code.Value))
+            if (!ResponseStatus.IsValid((int)response.StatusCode))
             {
-                return (null, RunError.TRANSPORT);
+                return (null, new(RunError.TRANSPORT));
             }
-
-            failure = await ResponseInspector.InspectAsync(response, checks, _cap, deadline);
+            code = new((int)response.StatusCode);
+            return (code, await ResponseInspector.InspectAsync(response, code, checks, _cap, deadline));
         }
         catch (OperationCanceledException)
         {
@@ -136,7 +124,7 @@ internal sealed class Executor : IExecutor
         {
             failure = RunError.TRANSPORT;
         }
-        return (code, failure);
+        return (code, new(failure));
     }
 
     /// <summary>

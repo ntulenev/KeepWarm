@@ -82,6 +82,91 @@ public sealed record ResponseChecks
     /// </summary>
     public int Retries { get; }
 
+    /// <summary>
+    /// Classifies a bounded response, including explicitly expected error codes.
+    /// </summary>
+    /// <param name="status">
+    /// Received HTTP status.
+    /// </param>
+    /// <param name="oversized">
+    /// Whether the response exceeded the read limit.
+    /// </param>
+    /// <param name="matches">
+    /// Whether all configured content checks passed.
+    /// </param>
+    public RunError? Evaluate(ResponseStatus status, bool oversized, bool matches)
+    {
+        ArgumentNullException.ThrowIfNull(status);
+        if (oversized)
+        {
+            return new(RunError.OVERSIZE);
+        }
+        var accepted = ExpectedCode != null ? ExpectedCode == status :
+            status.Value is >= SUCCESS_START and < REDIRECT_START;
+        if (!accepted)
+        {
+            return new(RunError.HTTP);
+        }
+        return matches ? null : new(RunError.CONTENT);
+    }
+
+    /// <summary>
+    /// Permits bounded retries of transient failures for safe requests.
+    /// </summary>
+    /// <param name="method">
+    /// Verb used for this attempt.
+    /// </param>
+    /// <param name="retries">
+    /// Additional attempts already made.
+    /// </param>
+    /// <param name="status">
+    /// Status received on this attempt, if available.
+    /// </param>
+    /// <param name="error">
+    /// Failure for this attempt, if any.
+    /// </param>
+    public bool CanRetry(RequestVerb method, int retries, ResponseStatus? status,
+        RunError? error)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        ArgumentOutOfRangeException.ThrowIfNegative(retries);
+        return method.Value == "GET" && retries < Retries &&
+            (error?.Value is RunError.CONNECTION or RunError.DNS ||
+            (error?.Value == RunError.HTTP && status?.Value is
+                REQUEST_TIMEOUT or BAD_GATEWAY or UNAVAILABLE or GATEWAY_TIMEOUT));
+    }
+
+    /// <summary>
+    /// Applies the latency limit only to otherwise successful exchanges.
+    /// </summary>
+    /// <param name="status">
+    /// Last HTTP status received.
+    /// </param>
+    /// <param name="error">
+    /// Transport or response error, if any.
+    /// </param>
+    /// <param name="elapsedMs">
+    /// Elapsed time including retries.
+    /// </param>
+    /// <param name="retries">
+    /// Number of additional attempts.
+    /// </param>
+    public Result Complete(ResponseStatus? status, RunError? error, long elapsedMs,
+        int retries)
+    {
+        if (error == null && status != null && elapsedMs > SlowMs)
+        {
+            error = new(RunError.SLOW);
+        }
+        return new(status?.Value, error?.Value, elapsedMs, retries);
+    }
+
+    private const int SUCCESS_START = 200;
+    private const int REDIRECT_START = 300;
+    private const int REQUEST_TIMEOUT = 408;
+    private const int BAD_GATEWAY = 502;
+    private const int UNAVAILABLE = 503;
+    private const int GATEWAY_TIMEOUT = 504;
     private const int MAX_MS = 120000;
     /// <summary>
     /// Maximum additional attempts per scheduled slot.
