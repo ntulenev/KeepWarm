@@ -44,21 +44,24 @@ function percent(rate) {
 /** @param {Document} doc @param {import("./types").Warming} report
  * @param {(query:Record<string,string>)=>void} history */
 export function warmingPanel(doc, report, history) {
-    const {el,button} = elements(doc);
+    const {el,button,hint} = elements(doc);
     const section = el("section","","warming");
     const slots = report.slots;
     const strip = el("div","","slot-counts");
-    strip.append(el("strong","Scheduled checks"));
+    strip.append(el("strong","Scheduled checks"),hint("scheduled-help","scheduled checks",
+        "Ran counts attempts. Passed counts successful checks. Both include missed slots in the total. " +
+        "Manual runs and maintenance skips are excluded."));
     if (slots.eligible) {
         strip.append(el("span","Ran " + slots.attempted + "/" + slots.eligible + " · " + percent(slots.executionRate)),
             el("span","Passed " + slots.succeeded + "/" + slots.eligible + " · " + percent(slots.successRate)),
             el("span",slots.missed + " missed",slots.missed ? "warning" : ""));
-    } else strip.append(el("small","No eligible slots recorded"));
+    } else strip.append(el("small","No scheduled checks recorded in this range outside maintenance."));
     section.append(strip);
     const urgent = report.jobs.filter(j => j.attention).sort((a,b) =>
         b.missed - a.missed || (a.due || "").localeCompare(b.due || "") || a.name.localeCompare(b.name));
     const header = el("div","","attention-title");
-    header.append(el("h2","Needs attention · " + urgent.length));
+    header.append(el("h2","Needs attention · " + urgent.length),hint("attention-help","jobs needing attention",
+        "Current scheduled problems stay here when you change the chart range. A manual success cannot clear them."));
     for (const portal of report.portals) {
         if (portal.attention) header.append(el("small",portal.name + " · " + portal.attention));
     }

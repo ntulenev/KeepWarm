@@ -431,12 +431,25 @@ export function mount(doc, root, request, session, logout) {
             if (jobs.length) list.append(views.catalogue(jobs,arrivals,state.warming));
         }
         if (!list.childElementCount) {
-            const first = !readOnly && !state.jobs.length && section !== "history";
             const empty = el("div","","empty");
-            empty.append(el("h2",first ? "No scheduled jobs" : section === "history" ?
-                "No runs in this range" : "No matching jobs"),
-                button(first ? "Add your first job" : "Clear filters",
-                    () => first ? editor() : go(section),"link"));
+            const history = section === "history";
+            const filtered = ["portal","jobId","trigger","outcome","code","method","enabled","q"]
+                .some(key => params.get(key));
+            if (!history && !filtered && !state.jobs.length) {
+                empty.append(el("h2","No scheduled jobs"),el("p",readOnly ?
+                    "Jobs will appear here when an administrator adds them." :
+                    "Add an endpoint and choose how often KeepWarm should check it."));
+                if (!readOnly) empty.append(button("Add your first job",() => editor(),"link"));
+            } else if (filtered) {
+                empty.append(el("h2",history ? "No matching runs" : "No matching jobs"),
+                    el("p","Try a different filter or clear your selection."),
+                    button("Clear filters",() => go(section),"link"));
+            } else {
+                empty.append(el("h2","No runs in this range"),el("p",
+                    "Choose a wider time range or wait for the next check."));
+                if (range !== "7d" || params.has("from"))
+                    empty.append(button("Show last 7 days",() => go("history",{window:"7d"}),"link"));
+            }
             list.append(empty);
         }
         syncAvailability();
