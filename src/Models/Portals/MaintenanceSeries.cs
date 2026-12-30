@@ -58,11 +58,20 @@ public sealed record MaintenanceSeries
 
         Portal = portal;
         Revision = revision;
-        Zone = zone;
+        if (!TimeZoneInfo.TryFindSystemTimeZoneById(zone.Id, out var saved) ||
+            !(saved.HasIanaId || saved.Id == "UTC") || !saved.HasSameRules(zone))
+        {
+            throw new InvalidFieldException("zone", "Choose UTC or an IANA time zone.");
+        }
+        Zone = saved;
         Start = start;
         Duration = duration;
         Enabled = enabled;
         Announce = announce;
+        if (skipped is { } instant && On(Day(instant))?.Starts != instant)
+        {
+            throw new InvalidFieldException("skipped", "Choose an actual scheduled start.");
+        }
         Skipped = skipped?.ToUniversalTime();
     }
 

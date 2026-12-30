@@ -22,6 +22,10 @@ public sealed record Result
     /// </param>
     public Result(int? code, string? error, long durationMs, int retries = 0)
     {
+        if (code == null && error == null)
+        {
+            throw new InvalidFieldException("code", "A successful call needs an HTTP status.");
+        }
         Code = code is { } status ? new(status) : null;
         Error = error == null ? null : new(error);
         ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
