@@ -34,6 +34,49 @@ public sealed record Statistics(
     long? P95)
 {
     /// <summary>
+    /// Success count for the selected window.
+    /// </summary>
+    public int Success { get; } = Success >= 0 ? Success :
+        throw new ArgumentOutOfRangeException(nameof(Success));
+
+    /// <summary>
+    /// Failed count for the selected window.
+    /// </summary>
+    public int Failed { get; } = Failed >= 0 ? Failed :
+        throw new ArgumentOutOfRangeException(nameof(Failed));
+
+    /// <summary>
+    /// Skipped count for the selected window.
+    /// </summary>
+    public int Skipped { get; } = Skipped >= 0 ? Skipped :
+        throw new ArgumentOutOfRangeException(nameof(Skipped));
+
+    /// <summary>
+    /// Cancelled count for the selected window.
+    /// </summary>
+    public int Cancelled { get; } = Cancelled >= 0 ? Cancelled :
+        throw new ArgumentOutOfRangeException(nameof(Cancelled));
+
+    /// <summary>
+    /// Success percentage over completed exchanges.
+    /// </summary>
+    public double? Rate { get; } = Rate is null or (>= 0 and <= 100) ? Rate :
+        throw new ArgumentOutOfRangeException(nameof(Rate));
+
+    /// <summary>
+    /// Mean duration in milliseconds when measured.
+    /// </summary>
+    public double? Average { get; } =
+        Average == null || (Average >= 0 && double.IsFinite(Average.Value)) ? Average :
+            throw new ArgumentOutOfRangeException(nameof(Average));
+
+    /// <summary>
+    /// Nearest rank duration in milliseconds when measured.
+    /// </summary>
+    public long? P95 { get; } = P95 is null or >= 0 ? P95 :
+        throw new ArgumentOutOfRangeException(nameof(P95));
+
+    /// <summary>
     /// Calculates latency and rates over individual completed exchanges.
     /// </summary>
     /// <param name="events">

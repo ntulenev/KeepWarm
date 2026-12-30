@@ -103,7 +103,7 @@ public sealed class WarmingTests
         Assert.False(Read(skip with { Reason = new("maintenance") }).Attention);
         var changed = job with
         {
-            Job = job.Job with { CadenceSince = new(2), FirstExpected = now.AddSeconds(-20) }
+            Job = job.Job with { Revision = new(2), CadenceSince = new(2), FirstExpected = now.AddSeconds(-20) }
         };
         Assert.Equal("gap", WarmingStatus.Inspect(changed, snapshot, null, true).Reason?.Value);
         Assert.Equal("gap", WarmingStatus.Inspect(changed, snapshot, success, true).Reason?.Value);

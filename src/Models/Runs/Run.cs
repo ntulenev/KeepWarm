@@ -132,6 +132,10 @@ public sealed record Run(
 
     private static DateTimeOffset? ValidateStart(DateTimeOffset? start, DateTimeOffset? finish, SkipReason? skip)
     {
+        if (finish < start)
+        {
+            throw new InvalidFieldException("finish", "Completion precedes the start.");
+        }
         if (skip != null ? start != null : start == null && finish == null)
         {
             throw new InvalidFieldException("start", "A running attempt needs a start and a skip cannot have one.");

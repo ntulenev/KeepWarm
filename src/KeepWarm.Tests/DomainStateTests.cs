@@ -1,0 +1,85 @@
+using KeepWarm.Models;
+
+using Xunit;
+
+namespace KeepWarm.Tests;
+
+public sealed class DomainStateTests
+{
+    [Fact]
+    public void IncompleteResponsesAndReversedCompletionsCannotSucceed()
+    {
+        _ = Assert.Throws<InvalidFieldException>(() => new Result(null, null, 1));
+        var active = Run.Create(Definition(), new(Guid.NewGuid()), null, _now);
+        _ = Assert.Throws<InvalidFieldException>(() =>
+            active.Complete(_now.AddTicks(-1), new(200, null, 0)));
+        Assert.Equal("failure", active.Complete(_now, new(null, "timeout", 1)).Outcome.Value);
+        Assert.Equal("success", active.Complete(_now, new(404, null, 1)).Outcome.Value);
+    }
+
+    [Fact]
+    public void HistoryRejectsEmptyIdentifiersAndInvalidCounts()
+    {
+        var period = Period.Lookup(_now);
+        var id = new RunId(Guid.NewGuid());
+        _ = Assert.Throws<InvalidFieldException>(() =>
+            new HistoryFilter(period, null, default(RunId), null, null, null, null, null));
+        var valid = new HistoryFilter(period, null, id, null, null, null, null, null);
+        _ = Assert.Throws<InvalidFieldException>(() => valid with { Job = default(JobId) });
+        _ = Assert.Throws<InvalidFieldException>(() => valid with { MinRevision = default(Revision) });
+        _ = Assert.Throws<InvalidFieldException>(() =>
+            new HistoryFilter(period, null, id, null, null, null, _now, default(RunId)));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new Statistics(-1, 0, 0, 0, null, null, null));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new Statistics(1, 0, 0, 0, double.NaN, 1, 1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new RunTotals(Statistics.Measure([]), -1, 0));
+        Assert.False(typeof(RunTotals).GetProperty(nameof(RunTotals.Scheduled))!.CanWrite);
+    }
+
+    [Fact]
+    public void VersionBoundsAndRestoredHealthMustDescribeTheSameTarget()
+    {
+        var current = Definition();
+        var later = new Definition(current.Id, new(2), current.Spec with
+        {
+            Target = new("https://other.invalid/")
+        });
+        _ = Assert.Throws<InvalidFieldException>(() => later with { Revision = new(1) });
+        _ = Assert.Throws<InvalidFieldException>(() => later with { CadenceSince = new(3) });
+        _ = Assert.Throws<InvalidFieldException>(() => later with { HealthSince = new(3) });
+        var job = new Job(later, _now);
+        var stale = Run.Create(current, new(Guid.NewGuid()), null, _now).Complete(_now, new(503, "http", 1));
+        var history = new Health(current.Id, stale, null, _now, [_now.UtcTicks]);
+        _ = Assert.Throws<ArgumentException>(() => job.Restore(history));
+        var active = Run.Create(later, new(Guid.NewGuid()), null, _now);
+        _ = Assert.Throws<ArgumentException>(() => job.Restore(history with { Latest = active }));
+        var valid = history with { Latest = active.Complete(_now, stale.Result!) };
+        _ = Assert.Throws<ArgumentException>(() =>
+            job.Restore(valid with { FailureTicks = [_now.UtcTicks, _now.UtcTicks - 1] }));
+        Assert.Null(job.State.Latest);
+        job.Restore(valid);
+        Assert.Equal(1, job.State.Streak);
+    }
+
+    [Fact]
+    public void SkipsMustMatchAnActualOccurrenceInAPersistableZone()
+    {
+        static MaintenanceSeries Rule(TimeZoneInfo zone, DateTimeOffset? skip)
+        {
+            return new(new("Shop"), new(1), zone, new(0, 0), [_now.DayOfWeek],
+                TimeSpan.FromMinutes(10), true, false, skip);
+        }
+        _ = Assert.Throws<InvalidFieldException>(() => Rule(TimeZoneInfo.Utc, _now.AddDays(1)));
+        _ = Assert.Throws<InvalidFieldException>(() => Rule(
+            TimeZoneInfo.CreateCustomTimeZone("Custom-only", TimeSpan.Zero, "A", "B"), null));
+        Assert.False(Rule(TimeZoneInfo.Utc, _now).Includes(_now));
+    }
+
+    private static Definition Definition() => new(new(Guid.NewGuid()), new(1),
+        new(new("Test"), new("Sample"), new("https://example.test/"), new(600),
+            new(10), true, new("GET", null, null)));
+
+    private static readonly DateTimeOffset _now = DateTimeOffset.UnixEpoch;
+}

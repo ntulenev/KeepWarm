@@ -57,6 +57,21 @@ public sealed record HistoryFilter(
             (Portal == null || j.Job.Spec.Portal == Portal));
     }
 
+    /// <summary>
+    /// Optional job identity for scoped history.
+    /// </summary>
+    public JobId? Job
+    {
+        get;
+        init => field = ValidateJob(value);
+    } = ValidateJob(Job);
+
+    private static JobId? ValidateJob(JobId? job) => job?.Value == Guid.Empty ?
+        throw new InvalidFieldException("jobId", "Choose a valid job.") : job;
+
+    private static RunId? ValidateRun(RunId? run) => run?.Value == Guid.Empty ?
+        throw new InvalidFieldException("runId", "Choose a valid run.") : run;
+
     private static Period Validate(Period period, RunId? run)
     {
         ArgumentNullException.ThrowIfNull(period);
@@ -80,12 +95,12 @@ public sealed record HistoryFilter(
     /// <summary>
     /// An event lookup remains bound to its original identifier.
     /// </summary>
-    public RunId? Run { get; } = Run;
+    public RunId? Run { get; } = ValidateRun(Run);
 
     /// <summary>
     /// Identifier paired with the stable pagination time.
     /// </summary>
-    public RunId? Tie { get; } = Tie;
+    public RunId? Tie { get; } = ValidateRun(Tie);
 
     /// <summary>
     /// Validated result class.
@@ -104,7 +119,12 @@ public sealed record HistoryFilter(
     /// <summary>
     /// First comparable job revision for a scoped detail report.
     /// </summary>
-    public Revision? MinRevision { get; init; }
+    public Revision? MinRevision
+    {
+        get;
+        init => field = value is { Value: <= 0 } ?
+            throw new InvalidFieldException("revision", "Use a committed revision.") : value;
+    }
 
     /// <summary>
     /// Maximum number of returned events per request.

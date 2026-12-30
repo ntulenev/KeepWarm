@@ -192,6 +192,11 @@ public sealed class Job
             return null;
         }
 
+        // A wall clock adjustment must not strand an active claim.
+        if (now < active.Start)
+        {
+            now = active.Start.Value;
+        }
         var current = active.Revision.Value >= State.Job.HealthSince.Value;
         var recovered = current && State.Streak > 0 && result.Error == null;
         var run = active.Complete(now, result, recovered) with
@@ -230,11 +235,24 @@ public sealed class Job
     {
         ArgumentNullException.ThrowIfNull(health);
         if (health.Job != State.Job.Id || health.Latest?.JobId != State.Job.Id ||
+            health.Latest.Revision.Value < State.Job.HealthSince.Value ||
+            health.Latest.Revision.Value > State.Job.Revision.Value ||
+            health.Latest.Outcome.Value is not (RunOutcome.SUCCESS or RunOutcome.FAILURE) ||
             health.FailureTicks.IsDefault || State.Active != null)
         {
             throw new ArgumentException("Incompatible job history.", nameof(health));
         }
 
+        var previous = DateTimeOffset.MinValue.UtcTicks;
+        foreach (var tick in health.FailureTicks)
+        {
+            if (tick < previous || tick > health.Latest.Time.UtcTicks ||
+                tick <= health.Success?.UtcTicks)
+            {
+                throw new ArgumentException("Invalid failure history.", nameof(health));
+            }
+            previous = tick;
+        }
         _failures.Clear();
         foreach (var ticks in health.FailureTicks)
         {

@@ -17,6 +17,9 @@ public sealed record Definition(
     Revision Revision,
     JobSpec Spec)
 {
+    private static InvalidFieldException InvalidBoundary() =>
+        new("revision", "Health and cadence cannot start after the job revision.");
+
     private static Revision RequireVersion(Revision version) =>
         version.Value > 0 ? version :
             throw new InvalidFieldException("revision", "Use a committed revision.");
@@ -33,7 +36,8 @@ public sealed record Definition(
     public Revision Revision
     {
         get;
-        init => field = RequireVersion(value);
+        init => field = value.Value >= Math.Max(HealthSince.Value, CadenceSince.Value) ?
+            RequireVersion(value) : throw InvalidBoundary();
     } = RequireVersion(Revision);
 
     /// <summary>
@@ -51,7 +55,8 @@ public sealed record Definition(
     public Revision HealthSince
     {
         get;
-        init => field = RequireVersion(value);
+        init => field = value.Value <= Revision.Value ?
+            RequireVersion(value) : throw InvalidBoundary();
     } = Revision;
 
     /// <summary>
@@ -60,7 +65,8 @@ public sealed record Definition(
     public Revision CadenceSince
     {
         get;
-        init => field = RequireVersion(value);
+        init => field = value.Value <= Revision.Value ?
+            RequireVersion(value) : throw InvalidBoundary();
     } = new(1);
 
     /// <summary>
