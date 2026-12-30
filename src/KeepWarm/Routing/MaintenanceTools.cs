@@ -78,7 +78,7 @@ internal sealed class MaintenanceTools(IHttpContextAccessor http, ISchedules sch
                 var rule = draft.Parse();
                 if (action == "preview")
                 {
-                    return MaintenanceView.Describe(rule, schedules.Read().Now);
+                    return MaintenanceView.Preview(rule, schedules.Read());
                 }
 
                 await settings.SaveSeriesAsync(rule, actor, token);

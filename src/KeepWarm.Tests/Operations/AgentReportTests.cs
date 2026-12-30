@@ -181,9 +181,19 @@ public sealed class AgentReportTests
             timeoutSeconds = 5,
             enabled = false
         };
+        var badKey = await CallAsync(manager, "command", new { action = "create", draft = job, key = "extra" });
+        Assert.Equal("invalid_field", badKey.GetProperty("code").GetString());
+        manager.DefaultRequestHeaders.Add("Idempotency-Key", "extra");
+        Assert.Equal(HttpStatusCode.BadRequest, (await manager.PostAsJsonAsync("/api/jobs", job)).StatusCode);
+        _ = manager.DefaultRequestHeaders.Remove("Idempotency-Key");
         _ = (await manager.PostAsJsonAsync("/api/jobs", job)).EnsureSuccessStatusCode();
         var draft = new { job.portal, localTime = "23:55", zone = "UTC", frequency = "daily", durationMinutes = 10, enabled = true };
         var save = new { action = "save", draft };
+        var absent = draft with { portal = "Absent" };
+        var missing = await CallAsync(manager, command, new { action = "preview", draft = absent });
+        Assert.Equal("missing", missing.GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await manager.PostAsJsonAsync(path + "/preview", absent)).StatusCode);
         var denied = await CallAsync(reader, command, save);
         Assert.Equal("forbidden", denied.GetProperty("code").GetString());
         var invalid = await CallAsync(manager, command, new { action = "skip", draft });
@@ -193,6 +203,10 @@ public sealed class AgentReportTests
         var empty = await CallAsync(reader, "maintenance", new { job.portal });
         Assert.Empty(empty.GetProperty("series").EnumerateArray());
         Assert.True((await CallAsync(manager, command, save)).GetProperty("accepted").GetBoolean());
+        var stale = await CallAsync(manager, command, save with { action = "preview" });
+        Assert.Equal("stale", stale.GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.PreconditionFailed,
+            (await manager.PostAsJsonAsync(path + "/preview", draft)).StatusCode);
         var duplicate = await CallAsync(manager, command, save);
         Assert.Equal("stale", duplicate.GetProperty("code").GetString());
         var current = await reader.GetFromJsonAsync<JsonElement>(path + "?portal=Shop");
@@ -219,7 +233,10 @@ public sealed class AgentReportTests
             announce = true
         };
         Assert.Equal(HttpStatusCode.Forbidden, (await manager.PutAsJsonAsync(path + "/series", hidden)).StatusCode);
-        _ = (await manager.PostAsJsonAsync(path + "/preview", draft)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await manager.PostAsJsonAsync(path + "/preview", hidden)).StatusCode);
+        _ = (await manager.PostAsJsonAsync(path + "/preview", hidden with { announce = false }))
+            .EnsureSuccessStatusCode();
         _ = (await manager.PutAsJsonAsync(path + "/series", hidden with { announce = false })).EnsureSuccessStatusCode();
     }
 

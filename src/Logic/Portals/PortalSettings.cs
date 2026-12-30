@@ -141,18 +141,7 @@ public sealed class PortalSettings : IPortalSettings, IDisposable
         await _changes.WaitAsync(token);
         try
         {
-            var snapshot = _registry.Read();
-            var current = snapshot.Series.FirstOrDefault(s => s.Portal == series.Portal);
-            if (series.Revision.Value != (current?.Revision.Value ?? 0) + 1)
-            {
-                throw new RejectedException(RejectionCode.Stale);
-            }
-
-            if ((current == null || series.Enabled) && !snapshot.Jobs.Any(j => j.Job.Spec.Portal == series.Portal))
-            {
-                throw new RejectedException(RejectionCode.Missing);
-            }
-
+            series.ValidateReplacement(_registry.Read());
             await CommitSeriesAsync(series, actor);
         }
         finally

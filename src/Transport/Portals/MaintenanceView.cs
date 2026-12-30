@@ -10,6 +10,23 @@ namespace KeepWarm.Transport;
 public static class MaintenanceView
 {
     /// <summary>
+    /// Projects only changes that the current calendar can accept.
+    /// </summary>
+    /// <param name="series">
+    /// Proposed replacement rule.
+    /// </param>
+    /// <param name="snapshot">
+    /// Consistent calendar and current time.
+    /// </param>
+    public static object Preview(MaintenanceSeries series, Snapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        ArgumentNullException.ThrowIfNull(snapshot);
+        series.ValidateReplacement(snapshot);
+        return Describe(series, snapshot.Now);
+    }
+
+    /// <summary>
     /// Lists saved rules and unexpired one-off windows.
     /// </summary>
     /// <param name="state">
