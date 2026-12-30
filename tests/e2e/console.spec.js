@@ -3,6 +3,14 @@ import { inspectHistory } from "./history.js";
 import { test, expect } from "./browser.js";
 import { provision } from "./server.js";
 
+async function checkCoilMotion(page, selector) {
+    const coil = page.locator(selector);
+    await page.emulateMedia({reducedMotion:"no-preference"});
+    await expect(coil).toHaveCSS("animation-name","coil-glow");
+    await page.emulateMedia({reducedMotion:"reduce"});
+    await expect(coil).toHaveCSS("animation-name","none");
+}
+
 test("Published console persists jobs across restart with a fresh session", async ({page}) => {
     const app = await provision();
     try {
@@ -29,6 +37,7 @@ test("Published console persists jobs across restart with a fresh session", asyn
             await expect(page.locator("footer .account")).toHaveText("Signed in as operator");
         };
         await login();
+        await checkCoilMotion(page,"aside .brand img");
         await page.getByRole("button",{name:"Close guide"}).click();
         await page.reload();
         await expect(page.locator("#login-name")).toHaveText("operator");
@@ -80,6 +89,7 @@ test("Published console persists jobs across restart with a fresh session", asyn
         await page.getByText("Sign out").click();
         await expect(page.getByLabel("Login")).toBeVisible();
         await expect(page.locator("#login-name")).toHaveCount(0);
+        await checkCoilMotion(page,"#login .brand img");
         const headers = {Authorization:"Bearer " + app.key};
         const jobs = await page.request.get(app.url + "/api/jobs",{headers});
         expect(jobs.status()).toBe(200);
