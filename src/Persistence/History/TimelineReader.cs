@@ -26,7 +26,11 @@ internal static class TimelineReader
     internal static async Task<Timeline> ReadAsync(NpgsqlDataSource pool, HistoryFilter filter,
         CancellationToken token)
     {
-        await using var query = pool.CreateCommand(QUERY);
+        await using var connection = await pool.OpenConnectionAsync(token);
+        await using var transaction = await connection.BeginTransactionAsync(
+            System.Data.IsolationLevel.RepeatableRead, token);
+        await using var query = connection.CreateCommand();
+        query.CommandText = ACTIVE + QUERY;
         _ = query.Parameters.AddWithValue("from", filter.Period.From);
         _ = query.Parameters.AddWithValue("to", filter.Period.To);
         _ = query.Parameters.AddWithValue("job", NpgsqlTypes.NpgsqlDbType.Uuid,
@@ -35,6 +39,16 @@ internal static class TimelineReader
             (object?)filter.Portal?.Value ?? DBNull.Value);
         _ = query.Parameters.AddWithValue("limit", HistoryFilter.LIMIT);
         await using var row = await query.ExecuteReaderAsync(token);
+        var active = ImmutableArray.CreateBuilder<ActiveIncident>();
+        while (await row.ReadAsync(token))
+        {
+            active.Add(new(new((Guid)row["job_id"]), new((string)row["name"]), new((string)row["portal"]),
+                row["opened"] as DateTime?, row["opening"] is Guid id ? new RunId(id) : null,
+                (DateTime)row["failed"], row["failure"] is Guid latest ? new RunId(latest) : null,
+                row["delivery"] is string result ? new(result) : null));
+        }
+
+        _ = await row.NextResultAsync(token);
         var items = ImmutableArray.CreateBuilder<TimelineEntry>();
         long total = 0, opened = 0, recovered = 0;
         while (await row.ReadAsync(token))
@@ -59,9 +73,28 @@ internal static class TimelineReader
             items[^1] = entry with { Channels = entry.Channels.Add(channel) };
         }
 
-        return new(total, opened, recovered, items.ToImmutable());
+        await row.CloseAsync();
+        await transaction.CommitAsync(token);
+        return new(total, opened, recovered, items.ToImmutable()) { Active = active.ToImmutable() };
     }
 
+    private const string ACTIVE = """
+        WITH policy AS (
+            SELECT greatest(history_floor, now()-metrics_retention_days*interval '24 hours') AS floor_at
+            FROM keepwarm_settings
+        )
+        SELECT i.job_id,j.name,j.portal,o.event_time AS opened,o.event_id AS opening,
+               i.failures[1] AS failed,f.event_id AS failure,
+               CASE WHEN n.event_id IS NULL THEN NULL WHEN n.delivered THEN 'accepted'
+                    WHEN n.attempted IS NULL THEN 'pending' ELSE 'unknown' END AS delivery
+        FROM keepwarm_incidents i JOIN keepwarm_jobs j ON j.id=i.job_id CROSS JOIN policy p
+        LEFT JOIN keepwarm_metrics o ON o.event_id=i.opening_id AND o.event_time>=p.floor_at
+        LEFT JOIN keepwarm_notifications n ON n.event_id=o.event_id
+        LEFT JOIN keepwarm_metrics f ON f.event_id=i.last_failure_id AND f.event_time>=p.floor_at
+        WHERE i.opened AND i.failures[1]>=p.floor_at
+          AND (@job IS NULL OR @job=i.job_id) AND (@portal IS NULL OR @portal=j.portal)
+        ORDER BY failed DESC,i.job_id;
+        """;
     private const string QUERY = """
         WITH policy AS (
             SELECT greatest(history_floor, now()-metrics_retention_days*interval '24 hours') AS floor_at

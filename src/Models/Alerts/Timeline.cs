@@ -21,4 +21,10 @@ public sealed record Timeline(
     long Total,
     long Opened,
     long Recovered,
-    ImmutableArray<TimelineEntry> Items);
+    ImmutableArray<TimelineEntry> Items)
+{
+    /// <summary>
+    /// Live incidents in scope regardless of the selected history range.
+    /// </summary>
+    public ImmutableArray<ActiveIncident> Active { get; init; } = [];
+}

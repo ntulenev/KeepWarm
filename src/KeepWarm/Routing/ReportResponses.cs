@@ -78,6 +78,19 @@ internal static class ReportResponses
             filter.Period.To,
             completeness = CoverageResponse.From(completeness),
             completeness.Partial,
+            active = report.Active.Select(item => new
+            {
+                jobId = item.Job.Value,
+                name = item.Name.Value,
+                portal = item.Portal.Value,
+                item.Opened,
+                opening = item.Opening?.Value,
+                item.Failed,
+                failure = item.Failure?.Value,
+                delivery = item.Delivery?.Value,
+                durationMinutes = item.Opened is { } start
+                    ? (long?)Math.Max(0, (snapshot.Now - start).TotalMinutes) : null
+            }),
             report.Opened,
             report.Recovered,
             report.Total,

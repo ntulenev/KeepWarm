@@ -12,6 +12,22 @@ export async function incidents(doc,box,request,query,run) {
     try {
         const report = await request("incidents?" + query);
         status.textContent = scope + " · " + time(report.from) + " – " + time(report.to);
+        const active = el("section","","active-incidents");
+        active.append(el("h3","Active incidents · " + report.active.length));
+        for (const entry of report.active) {
+            const item = el("article");
+            const since = entry.opened ? "Opened " + time(entry.opened) + " · " + entry.durationMinutes + " min" :
+                "Opening outside retained history";
+            item.append(el("strong",entry.portal + " / " + entry.name),
+                el("p",since + " · Awaiting recovery"),el("small","Latest failure " + time(entry.failed) +
+                    " · Delivery " + (entry.delivery || "unavailable")));
+            const links = el("div","","actions");
+            if (entry.opening) links.append(button("View opening",() => run(entry.opening),"link"));
+            if (entry.failure) links.append(button("Latest failure",() => run(entry.failure),"link"));
+            item.append(links);
+            active.append(item);
+        }
+        box.append(active,el("h3","Notification history"));
         box.append(el("strong",report.opened + " opened · " + report.recovered + " recovered"));
         if (report.partial) box.append(el("p","Partial history · Check coverage and queued writes."));
         if (!report.total) box.append(el("p","No notifications in this range."));
