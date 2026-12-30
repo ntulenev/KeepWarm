@@ -51,7 +51,7 @@ public sealed record Statistics(
         var times = new List<long>();
         foreach (var run in events)
         {
-            switch (run.Outcome)
+            switch (run.Outcome.Value)
             {
                 case RunOutcome.SKIPPED:
                     skipped++;

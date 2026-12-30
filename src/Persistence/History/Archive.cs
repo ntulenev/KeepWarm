@@ -81,18 +81,18 @@ public sealed class Archive : IArchive
             due = r.Due,
             started = r.Start,
             finished = r.Finish,
-            outcome = r.Outcome,
-            code = r.Result?.Code,
+            outcome = r.Outcome.Value,
+            code = r.Result?.Code?.Value,
             duration_ms = r.Result?.DurationMs,
             retries = r.Result?.Retries ?? 0,
-            reason = r.Skip ?? r.Result?.Error,
+            reason = r.Skip?.Value ?? r.Result?.Error?.Value,
             recovery = r.Recovery,
             in_maintenance = r.InMaintenance,
-            name = r.Name,
-            description = r.Description,
-            method = r.Method,
-            safe_url = r.Url,
-            timeout_seconds = r.Timeout,
+            name = r.Name.Value,
+            description = r.Description.Value,
+            method = r.Method.Value,
+            safe_url = r.Url.Value,
+            timeout_seconds = r.Timeout.Seconds,
             portal = r.Portal.Value
         });
         _ = command.Parameters.AddWithValue("rows", JsonSerializer.Serialize(rows));
@@ -443,13 +443,13 @@ public sealed class Archive : IArchive
             if (!schedules.ContainsKey(job) && reader["slot_id"] is Guid id)
             {
                 schedules.Add(job, new(new(id), Timestamp(reader, "slot_due")!.Value,
-                    (string)reader["slot_outcome"], reader["slot_reason"] as string,
+                    new((string)reader["slot_outcome"]), reader["slot_reason"] is string reason ? new(reason) : null,
                     Timestamp(reader, "last_attempt"), Timestamp(reader, "last_success"),
                     reader["streak"] as int? ?? 0)
                 {
                     SlotRevision = new((long)reader["slot_revision"]),
-                    AttemptOutcome = reader["attempt_outcome"] as string,
-                    AttemptReason = reader["attempt_reason"] as string
+                    AttemptOutcome = reader["attempt_outcome"] is string outcome ? new(outcome) : null,
+                    AttemptReason = reader["attempt_reason"] is string error ? new(error) : null
                 });
             }
         }
@@ -542,11 +542,11 @@ public sealed class Archive : IArchive
         var skipped = (string)row["outcome"] == RunOutcome.SKIPPED;
         var reason = row["reason"] as string;
         return new(new((Guid)row["event_id"]), new((Guid)row["job_id"]),
-            new((long)row["revision"]), (string)row["name"], (string)row["description"],
-            (string)row["method"], (string)row["safe_url"], (int)row["timeout_seconds"],
+            new((long)row["revision"]), new((string)row["name"]), new((string)row["description"]),
+            new((string)row["method"]), new((string)row["safe_url"]), new((int)row["timeout_seconds"]),
             Timestamp(row, "due"), Timestamp(row, "started"), Timestamp(row, "finished"),
             skipped ? null : new(row["code"] as int?, reason, (long)row["duration_ms"], row["retries"] as int? ?? 0),
-            skipped ? reason : null, (bool)row["recovery"], new((string)row["portal"]))
+            skipped ? new(reason) : null, (bool)row["recovery"], new((string)row["portal"]))
         {
             InMaintenance = row["in_maintenance"] as bool?
         };
@@ -583,14 +583,14 @@ public sealed class Archive : IArchive
         if (filter.Outcome != null)
         {
             where += " AND outcome=@outcome";
-            _ = command.Parameters.AddWithValue("outcome", filter.Outcome);
+            _ = command.Parameters.AddWithValue("outcome", filter.Outcome.Value);
         }
         if (filter.Code != null)
         {
             where += " AND code=@code";
             _ = command.Parameters.AddWithValue("code", filter.Code.Value);
         }
-        return where + (filter.Trigger switch
+        return where + (filter.Trigger?.Value switch
         {
             null => "",
             "manual" => " AND due IS NULL",

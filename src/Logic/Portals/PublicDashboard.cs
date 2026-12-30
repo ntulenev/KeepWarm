@@ -88,7 +88,7 @@ public sealed class PublicDashboard(IPortalSettings settings, IRegistry registry
 
         var name = ContainsAddress(spec.Name.Value) ? new JobName("Private job") : spec.Name;
         var portal = ContainsAddress(spec.Portal.Value) ? new PortalName("Private portal") : spec.Portal;
-        return new(name, portal, new(health.State), total, [.. chart]);
+        return new(name, portal, health.State, total, [.. chart]);
     }
 
     private static bool ContainsAddress(string label) =>

@@ -95,7 +95,7 @@ internal sealed class MissedAlerts(ISchedules service, IHistory history, IMissed
         {
             job.Job.Spec.Portal,
             Status = WarmingStatus.Inspect(job, state, activity.Schedules.GetValueOrDefault(job.Job.Id), true)
-        }).Where(x => x.Status.State == "overdue").GroupBy(x => x.Portal);
+        }).Where(x => x.Status.State.Value == "overdue").GroupBy(x => x.Portal);
 
         foreach (var portal in warnings)
         {

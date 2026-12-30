@@ -201,9 +201,9 @@ internal static class Jobs
             var group = PortalName.Filter(portal);
             return Results.Ok(service.Read().Jobs.Where(j =>
                 (group == null || j.Job.Spec.Portal == group) &&
-                (method == null || j.Job.Spec.Payload.Method == method) &&
+                (method == null || j.Job.Spec.Payload.Method.Value == method) &&
                 (enabled == null || j.Job.Spec.Enabled == enabled) &&
-                (outcome == null || (j.Latest?.Outcome ?? "never") == outcome) &&
+                (outcome == null || (j.Latest?.Outcome.Value ?? "never") == outcome) &&
                 (search == null || string.Join(' ', j.Job.Spec.Name.Value,
                     j.Job.Spec.Description.Value, j.Job.Spec.Target.Safe)
                     .Contains(search, StringComparison.OrdinalIgnoreCase)))
@@ -321,9 +321,9 @@ internal static class Jobs
                 item.Time,
                 kind = item.Kind.Value,
                 jobId = item.JobId?.Value,
-                item.Name,
+                name = item.Name?.Value,
                 portal = item.Portal?.Value,
-                item.State,
+                state = item.State.Value,
                 opening = item.Opening?.Value,
                 failure = item.Failure?.Value,
                 recovery = item.Recovery?.Value,

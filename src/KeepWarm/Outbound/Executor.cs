@@ -49,7 +49,7 @@ internal sealed class Executor : IExecutor
             while (true)
             {
                 (code, failure) = await OnceAsync(attempt, cts.Token);
-                if (spec.Payload.Method != "GET" || retries >= checks.Retries ||
+                if (spec.Payload.Method.Value != "GET" || retries >= checks.Retries ||
                     !(failure is RunError.CONNECTION or RunError.DNS ||
                       (failure == RunError.HTTP && Transient(code))))
                 {
@@ -89,7 +89,7 @@ internal sealed class Executor : IExecutor
         {
             using var client = _clients.CreateClient(CLIENT);
             using var request = new HttpRequestMessage(
-                new HttpMethod(spec.Payload.Method), spec.Target.Address);
+                new HttpMethod(spec.Payload.Method.Value), spec.Target.Address);
             if (spec.Payload.Body != null)
             {
                 request.Content = new StringContent(spec.Payload.Body,

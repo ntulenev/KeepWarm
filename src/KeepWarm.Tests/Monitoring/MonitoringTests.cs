@@ -33,7 +33,7 @@ public sealed class MonitoringTests
                 new("GET", null, null), default, checks));
         var result = await executor.SendAsync(new(new(Guid.NewGuid()), job, null, DateTimeOffset.UtcNow),
             CancellationToken.None);
-        Assert.Equal(matches ? null : "content", result.Error);
+        Assert.Equal(matches ? null : "content", result.Error?.Value);
     }
 
     [Fact]
@@ -70,11 +70,11 @@ public sealed class MonitoringTests
         }
 
         var ok = await InvokeAsync(new(201, "ready", "worker.status", "ready", retries: 1));
-        Assert.Null(ok.Error);
+        Assert.Null(ok.Error?.Value);
         Assert.Equal(1, ok.Retries);
-        Assert.Equal("content", (await InvokeAsync(new(201, "missing", retries: 2))).Error);
-        Assert.Equal("http", (await InvokeAsync(new(200, retries: 1))).Error);
-        Assert.Equal("slow", (await InvokeAsync(new(slowMs: 1))).Error);
+        Assert.Equal("content", (await InvokeAsync(new(201, "missing", retries: 2))).Error?.Value);
+        Assert.Equal("http", (await InvokeAsync(new(200, retries: 1))).Error?.Value);
+        Assert.Equal("slow", (await InvokeAsync(new(slowMs: 1))).Error?.Value);
         Assert.Equal(5, requests);
     }
 

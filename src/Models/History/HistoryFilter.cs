@@ -34,9 +34,9 @@ public sealed record HistoryFilter(
     Period Period,
     JobId? Job,
     RunId? Run,
-    string? Outcome,
-    string? Trigger,
-    int? Code,
+    RunOutcome? Outcome,
+    RunTrigger? Trigger,
+    ResponseStatus? Code,
     DateTimeOffset? Before,
     RunId? Tie,
     PortalName? Portal = null)
@@ -60,24 +60,9 @@ public sealed record HistoryFilter(
     /// <summary>
     /// Validated result class.
     /// </summary>
-    public string? Outcome { get; } =
-        Outcome is null or RunOutcome.SUCCESS or RunOutcome.FAILURE or
-            RunOutcome.SKIPPED or RunOutcome.CANCELLED ? Outcome :
-            throw new InvalidFieldException("outcome", "Unknown run outcome.");
-
-    /// <summary>
-    /// Validated source of the attempt.
-    /// </summary>
-    public string? Trigger { get; } =
-        Trigger is null or "scheduled" or "manual" ? Trigger :
-            throw new InvalidFieldException("trigger", "Use manual or scheduled.");
-
-    /// <summary>
-    /// Optional valid HTTP status.
-    /// </summary>
-    public int? Code { get; } =
-        Code is null or (>= MIN_STATUS and <= MAX_STATUS) ? Code :
-            throw new InvalidFieldException("code", "Enter an HTTP status from 100 to 599.");
+    public RunOutcome? Outcome { get; } =
+        Outcome?.Value != RunOutcome.RUNNING ? Outcome :
+            throw new InvalidFieldException("outcome", "Select a completed outcome.");
 
     /// <summary>
     /// Timestamp paired with the event identifier for stable paging.
@@ -95,6 +80,4 @@ public sealed record HistoryFilter(
     /// Maximum number of returned events per request.
     /// </summary>
     public const int LIMIT = 100;
-    private const int MIN_STATUS = 100;
-    private const int MAX_STATUS = 599;
 }

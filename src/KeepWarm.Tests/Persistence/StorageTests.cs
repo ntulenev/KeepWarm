@@ -156,12 +156,12 @@ public sealed class StorageTests
         Assert.Equal(new HistoryChoice(job.Id, new("Fixture"), new("Shop")), Assert.Single(page.Choices));
         Assert.Equal(failure.Time, page.Oldest);
         Assert.Equal(1, page.Manual);
-        var renamed = failure with { Id = new(Guid.NewGuid()), Name = "Renamed" };
+        var renamed = failure with { Id = new(Guid.NewGuid()), Name = new("Renamed") };
         await archive.AppendAsync([renamed], token);
         var newest = renamed.Id.Value.CompareTo(failure.Id.Value) > 0 ? renamed : failure;
         var missing = filter with { Portal = new PortalName("Missing") };
         var other = await archive.BrowseAsync(missing, cutoff, token);
-        Assert.Equal(newest.Name, Assert.Single(other.Choices).Name.Value);
+        Assert.Equal(newest.Name.Value, Assert.Single(other.Choices).Name.Value);
         Assert.Equal(0, other.Manual);
         Assert.Empty(other.Rows);
         var catalogue = await archive.ActivityAsync(filter, [job.Id], token);
@@ -221,8 +221,8 @@ public sealed class StorageTests
             Assert.Equal(failure.Id, entry.Opening);
             Assert.Equal(failure.Id, entry.Failure);
             Assert.Equal(recovery.EventId, entry.Recovery);
-            Assert.Equal("recovered", entry.State);
-            Assert.Equal("combined", Assert.Single(entry.Channels).Channel);
+            Assert.Equal("recovered", entry.State.Value);
+            Assert.Equal("combined", Assert.Single(entry.Channels).Channel.Value);
         });
         Assert.Empty((await archive.TimelineAsync(filter with { Portal = new("Other") }, token)).Items);
         var empty = await archive.IncidentsAsync(filter with { Portal = new PortalName("Other") }, token);

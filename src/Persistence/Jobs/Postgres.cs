@@ -126,7 +126,7 @@ public sealed class Postgres : IStorage
             _ = command.Parameters.AddWithValue("slow", (object?)checks.SlowMs ?? DBNull.Value);
             _ = command.Parameters.AddWithValue("retries", checks.Retries);
             var payload = after.Spec.Payload;
-            _ = command.Parameters.AddWithValue("method", payload.Method);
+            _ = command.Parameters.AddWithValue("method", payload.Method.Value);
             _ = command.Parameters.AddWithValue("body", (object?)payload.Body ?? DBNull.Value);
             _ = command.Parameters.AddWithValue("type",
                 (object?)payload.ContentType ?? DBNull.Value);

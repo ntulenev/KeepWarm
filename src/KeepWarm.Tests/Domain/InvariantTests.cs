@@ -25,9 +25,9 @@ public sealed class InvariantTests
         Assert.Equal(2, paused.Checks.Retries);
         var updated = paused.WithRequest(write, new());
         Assert.False(updated.Enabled);
-        Assert.Equal("POST", updated.Payload.Method);
+        Assert.Equal("POST", updated.Payload.Method.Value);
         Assert.Equal(0, updated.Checks.Retries);
-        Assert.Equal("GET", spec.Payload.Method);
+        Assert.Equal("GET", spec.Payload.Method.Value);
     }
 
     [Fact]

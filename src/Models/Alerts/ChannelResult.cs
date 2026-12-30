@@ -16,7 +16,7 @@ namespace KeepWarm.Models;
 /// Time the provider response was recorded.
 /// </param>
 public sealed record ChannelResult(
-    string Channel,
-    string Outcome,
+    RecordedChannel Channel,
+    RecordedOutcome Outcome,
     DateTimeOffset? Attempted,
     DateTimeOffset? Completed);

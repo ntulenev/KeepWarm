@@ -47,7 +47,7 @@ internal sealed class TestArchive(IRegistry registry) : ITestArchive
     public Task<IncidentSummary> IncidentsAsync(HistoryFilter filter, CancellationToken token)
     {
         var rows = Select(filter).ToArray();
-        var failed = rows.Where(r => r.Outcome == "failure").ToArray();
+        var failed = rows.Where(r => r.Outcome.Value == "failure").ToArray();
         return Task.FromResult(new IncidentSummary(failed.Select(r => r.JobId).Distinct().Count(),
             failed.Length, rows.Count(r => r.Recovery), 0, 0, 0, failed.FirstOrDefault()?.Time));
     }
@@ -63,8 +63,8 @@ internal sealed class TestArchive(IRegistry registry) : ITestArchive
         var scheduled = rows.Count(r => r.Due != null && r.Skip == null);
         return new(Statistics.Measure(rows), rows.Count(r => r.Due == null), scheduled)
         {
-            Schedule = new(scheduled, rows.Count(r => r.Due != null && r.Outcome == "success"),
-                rows.Count(r => r.Skip is "busy" or "capacity" or "delayed"))
+            Schedule = new(scheduled, rows.Count(r => r.Due != null && r.Outcome.Value == "success"),
+                rows.Count(r => r.Skip?.Value is "busy" or "capacity" or "delayed"))
         };
     }
 
@@ -77,7 +77,7 @@ internal sealed class TestArchive(IRegistry registry) : ITestArchive
         var retained = Runs().Where(filter.Period.Includes).ToArray();
         var choices = retained.OrderByDescending(r => r.Time).ThenByDescending(r => r.Id.Value)
             .DistinctBy(r => (r.JobId, r.Portal))
-            .Select(r => new HistoryChoice(r.JobId, new(r.Name), r.Portal));
+            .Select(r => new HistoryChoice(r.JobId, r.Name, r.Portal));
         var rows = retained.Where(r => filter.Portal == null || r.Portal == filter.Portal).ToArray();
         return Task.FromResult(new HistoryPage([.. Select(filter)],
             rows.Count(r => r.Due == null), rows.Count(r => r.Due != null && r.Skip == null),
@@ -106,7 +106,7 @@ internal sealed class TestArchive(IRegistry registry) : ITestArchive
         .Where(r => f.Outcome == null || r.Outcome == f.Outcome)
         .Where(r => f.Portal == null || r.Portal == f.Portal)
         .Where(r => f.Code == null || r.Result?.Code == f.Code)
-        .Where(r => f.Trigger == null || f.Trigger == "manual" == (r.Due == null))
+        .Where(r => f.Trigger == null || f.Trigger.Value == "manual" == (r.Due == null))
         .Where(r => f.Before == null || r.Time < f.Before ||
             (r.Time == f.Before && r.Id.Value.CompareTo(f.Tie!.Value.Value) < 0));
 

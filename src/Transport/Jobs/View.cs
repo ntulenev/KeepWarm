@@ -26,11 +26,11 @@ public static class View
             error.Action,
             portal = spec.Portal.Value,
             name = spec.Name.Value,
-            method = spec.Payload.Method,
+            method = spec.Payload.Method.Value,
             url = spec.Target.Safe,
             description = spec.Description.Value,
             intervalSeconds = spec.Interval.Seconds,
-            typed = error.Action != "remove" && spec.Payload.Method == "DELETE"
+            typed = error.Action != "remove" && spec.Payload.Method.Value == "DELETE"
         };
     }
 
@@ -55,7 +55,7 @@ public static class View
             portal = spec.Portal.Value,
             name = spec.Name.Value,
             description = spec.Description.Value,
-            spec.Payload.Method,
+            method = spec.Payload.Method.Value,
             spec.Payload.Body,
             spec.Payload.ContentType,
             spec.Checks.ExpectedCode,
@@ -91,21 +91,21 @@ public static class View
         revision = run.Revision.Value,
         removed,
         portal = run.Portal.Value,
-        run.Name,
-        run.Description,
-        run.Method,
-        run.Url,
-        timeoutSeconds = run.Timeout,
+        name = run.Name.Value,
+        description = run.Description.Value,
+        method = run.Method.Value,
+        url = run.Url.Value,
+        timeoutSeconds = run.Timeout.Seconds,
         trigger = run.Due == null ? "manual" : "scheduled",
         run.Due,
         run.Start,
         run.Finish,
-        run.Outcome,
+        outcome = run.Outcome.Value,
         run.Recovery,
-        code = run.Result?.Code,
+        code = run.Result?.Code?.Value,
         durationMs = run.Result?.DurationMs,
         retries = run.Result?.Retries,
-        error = run.Skip ?? run.Result?.Error,
+        error = run.Skip?.Value ?? run.Result?.Error?.Value,
         run.Time,
         type = run.Skip == null ? "attempt" : "skip"
     };
@@ -133,7 +133,7 @@ public static class View
             portal = spec.Portal.Value,
             name = spec.Name.Value,
             description = spec.Description.Value,
-            spec.Payload.Method,
+            method = spec.Payload.Method.Value,
             url = spec.Target.Safe,
             intervalSeconds = spec.Interval.Seconds,
             timeoutSeconds = spec.Timeout.Seconds,
@@ -296,15 +296,15 @@ public static class View
                 id = job.Job.Id.Value,
                 name = job.Job.Spec.Name.Value,
                 portal = job.Job.Spec.Portal.Value,
-                health.State,
-                health.Reason,
+                state = health.State.Value,
+                reason = health.Reason?.Value,
                 health.Attention,
                 job.Next,
                 runId = evidence?.Id.Value,
                 due = evidence?.Due,
                 lastAttempt = evidence?.Attempt,
-                attemptOutcome = evidence?.AttemptOutcome,
-                attemptReason = evidence?.AttemptReason,
+                attemptOutcome = evidence?.AttemptOutcome?.Value,
+                attemptReason = evidence?.AttemptReason?.Value,
                 lastSuccess = evidence?.Success,
                 missed = evidence?.Missed ?? 0
             };
@@ -343,7 +343,7 @@ public static class View
         var marks = activity?.Marks ?? [];
         var byJob = marks.ToLookup(r => r.JobId);
         choices ??= [.. marks.DistinctBy(r => r.JobId)
-            .Select(r => new HistoryChoice(r.JobId, new(r.Name), r.Portal))];
+            .Select(r => new HistoryChoice(r.JobId, r.Name, r.Portal))];
         var current = snapshot.Jobs.Select(j => j.Job.Id.Value).ToHashSet();
         var scheduler = SchedulerHealth.Inspect(snapshot);
 

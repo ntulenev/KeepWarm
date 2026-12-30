@@ -50,7 +50,7 @@ public sealed record JobSpec(
     /// <summary>
     /// Validated checks with safe defaults.
     /// </summary>
-    public ResponseChecks Checks { get; } = Checks?.Retries > 0 && Payload.Method != "GET"
+    public ResponseChecks Checks { get; } = Checks?.Retries > 0 && Payload.Method.Value != "GET"
         ? throw new InvalidFieldException("retries", "Only GET jobs can retry.")
         : Checks ?? new();
 

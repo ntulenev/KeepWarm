@@ -32,6 +32,6 @@ public sealed record ChannelResponse(
     public static ChannelResponse From(ChannelResult value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        return new(value.Channel, value.Outcome, value.Attempted, value.Completed);
+        return new(value.Channel.Value, value.Outcome.Value, value.Attempted, value.Completed);
     }
 }

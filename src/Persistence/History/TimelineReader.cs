@@ -46,14 +46,14 @@ internal static class TimelineReader
                 recovered = (long)row["recoveries"];
                 channels = [];
                 items.Add(new(key, (DateTime)row["event_time"], new((string)row["kind"]),
-                    row["job_id"] is Guid job ? new JobId(job) : null, row["name"] as string,
+                    row["job_id"] is Guid job ? new JobId(job) : null, row["name"] is string name ? new(name) : null,
                     row["portal"] is string portal ? new PortalName(portal) : null,
-                    (string)row["state"], row["opening"] is Guid opening ? new RunId(opening) : null,
+                    new((string)row["state"]), row["opening"] is Guid opening ? new RunId(opening) : null,
                     row["failure"] is Guid failure ? new RunId(failure) : null,
                     row["recovery"] is Guid recovery ? new RunId(recovery) : null, channels));
             }
 
-            channels.Add(new((string)row["channel"], (string)row["outcome"],
+            channels.Add(new(new((string)row["channel"]), new((string)row["outcome"]),
                 row["reserved"] as DateTime?, row["completed"] as DateTime?));
         }
 

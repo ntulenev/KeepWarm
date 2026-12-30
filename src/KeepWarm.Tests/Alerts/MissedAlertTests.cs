@@ -93,7 +93,7 @@ public sealed class MissedAlertTests
         var filter = new RunQuery(first.Id.Value, null, null, null, null, null, null).Filter(DateTimeOffset.UtcNow);
         var timeline = await archive.TimelineAsync(filter, token);
         Assert.Equal(2, timeline.Items.Count(e => e.Kind == DeliveryKind.Missed));
-        Assert.Equal("open", timeline.Items.Single(e => e.Kind == DeliveryKind.Opened).State);
+        Assert.Equal("open", timeline.Items.Single(e => e.Kind == DeliveryKind.Opened).State.Value);
         Assert.Equal(1, timeline.Opened);
     }
 }

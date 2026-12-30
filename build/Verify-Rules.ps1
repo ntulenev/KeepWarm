@@ -1,5 +1,5 @@
 #requires -Version 7.0
-param([string]$MSBuild)
+param([string]$MSBuild, [switch]$NoDependencies)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 function Test-RuleProbe([string]$Project, [string]$Code, [string[]]$Rules) {
@@ -10,10 +10,13 @@ function Test-RuleProbe([string]$Project, [string]$Code, [string[]]$Rules) {
     $file = Join-Path $directory "$Project.csproj"
     try {
         Set-Content -LiteralPath $probe -Value $Code
+        # Reuse the freshly built references when running the full release checks.
+        $arguments = @()
+        if ($NoDependencies) { $arguments += '-p:BuildProjectReferences=false' }
         if ($MSBuild) {
-            $lines = & $MSBuild $file -p:Configuration=Release -v:q 2>&1
+            $lines = & $MSBuild $file -p:Configuration=Release @arguments -v:q 2>&1
         } else {
-            $lines = dotnet build $file --no-restore -c Release -v:q 2>&1
+            $lines = dotnet build $file --no-restore -c Release @arguments -v:q 2>&1
         }
         if (($LASTEXITCODE -eq 0) -ne ($Rules.Count -eq 0)) { throw "Unexpected result $lines" }
         foreach ($rule in $Rules) {
@@ -99,8 +102,14 @@ internal sealed class Probe : System.IDisposable
 Test-RuleProbe 'KeepWarm.Tests' @'
 using Microsoft.Extensions.DependencyInjection;
 
+namespace KeepWarm.Abstractions.Ports;
+
 internal interface IResultProbe
 {
+    Task<string> LookupAsync(Guid id); // expect KW012
+    void Authenticate(string login); // expect KW012
+    Task<IReadOnlyList<Dictionary<string, int>>> GroupAsync(); // expect KW012
+    int Timeout { get; } // expect KW012
     static object Factory(IServiceProvider provider) =>
         provider.GetRequiredService<KeepWarm.Logic.History>(); // expect KW010
     (long Count, DateTimeOffset Cutoff) Preview(); // expect KW011
@@ -108,7 +117,7 @@ internal interface IResultProbe
     ValueTask<IReadOnlyList<Tuple<int, string>[]>> ReadAsync(); // expect KW011
     Dictionary<string, ValueTuple<int, int>?> Samples { get; } // expect KW011
 }
-'@ @('KW010','KW011')
+'@ @('KW010','KW011','KW012')
 Test-RuleProbe 'KeepWarm.Tests' @'
 using KeepWarm.Abstractions.Application;
 using KeepWarm.Models;
@@ -132,8 +141,29 @@ internal static class ValidRoutes
     }
 }
 '@ @()
-Test-RuleProbe 'KeepWarm.Tests' 'interface IFirst {} interface ISecond {}' @('KW006')
-Test-RuleProbe 'KeepWarm.Tests' 'class Outer { private class Inner {} }' @('KW006')
+Test-RuleProbe 'KeepWarm.Tests' @'
+namespace KeepWarm.Models;
+
+internal sealed record NestedSnapshot(string JobName, string[] Login); // expect KW012
+internal interface ISecond {} // expect KW006
+internal sealed class Outer
+{
+    private sealed class Inner {} // expect KW006
+}
+'@ @('KW006','KW012')
+Test-RuleProbe 'KeepWarm.Tests' @'
+using System.Collections.Immutable;
+using KeepWarm.Models;
+
+namespace KeepWarm.Abstractions.Application;
+
+internal interface IMetricProbe
+{
+    Task<ImmutableDictionary<JobId, JobName>> ReadAsync(CancellationToken token);
+    Task<long> CountAsync(DateTimeOffset from, bool enabled);
+    int Pending { get; }
+}
+'@ @()
 Test-RuleProbe 'KeepWarm' @'
 using KeepWarm.Security;
 using KeepWarm.Models;
