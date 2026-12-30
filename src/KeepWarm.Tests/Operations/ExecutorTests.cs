@@ -38,7 +38,7 @@ public sealed class ExecutorTests
         async Task<string?> FailureAsync(Exception error, CancellationToken token = default)
         {
             using var transport = new StubTransport((_, _) => throw error);
-            return (await ExecuteAsync(transport, new ResponseChecks(), token)).Error?.Value;
+            return (await ExecuteAsync(transport, new ResponseChecks(), token: token)).Error?.Value;
         }
 
         Assert.Equal(RunError.POLICY, await FailureAsync(new HttpRequestException("", new PolicyException())));
@@ -75,13 +75,29 @@ public sealed class ExecutorTests
         Assert.Equal(RunError.CONTENT, (await ExecuteAsync(transport, new ResponseChecks(contains: "one\ntwo"))).Error?.Value);
     }
 
+    [Fact]
+    public async Task ScheduledDeadlineCanBeTriggeredWithoutWaitingAsync()
+    {
+        var clock = new DeadlineClock();
+        using var transport = new StubTransport(async (_, token) =>
+        {
+            clock.Expire!.Invoke();
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var result = await ExecuteAsync(transport, new ResponseChecks(), clock, stop.Token);
+        Assert.Equal(TimeSpan.FromSeconds(10), clock.Due);
+        Assert.Equal(RunError.TIMEOUT, result.Error?.Value);
+    }
+
     private static StubTransport Respond(string body) => new((_, _) =>
         Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) }));
 
     private static Task<Result> ExecuteAsync(StubTransport transport, ResponseChecks checks,
-        CancellationToken token = default)
+        TimeProvider? clock = null, CancellationToken token = default)
     {
-        var executor = new Executor(transport, Options.Create(new Limits()), TimeProvider.System);
+        var executor = new Executor(transport, Options.Create(new Limits()), clock ?? TimeProvider.System);
         var job = new Definition(new(Guid.NewGuid()), new(1),
             new(new("Fixture"), new("Test"), new("https://example.test/"), new(600), new(10), false,
                 new("GET", null, null), default, checks));

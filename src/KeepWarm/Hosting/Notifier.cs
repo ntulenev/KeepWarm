@@ -18,8 +18,11 @@ namespace KeepWarm.Hosting;
 /// <param name="options">
 /// Private delivery settings.
 /// </param>
+/// <param name="clock">
+/// Source of time and deadlines.
+/// </param>
 internal sealed class Notifier(INotificationOutbox archive, IDelivery channels,
-    IOptions<WebhookOptions> options) : BackgroundService
+    IOptions<WebhookOptions> options, TimeProvider clock) : BackgroundService
 {
     /// <inheritdoc/>
     protected async override Task ExecuteAsync(CancellationToken stoppingToken)
@@ -44,7 +47,7 @@ internal sealed class Notifier(INotificationOutbox archive, IDelivery channels,
             {
                 // Storage will be polled again. An ambiguous delivery is never replayed.
             }
-            await Task.Delay(_poll, stoppingToken);
+            await Task.Delay(_poll, clock, stoppingToken);
         }
     }
 

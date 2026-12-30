@@ -25,7 +25,7 @@ public sealed class NotificationTests
         using var host = new Portal();
         using var target = new ChannelFixture();
         var webhook = new WebhookOptions { Endpoint = new Uri("https://hook.example.test/") };
-        var channels = new Delivery(target, Options.Create(webhook), Options.Create(new MessagingOptions()), store);
+        var channels = new Delivery(target, Options.Create(webhook), Options.Create(new MessagingOptions()), store, TimeProvider.System);
         var clock = new Clock { Now = DateTimeOffset.UtcNow.AddDays(10) };
         using var worker = new Digests(store, host.Services.GetRequiredService<IHistory>(), channels, clock);
         await worker.SendAsync(DigestCadence.Daily, token);
@@ -103,7 +103,7 @@ public sealed class NotificationTests
             To = "operator@example.test"
         }.Valid());
         var webhook = new WebhookOptions { Endpoint = new Uri("https://hook.example.test/") };
-        var channels = new Delivery(target, Options.Create(webhook), Options.Create(messaging), new ReceiptLog());
+        var channels = new Delivery(target, Options.Create(webhook), Options.Create(messaging), new ReceiptLog(), TimeProvider.System);
         Assert.True(await channels.SendAsync("opening", new { kind = "opened" }, new(new("test"), DeliveryKind.Opened, DateTimeOffset.UtcNow),
             CancellationToken.None));
         Assert.Equal(2, target.Requests.Count);
@@ -125,7 +125,7 @@ public sealed class NotificationTests
         var options = new WebhookOptions { Endpoint = new Uri(target.Url) };
         using var delivery = new Notifier(services.GetRequiredService<INotificationOutbox>(),
             new Delivery(services.GetRequiredService<IHttpClientFactory>(), Options.Create(options),
-                Options.Create(new MessagingOptions()), new ReceiptLog()), Options.Create(options));
+                Options.Create(new MessagingOptions()), new ReceiptLog(), TimeProvider.System), Options.Create(options), TimeProvider.System);
         var notice = new Notice(new(Guid.NewGuid()), new(Guid.NewGuid()), new("Shop"), DeliveryKind.Recovered, DateTimeOffset.UtcNow);
         Assert.True(await delivery.SendAsync(notice, CancellationToken.None));
         var envelope = await received.Task;

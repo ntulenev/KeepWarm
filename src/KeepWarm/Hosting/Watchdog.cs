@@ -87,8 +87,8 @@ internal sealed class Watchdog : BackgroundService
 
         try
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeout.CancelAfter(_deadline);
+            using var timer = new CancellationTokenSource(_deadline, _clock);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token, timer.Token);
             using var client = _clients.CreateClient(Executor.CLIENT);
             using var response = await client.GetAsync(_options.Endpoint,
                 HttpCompletionOption.ResponseHeadersRead, timeout.Token);
