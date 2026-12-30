@@ -12,6 +12,11 @@ namespace KeepWarm.Models;
 public sealed record HistoryGap(DateTimeOffset First, DateTimeOffset Last)
 {
     /// <summary>
+    /// Earliest affected event, fixed together with the end.
+    /// </summary>
+    public DateTimeOffset First { get; } = First;
+
+    /// <summary>
     /// Latest affected event.
     /// </summary>
     public DateTimeOffset Last { get; } = Last >= First ? Last :

@@ -15,6 +15,29 @@ namespace KeepWarm.Models;
 public sealed record ScheduleTotals(int Attempted, int Succeeded, int Missed)
 {
     /// <summary>
+    /// Nonnegative number of attempts.
+    /// </summary>
+    public int Attempted { get; } = Nonnegative(Attempted);
+
+    /// <summary>
+    /// Successful attempts cannot exceed all attempts.
+    /// </summary>
+    public int Succeeded { get; } = Succeeded <= Attempted ? Nonnegative(Succeeded) :
+        throw new ArgumentOutOfRangeException(nameof(Succeeded));
+
+    /// <summary>
+    /// Unexpected skips within the supported slot count.
+    /// </summary>
+    public int Missed { get; } = Missed <= int.MaxValue - Nonnegative(Attempted) ? Nonnegative(Missed) :
+        throw new ArgumentOutOfRangeException(nameof(Missed));
+
+    private static int Nonnegative(int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        return count;
+    }
+
+    /// <summary>
     /// Number of eligible slots with a recorded outcome.
     /// </summary>
     public int Eligible => Attempted + Missed;

@@ -25,4 +25,36 @@ public sealed record PublishedJob(
     PortalName Portal,
     PublicStatus Status,
     Uptime Uptime,
-    ImmutableArray<Uptime> Chart);
+    ImmutableArray<Uptime> Chart)
+{
+    /// <summary>
+    /// Service name approved for publication.
+    /// </summary>
+    public JobName Name { get; } = Name ?? throw new ArgumentNullException(nameof(Name));
+
+    /// <summary>
+    /// Current scheduled health.
+    /// </summary>
+    public PublicStatus Status { get; } = Status ?? throw new ArgumentNullException(nameof(Status));
+
+    /// <summary>
+    /// Weighted total of the hourly observations.
+    /// </summary>
+    public Uptime Uptime { get; } = Validate(Uptime, Chart);
+
+    /// <summary>
+    /// Complete rolling day, including hours with no samples.
+    /// </summary>
+    public ImmutableArray<Uptime> Chart { get; } = Chart;
+
+    private static Uptime Validate(Uptime total, ImmutableArray<Uptime> samples)
+    {
+        if (samples.IsDefault || samples.Length != PublishedDashboard.HOURS ||
+            samples.Aggregate(new Uptime(), (sum, hour) => sum.Combine(hour)) != total)
+        {
+            throw new ArgumentException("Supply 24 hourly samples matching the total.", nameof(samples));
+        }
+
+        return total;
+    }
+}

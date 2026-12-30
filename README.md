@@ -628,7 +628,9 @@ dotnet restore src/KeepWarm.slnx
 
 The shared [Roslyn analyzers](src/Analyzers) run during normal builds. They check service
 and transport boundaries, named results, business values, immutable snapshots, domain
-dependencies and use of the service clock. The business value rule recognizes known names
+dependencies and use of the service clock. KW016 flags positional domain record
+parameters used by throwing property initializers when an automatic public init setter
+can bypass validation. Review related fields and custom copy paths together. The business value rule recognizes known names
 and types. Review new concepts when changing application or storage contracts.
 After building the solution, `./build/Verify-Rules.ps1 -NoDependencies` can reuse the
 compiled project references for the positive and negative compiler probes.
