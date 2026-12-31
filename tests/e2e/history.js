@@ -50,7 +50,7 @@ export async function inspectHistory(page) {
     await expect(page.getByText("Fixture",{exact:true})).toBeVisible();
     stale = false;
     await page.getByLabel("Refresh",{exact:true}).click();
-    await expect(page.getByText(/Stale ·/)).toHaveCount(0);
+    await expect(page.locator("#updated")).toHaveText(/^Updated /);
     await page.unroute("**/api/dashboard?*");
     await page.unroute("**/api/runs/*");
 }

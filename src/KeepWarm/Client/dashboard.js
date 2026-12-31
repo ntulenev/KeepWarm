@@ -1,4 +1,5 @@
 import { combineRuns, exportUrl } from "./runPages.js";
+import { refreshFeedback } from "./refreshFeedback.js";
 import { manage } from "./manage.js";
 import { showSettings } from "./settings.js";
 import { createGuide } from "./guide.js";
@@ -33,7 +34,14 @@ export function mount(doc, root, request, session, logout) {
     </aside>
     <main id="workspace">
       <header><div><h1></h1><div id="status"></div></div>
-        <div class="actions"><button id="settings">Settings</button><button id="refresh" aria-label="Refresh" title="Refresh">↻</button>
+        <div class="actions"><button id="settings">Settings</button>
+          <button id="refresh" aria-label="Refresh" title="Refresh" aria-describedby="updated">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path class="arrow" d="M20 5v6h-6 M20 11a8 8 0 1 0-1.6 6"/>
+              <path class="check" d="m4 12 5 5L20 6"/>
+              <path class="error" d="M12 5v9 M12 19h.01"/>
+            </svg>
+          </button>
           <button class="primary" id="add">+ Add job</button></div></header>
       <div class="line tools"><small id="updated" role="status"></small><div id="windows"></div></div>
       <p role="alert" id="message"></p><div id="report"></div>
@@ -49,6 +57,7 @@ export function mount(doc, root, request, session, logout) {
     const dialog = root.querySelector("dialog");
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const windows = get("windows");
+    const feedback = refreshFeedback(get("refresh"),get("updated"));
     const portalFilter = /** @type {HTMLSelectElement} */(root.querySelector("#groups select"));
     portalFilter.onchange = () => {
         params.delete("jobId");
@@ -140,7 +149,7 @@ export function mount(doc, root, request, session, logout) {
         root.querySelectorAll("nav a").forEach(a =>
             a.classList.toggle("current",a.getAttribute("href") === "#" + section));
         controls();
-        refresh(false,true);
+        refresh("navigation");
     }
     /** @param {string} key @param {string} value */
     function update(key,value) {
@@ -389,10 +398,6 @@ export function mount(doc, root, request, session, logout) {
         get("status").replaceChildren(el("span",active ? "Scheduler active" : "Scheduler delayed",
             active ? "success" : "failure"),el("small","Started " + time(state.started) + " · " + zone));
         get("instance").textContent = "Instance " + state.instance.slice(0,8);
-        get("updated").textContent = section === "history" && pinned
-            ? "Browsing older runs · Updated " + time(refreshedAt) + " · Refresh to restart"
-            : "Updated " + time(state.now);
-        get("updated").className = "";
         const gapsOpen = !!report.querySelector(".monitoring details[open]");
         report.replaceChildren();
         const h = state.history;
@@ -439,7 +444,7 @@ export function mount(doc, root, request, session, logout) {
             if (id && !choices.has(id)) choices.set(id,id);
             syncChoices(select,choices,id || "");
             if (events.length) list.append(views.historyList(events));
-            if (cursor) list.append(button("Load older runs",() => refresh(true)));
+            if (cursor) list.append(button("Load older runs",() => refresh("older")));
         } else {
             const jobs = filterJobs(state.jobs,params);
             if (jobs.length) list.append(views.catalogue(jobs,arrivals,state.warming));
@@ -472,13 +477,13 @@ export function mount(doc, root, request, session, logout) {
     function exportButton() {
         return /** @type {HTMLButtonElement} */(get("export-runs"));
     }
-    /** @param {boolean} [more] @param {boolean} [navigation] */
-    async function refresh(more = false, navigation = false) {
+    /** @param {"manual"|"navigation"|"older"|"poll"|"update"} [source] */
+    async function refresh(source = "update") {
+        const manual = source === "manual";
+        if (manual && feedback.busy()) return;
         reading = true;
         const token = ++serial;
-        const loading = setTimeout(() => {
-            if (reading && token === serial && !closed) get("updated").textContent = "Loading history…";
-        },1000);
+        if (source !== "poll") feedback.start(manual);
         try {
             const query = summaryQuery();
             const browsing = section === "history";
@@ -489,13 +494,13 @@ export function mount(doc, root, request, session, logout) {
                 query.set("includeSummary","true");
             }
             const page = query.toString();
-            if (more && cursor && state && page === loadedPage) {
+            if (source === "older" && cursor && state && page === loadedPage) {
                 query.set("cursor",cursor);
                 query.set("from",state.from);
                 query.set("to",state.to);
             }
             const endpoint = browsing ? "runs" : section === "jobs" ? "catalogue" : "dashboard";
-            const reuse = browsing && navigation && pinned && state && page === loadedPage;
+            const reuse = browsing && source === "navigation" && pinned && state && page === loadedPage;
             const result = reuse ? {summary:state,items:events,cursor} : await request(endpoint + "?" + query);
             /** @type {State} */
             const data = browsing ? result.summary : result;
@@ -527,6 +532,9 @@ export function mount(doc, root, request, session, logout) {
             lastRead = Date.now();
             const focus = /** @type {HTMLElement} */(doc.activeElement)?.dataset?.focus;
             render(arrivals);
+            feedback.updated(browsing && pinned
+                ? "Browsing older runs · Updated " + time(refreshedAt) + " · Refresh to restart"
+                : "Updated " + time(state.now), manual);
             if (focus) /** @type {HTMLElement} */(root.querySelector('[data-focus="' + focus + '"]'))
                 ?.focus({preventScroll:true});
             if (!editing && !pending && kind && selected) {
@@ -546,10 +554,12 @@ export function mount(doc, root, request, session, logout) {
             }
         } catch (reason) {
             if (closed || token !== serial) return;
-            if (reason.code === "missing") return expired();
-            get("updated").textContent = "Stale · " + (state ? time(state.now) : "Retrying");
-            get("updated").className = "failure";
-        } finally { clearTimeout(loading); if (token === serial) reading = false; }
+            if (reason.code === "missing" && kind && selected) {
+                feedback.reset();
+                return expired();
+            }
+            feedback.failed(state ? time(state.now) : "");
+        } finally { if (token === serial) reading = false; }
     }
     /** @param {string} id */
     function detailQuery(id) {
@@ -603,12 +613,12 @@ export function mount(doc, root, request, session, logout) {
         showDialog("settings");
         showSettings(doc,dialog,request,dismiss,state,params);
     };
-    get("refresh").onclick = () => refresh();
+    get("refresh").onclick = () => refresh("manual");
     if (!readOnly) get("add").onclick = () => editor();
     function visible() {
         if (doc.hidden || reading || (section === "history" && pinned && loadedPage)) return;
         const wide = state && Date.parse(state.to)-Date.parse(state.from) > dayMs;
-        if (!wide || kind || Date.now()-lastRead >= longReportRefreshMs) refresh();
+        if (!wide || kind || Date.now()-lastRead >= longReportRefreshMs) refresh("poll");
     }
     const timer = setInterval(visible,5000);
     doc.addEventListener("visibilitychange", visible);
@@ -616,6 +626,7 @@ export function mount(doc, root, request, session, logout) {
     navigate();
     return () => {
         closed = true;
+        feedback.reset();
         guide.dispose();
         dialog.close();
         clearInterval(timer);
