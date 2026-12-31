@@ -30,7 +30,22 @@ header,.tools,.axis { justify-content:space-between }
 #status span { display:inline-flex; align-items:center; gap:6px }
 #status span:before,.running:before { content:""; width:7px; height:7px; border-radius:50%;
     display:inline-block; background:currentColor }
-#refresh { font-size:21px; line-height:21px; width:42px }
+#refresh { display:grid; place-items:center; width:42px; height:41px; padding:0 }
+#refresh svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2;
+    stroke-linecap:round; stroke-linejoin:round }
+#refresh .check,#refresh .error,#refresh:is([data-state=success],[data-state=failure]) .arrow { display:none }
+#refresh[data-state=success] .check,#refresh[data-state=failure] .error { display:block }
+#refresh[data-state] { border-color:currentColor; background:color-mix(in srgb,currentColor 10%,var(--panel)) }
+#refresh[data-state=loading] { color:var(--accent) }
+#refresh[aria-busy=true] { cursor:progress }
+#refresh[data-state=success] { color:var(--ok) }
+#refresh[data-state=failure] { color:var(--bad) }
+@media(prefers-reduced-motion:no-preference) {
+    #refresh[data-state=loading] svg { animation:refresh-spin .72s linear infinite }
+    #refresh[data-state=success] .check { animation:refresh-check .18s ease-out }
+}
+@keyframes refresh-spin { to { transform:rotate(1turn) } }
+@keyframes refresh-check { from { stroke-dasharray:24; stroke-dashoffset:24 } to { stroke-dasharray:24; stroke-dashoffset:0 } }
 .tools { margin:24px 0 12px }
 #windows { gap:2px; padding:3px; border:1px solid var(--edge); border-radius:8px; background:var(--rail) }
 #windows button { padding:4px 14px; font-size:12px; color:var(--muted); border:0; background:none }

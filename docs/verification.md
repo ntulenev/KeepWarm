@@ -4,6 +4,17 @@
 
 Run the [local release checks](development.md#verification-and-release) from the repository root.
 
+## v1.19.2 release checks
+
+All 272 .NET tests, 17 client tests and 16 Chromium browser tests passed.
+Production coverage reached 95.27% of lines and 89.13% of branches.
+The Release build, formatting, Roslyn probes, type checks and cleanup checks passed.
+
+The refresh test also passed in WebKit. It covers slow and fast responses, repeated
+keyboard activation, reduced motion, retry after failure, background polling and
+navigation during a request. The console test passed on rerun after the history
+fixture started waiting for the updated timestamp before removing its request handler.
+
 ## v1.19.1 release checks
 
 All 272 .NET tests, 17 client tests and 15 Chromium browser tests passed.

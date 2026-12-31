@@ -59,6 +59,11 @@ and network restrictions still apply. The guide remembers only the first visit f
 
 ## Are the checks running?
 
+Use **Refresh** on Dashboard, Jobs or Run history to reload the latest data without
+starting a check. The arrow spins while the page loads and briefly turns into a
+green check mark on success. If the refresh fails, the last data stays visible
+with its timestamp and a retry message. Select **Refresh** again to retry.
+
 Hover, tap or focus the **?** beside **Scheduled checks**, **Needs attention** or
 **Monitoring coverage** for a short explanation. Press Escape to dismiss it.
 When no runs appear, clear active filters or use **Show last 7 days** in Run history.
